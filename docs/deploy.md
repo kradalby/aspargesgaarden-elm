@@ -234,18 +234,14 @@ Follow `hvor` and `ghdl`, which run the same way on the same host:
   asparges = {
     url = "github:kradalby/aspargesgaarden-elm/asparges";
     inputs.nixpkgs.follows = "nixpkgs-unstable";
-    inputs.flake-utils.follows = "flake-utils";
-    inputs.headscale.follows = "headscale";   # only the VM test's control server
+    inputs.go.follows = "go";
   };
-  # the overlays, beside the other service inputs':
-  asparges.overlays.default
   # core.oracldn modules:
   asparges.nixosModules.default
   ```
 
-  The module's `package` defaults to the flake's own build either way. If
-  the host's nixpkgs is older than this flake's lock and the build fails on
-  the Go version, drop the `nixpkgs` follows.
+  The module's `package` defaults to asparges built on the host's nixpkgs
+  with the followed Go; without the `go` follows it uses this flake's pin.
 
 - `machines/core.oracldn/asparges.nix`: the worked example above, imported
   from `machines/core.oracldn/default.nix`.
@@ -413,7 +409,7 @@ the seed's `variants/` in place it only confirms them.
 
 ## Releases
 
-A new release reaches the host through `dotfiles`: `nix flake update
+A new release reaches the host through `dotfiles`: `tack update
 asparges`, commit, push, wait for CI, deploy as in step 6.
 
 - A release that bumps the image pipeline version (`images.PipelineVersion`)
@@ -564,7 +560,7 @@ On the owner's word, once the beta has been used for real:
    GitHub Pages; the old site keeps being served from `gh-pages` until DNS
    moves.
 2. **[PR]** `dotfiles`: point the `asparges` input at `main`
-   (`github:kradalby/aspargesgaarden-elm`) and `nix flake update asparges`,
+   (`github:kradalby/aspargesgaarden-elm`) and `tack update asparges`,
    so the `asparges` branch can go. Set
    `baseURL = "https://aspargesgaarden.no"`, `hostname = "asparges"`,
    `noindex = false`, and `umamiSiteId` to the site's id on

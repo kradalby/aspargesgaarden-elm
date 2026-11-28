@@ -5,7 +5,8 @@
 #     baseURL = "https://beta.aspargesgaarden.no";
 #     tailscaleKeyPath = config.age.secrets.asparges-tskey.path;
 #   };
-self:
+# callApp builds the package on the host's pkgs with the flake's pinned Go.
+callApp:
 {
   config,
   lib,
@@ -22,8 +23,8 @@ in
 
     package = lib.mkOption {
       type = lib.types.package;
-      default = self.packages.${pkgs.stdenv.hostPlatform.system}.default;
-      defaultText = lib.literalExpression "asparges flake package";
+      default = callApp pkgs;
+      defaultText = lib.literalMD "asparges built on `pkgs` with the flake's pinned Go";
       description = "The asparges package to run. It must find vips on its own, as the flake's wrapped binary does.";
     };
 
