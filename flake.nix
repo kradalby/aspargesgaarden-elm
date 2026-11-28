@@ -1,35 +1,37 @@
 {
   description = "asparges — aspargesgaarden.no: public site rendered in Go, tailnet-only admin";
 
+  # Inputs are tack pins (.tack/pins.toml); `tack update` moves them. These
+  # placeholders let a plain flake `follows` them (manic-systems/tack#260).
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
-    flake-utils.url = "github:numtide/flake-utils";
-    flake-checks.url = "github:kradalby/flake-checks";
-    flake-checks.inputs.nixpkgs.follows = "nixpkgs";
-    flake-checks.inputs.flake-utils.follows = "flake-utils";
-    # The control server for the tsnet VM test, with its test kit.
-    headscale.url = "github:juanfont/headscale";
-    headscale.inputs.nixpkgs.follows = "nixpkgs";
-    headscale.inputs.flake-utils.follows = "flake-utils";
-    headscale.inputs.flake-checks.follows = "flake-checks";
+    empty = {
+      url = "file+https://raw.githubusercontent.com/NixOS/nixpkgs/619c39f6eac5d1ed6b8f073a9414baf7034b2356/nixos/tests/empty-file";
+      flake = false;
+    };
+    nixpkgs.follows = "empty";
+    go.follows = "empty";
+    flake-utils.follows = "empty";
   };
-
   outputs =
-    {
-      self,
-      nixpkgs,
-      flake-utils,
-      flake-checks,
-      headscale,
-    }:
+    { self, ... }@args:
     let
+      inputs = (import ./.tack) {
+        overrides = args.tackOverrides or { };
+        flakeInputs = args;
+      };
+      inherit (inputs)
+        nixpkgs
+        flake-utils
+        kranix
+        headscale
+        ;
       hashes = builtins.fromJSON (builtins.readFile ./flakehashes.json);
+      kn = kranix.lib;
+      callApp = pkgs: kn.callGoApp pkgs inputs.go ./package.nix { };
     in
     {
-      overlays.default = _final: prev: {
-        asparges = self.packages.${prev.stdenv.hostPlatform.system}.default;
-      };
-      nixosModules.default = import ./nix/module.nix self;
+      overlays.default = final: _: { asparges = callApp final; };
+      nixosModules.default = import ./nix/module.nix callApp;
     }
     # eachDefaultSystem still lists x86_64-darwin, which nixpkgs 26.11 dropped:
     # evaluating any output for it throws.
@@ -38,150 +40,30 @@
       let
         pkgs = nixpkgs.legacyPackages.${system};
         inherit (pkgs) lib;
-        fc = flake-checks.lib;
-
-        # static/dist is built here and copied in before go:embed sees it, for
-        # the binary and for every Go check. Locally `go generate ./static`
-        # runs the same build.sh. Photos are their own derivation so a Go edit
-        # (which can change the class list) never re-encodes them.
-        fs = lib.fileset;
-        # pre runs in the copied tree before build.sh, e.g. to install an
-        # app's pinned npm packages.
-        staticStepWith =
-          pre: name: step: inputs: tools:
-          pkgs.runCommand "asparges-static-${name}"
-            {
-              src = fs.toSource {
-                root = ./.;
-                fileset = fs.unions ([ ./static/build.sh ] ++ inputs);
-              };
-              nativeBuildInputs = tools;
-            }
-            ''
-              cp -r $src/. . && chmod -R u+w .
-              ${pre}
-              cd static
-              bash build.sh $out ${step}
-            '';
-        staticStep = staticStepWith "";
-        staticCSS =
-          staticStep "css" "css fonts"
-            (
-              [
-                ./static/input.css
-                ./static/admin-input.css
-                ./static/theme.css
-                ./static/fonts-src
-              ]
-              # Tailwind scans Go and Elm sources for class names (input.css
-              # @source picks the folders); photos stay cached either way.
-              ++ [ (fs.fileFilter (f: f.hasExt "go" || f.hasExt "elm") ./.) ]
-            )
-            [
-              pkgs.tailwindcss_4
-              pkgs.woff2
-            ];
-        staticPhotos =
-          staticStep "photos" "photos"
-            [ ./static/photos-src ]
-            [
-              (lib.getBin vips)
-              imagesbuild
-            ];
-
-        # The Elm apps: elm/<app>, each with its own elm.json and the packages
-        # elm2nix pinned next to it (elm-srcs.nix, registry.dat), so apps keep
-        # their dependencies apart. Adding an app is adding its name here.
-        elmApps = [
-          "gallery"
-          "calendar"
-          "admin"
-        ];
-        elmHome =
-          app:
-          pkgs.elmPackages.fetchElmDeps {
-            elmVersion = "0.19.2";
-            elmPackages = import (./elm + "/${app}/elm-srcs.nix");
-            registryDat = ./elm + "/${app}/registry.dat";
-          };
-        # build.sh's <app> step, offline: <app>.js for static/dist. An app
-        # with a yarn.lock (its boot.js bundles npm packages) gets them from
-        # fetchYarnDeps, pinned by its hash in flakehashes.json.
-        elmApp =
-          app:
-          let
-            dir = ./elm + "/${app}";
-            yarn = builtins.pathExists (dir + "/yarn.lock");
-            yarnDeps = pkgs.fetchYarnDeps {
-              # A fixed-output path is found by name and hash alone: naming it
-              # after yarn.lock makes a stale hash fail instead of reusing old
-              # packages from the store.
-              name = "yarn-${app}-${builtins.substring 0 16 (builtins.hashFile "sha256" (dir + "/yarn.lock"))}";
-              yarnLock = dir + "/yarn.lock";
-              hash = hashes.yarn.${app};
-            };
-          in
-          (staticStepWith
-            (lib.optionalString yarn ''
-              export HOME=$TMPDIR
-              (cd elm/${app} && yarnOfflineCache=${yarnDeps} yarnConfigHook)
-            '')
-            "elm-${app}"
-            app
-            [ dir ]
-            (
-              [
-                pkgs.elmPackages.elm
-                pkgs.esbuild
-              ]
-              ++ lib.optionals yarn [
-                pkgs.yarnConfigHook
-                pkgs.nodejs
-              ]
-            )
-          ).overrideAttrs
-            (old: {
-              buildCommand = elmHome app + old.buildCommand;
-            });
-        elmTest =
-          app:
-          pkgs.runCommand "asparges-elm-test-${app}"
-            {
-              src = ./elm + "/${app}";
-              nativeBuildInputs = [
-                pkgs.elmPackages.elm
-                pkgs.elmPackages.elm-test-rs
-                pkgs.nodejs # elm-test-rs runs the compiled suite on node
-              ];
-            }
-            ''
-              ${elmHome app}
-              cp -r $src/. . && chmod -R u+w .
-              elm-test-rs --offline --compiler ${pkgs.elmPackages.elm}/bin/elm
-              touch $out
-            '';
-
-        withStatic =
-          drv:
-          drv.overrideAttrs (old: {
-            postPatch = (old.postPatch or "") + ''
-              mkdir -p static/dist
-              cp -r ${staticCSS}/. ${staticPhotos}/. ${
-                lib.concatMapStringsSep " " (app: "${elmApp app}/.") elmApps
-              } static/dist/
-              chmod -R u+w static/dist
-            '';
-          });
+        asparges = callApp pkgs;
+        inherit (asparges)
+          vips
+          imagesbuild
+          dashboard
+          staticPhotos
+          withStatic
+          ;
+        # Running the generator is the validation: a dashboard that does not
+        # build exits non-zero and fails the derivation.
+        grafanaDashboards = pkgs.runCommand "asparges-grafana-dashboards" { } ''
+          mkdir -p $out
+          ${dashboard}/bin/dashboard > $out/asparges.json
+        '';
 
         common = {
           inherit pkgs;
           root = ./.;
           pname = "asparges";
-          version = "0.1.0";
           vendorHash = hashes.vendor.sri;
-          goPkg = pkgs.go_latest;
-          subPackages = [ "cmd/asparges" ];
-          # db/db.go embeds schema.sql; flake-checks' source filter keeps only
+          # go.dev's newest Go; nixpkgs lags it.
+          goSource = inputs.go;
+          package = asparges;
+          # db/db.go embeds schema.sql; kranix' source filter keeps only
           # .go files, so the schema has to be added by hand. cmd/asparges'
           # tests read the module, to keep every serve flag settable there;
           # ui's read the lightbox's widest photo; server's, the API contract
@@ -210,56 +92,7 @@
             settings.global.excludes = [ "**/testdata/**" ];
           };
         };
-
-        asparges = (withStatic goBuild).overrideAttrs (old: {
-          # serve and import shell out to vips; the wrapper carries the slim
-          # one, so both work wherever the binary runs.
-          nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [ pkgs.makeWrapper ];
-          postFixup = (old.postFixup or "") + ''
-            wrapProgram $out/bin/asparges --prefix PATH : ${lib.getBin vips}/bin
-          '';
-          meta = {
-            description = "aspargesgaarden.no web server";
-            homepage = "https://github.com/kradalby/aspargesgaarden-elm";
-            mainProgram = "asparges";
-          };
-        });
-
-        # images: the slim vips the service shells out to, and imagesbuild,
-        # which runs the images pipeline in staticPhotos. It is its own binary
-        # because asparges embeds its output, so it starts from the plain Go
-        # build (no withStatic), reuses that vendor tree and sees only images/:
-        # unrelated Go edits do not re-encode the photos.
-        vips = pkgs.callPackage ./nix/vips.nix { };
-        goBuild = fc.goBuild common;
-        imagesbuild = goBuild.overrideAttrs (_: {
-          pname = "asparges-imagesbuild";
-          src = lib.fileset.toSource {
-            root = ./.;
-            fileset = lib.fileset.unions [
-              ./go.mod
-              ./go.sum
-              ./cmd/imagesbuild
-              (lib.fileset.fileFilter (f: f.hasExt "go" && !lib.hasSuffix "_test.go" f.name) ./images)
-            ];
-          };
-          subPackages = [ "cmd/imagesbuild" ];
-          inherit (goBuild) goModules;
-          meta.mainProgram = "imagesbuild";
-        });
-
-        # The dashboard generator is its own build so the Grafana Foundation SDK
-        # stays out of the service binary. Running it is the validation: a
-        # dashboard that does not build exits non-zero and fails the derivation.
-        dashboard = goBuild.overrideAttrs (_: {
-          pname = "asparges-dashboard";
-          subPackages = [ "cmd/dashboard" ];
-          meta.mainProgram = "dashboard";
-        });
-        grafanaDashboards = pkgs.runCommand "asparges-grafana-dashboards" { } ''
-          mkdir -p $out
-          ${dashboard}/bin/dashboard > $out/asparges.json
-        '';
+        tools = kn.goDevTools common;
       in
       {
         packages = {
@@ -283,16 +116,16 @@
               ;
           };
         };
-        formatter = fc.formatter common;
+        formatter = kn.formatter common;
         devShells.default = pkgs.mkShell {
           packages = [
-            pkgs.go_latest
-            pkgs.gopls
-            pkgs.golangci-lint
-            pkgs.gofumpt
-            pkgs.govulncheck
+            tools.go
+            tools.gopls
+            tools.golangci-lint
+            tools.gofumpt
+            tools.govulncheck
             pkgs.sqlc
-            (fc.formatter common)
+            (kn.formatter common)
             pkgs.prek
             pkgs.gnumake
 
@@ -310,7 +143,7 @@
             (lib.getBin vips)
           ];
           shellHook = ''
-            # Never fetch a toolchain: a go.mod ahead of nixpkgs' Go must be a
+            # Never fetch a toolchain: a go.mod ahead of the pinned Go must be a
             # loud error, not a silent download from go.dev outside the store.
             export GOTOOLCHAIN=local
           '';
@@ -318,7 +151,7 @@
         checks = {
           build = asparges;
           gotest = withStatic (
-            fc.goTest (
+            kn.goTest (
               common
               // {
                 goRace = true;
@@ -331,11 +164,11 @@
           );
           photo-variants = staticPhotos;
           inherit grafanaDashboards;
-          golangci-lint = withStatic (fc.goLint common);
-          formatting = fc.goFormat common;
+          golangci-lint = withStatic (kn.goLint common);
+          formatting = kn.goFormat common;
           # db/dbsqlc is sqlc output with no //go:generate directive, so the
           # drift check runs sqlc itself over the config, schema and queries.
-          generate = fc.goGenerate (
+          generate = kn.goGenerate (
             common
             // {
               extraSrc = common.extraSrc ++ [
@@ -347,7 +180,7 @@
             }
           );
         }
-        // lib.listToAttrs (map (app: lib.nameValuePair "elm-test-${app}" (elmTest app)) elmApps)
+        // asparges.tests
         # NixOS module evaluation needs a Linux system.
         // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
           module-eval = import ./nix/module-eval.nix {
