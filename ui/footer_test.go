@@ -3,7 +3,7 @@ package ui
 import (
 	"testing"
 
-	"github.com/kradalby/asparges/golden"
+	"github.com/kradalby/kra/golden"
 )
 
 func TestFooter(t *testing.T) {

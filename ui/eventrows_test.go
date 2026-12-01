@@ -4,9 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kradalby/kra/golden"
 	"github.com/stretchr/testify/require"
-
-	"github.com/kradalby/asparges/golden"
 )
 
 func testEventItem() EventItem {

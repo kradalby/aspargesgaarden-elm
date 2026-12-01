@@ -4,8 +4,7 @@ import (
 	"testing"
 
 	"github.com/chasefleming/elem-go"
-
-	"github.com/kradalby/asparges/golden"
+	"github.com/kradalby/kra/golden"
 )
 
 func TestInfoLine(t *testing.T) {

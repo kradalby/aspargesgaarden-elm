@@ -10,7 +10,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/net/html"
 
-	"github.com/kradalby/asparges/golden"
+	"github.com/kradalby/kra/golden"
+
 	"github.com/kradalby/asparges/images"
 )
 

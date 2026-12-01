@@ -5,12 +5,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kradalby/kra/golden"
+
 	"github.com/kradalby/asparges/static"
 
 	"github.com/chasefleming/elem-go"
 	"github.com/stretchr/testify/require"
-
-	"github.com/kradalby/asparges/golden"
 )
 
 func testPage(path string) string {

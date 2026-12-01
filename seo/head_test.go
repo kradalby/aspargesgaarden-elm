@@ -7,7 +7,8 @@ import (
 	"github.com/chasefleming/elem-go"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kradalby/asparges/golden"
+	"github.com/kradalby/kra/golden"
+
 	"github.com/kradalby/asparges/images"
 	"github.com/kradalby/asparges/site"
 )

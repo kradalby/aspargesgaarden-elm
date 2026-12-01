@@ -9,7 +9,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/kradalby/asparges/golden"
+	"github.com/kradalby/kra/golden"
+
 	"github.com/kradalby/asparges/static"
 	"github.com/kradalby/asparges/ui"
 )

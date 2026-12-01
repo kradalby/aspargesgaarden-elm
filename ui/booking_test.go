@@ -4,9 +4,8 @@ import (
 	"testing"
 
 	"github.com/chasefleming/elem-go"
+	"github.com/kradalby/kra/golden"
 	"github.com/stretchr/testify/require"
-
-	"github.com/kradalby/asparges/golden"
 )
 
 var testMonth = BookingMonth{Name: "November 2026", Weeks: [][7]BookingDay{

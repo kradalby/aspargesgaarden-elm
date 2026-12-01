@@ -7,7 +7,8 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kradalby/asparges/golden"
+	"github.com/kradalby/kra/golden"
+
 	"github.com/kradalby/asparges/site"
 	"github.com/kradalby/asparges/ui"
 )

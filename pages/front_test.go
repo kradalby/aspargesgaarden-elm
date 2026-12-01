@@ -3,9 +3,8 @@ package pages
 import (
 	"testing"
 
+	"github.com/kradalby/kra/golden"
 	"github.com/stretchr/testify/require"
-
-	"github.com/kradalby/asparges/golden"
 )
 
 func TestFront(t *testing.T) {

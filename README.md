@@ -41,7 +41,6 @@ Open work is in [TODO.md](TODO.md). Rules for changing the code are in
 | `images/`                  | Every image file: originals, crops, variants, URLs, the vips pipeline, the build worker.                                     |
 | `static/`                  | Embedded assets: Tailwind input, font sources, logo and icons, fixed-page photo masters, and `build.sh` that builds `dist/`. |
 | `elm/<app>`                | The Elm apps: `admin`, `gallery` (the lightbox), `calendar` (the contact page's booking calendar).                           |
-| `golden/`                  | The golden-file helper.                                                                                                      |
 | `nix/`                     | The NixOS module, its eval test, two VM tests, the hardening smoke, the slim vips.                                           |
 | `e2e/admin`, `e2e/gallery` | Browser suites.                                                                                                              |
 | `docs/`                    | [Admin API contract](docs/admin-api.md), [deploy runbook](docs/deploy.md).                                                   |

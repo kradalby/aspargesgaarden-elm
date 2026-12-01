@@ -25,8 +25,8 @@ conventions (Go, Nix, Elm, git, services, secrets) are in
   fails when a flag of `asparges serve` is not passed by `nix/module.nix`;
   only `--dev` and `--e2e-fixtures` stay out. Document new options in
   `docs/deploy.md`.
-- **Goldens are reviewed output.** `testdata/*.html` holds rendered markup,
-  one tag per line, the JSON in it indented. Change on purpose with
+- **Goldens are reviewed output.** `testdata/*.html` holds rendered markup
+  (`kra/golden`), one tag per line, the JSON in it indented. Change on purpose with
   `UPDATE_GOLDEN=1 go test ./...`, which also rewrites
   `elm/admin/tests/ApiExamples.elm`, and read the diff before committing.
 - **The dashboard charts what is exported.** `cmd/dashboard` generates it

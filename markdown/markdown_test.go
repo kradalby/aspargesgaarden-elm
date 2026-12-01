@@ -5,9 +5,8 @@ import (
 	"testing"
 
 	"github.com/chasefleming/elem-go"
+	"github.com/kradalby/kra/golden"
 	"github.com/stretchr/testify/require"
-
-	"github.com/kradalby/asparges/golden"
 )
 
 func render(src string) string {

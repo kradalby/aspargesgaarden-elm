@@ -6,8 +6,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/kradalby/kra/golden"
+
 	"github.com/kradalby/asparges/booking"
-	"github.com/kradalby/asparges/golden"
 )
 
 // Without the calendar (not configured, or never read) the page has no

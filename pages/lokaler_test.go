@@ -3,7 +3,7 @@ package pages
 import (
 	"testing"
 
-	"github.com/kradalby/asparges/golden"
+	"github.com/kradalby/kra/golden"
 )
 
 func TestLokaler(t *testing.T) {
