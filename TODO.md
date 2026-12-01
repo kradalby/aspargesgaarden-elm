@@ -35,13 +35,6 @@ yet.
 - [ ] Font licence: Cardillac is a commercial font, served from the binary.
       Confirm the web licence covers self-hosting.
 
-## Outside this repository
-
-- [ ] `kra`'s `Handle` mounts a handler on the local and the tsnet listener
-      alike; there is no local-only registration. `adminFilesOnTailnet`
-      (`cmd/asparges`) stands in by Tailscale address range. Fix in `kra`
-      (a local-only `Handle`), then drop it.
-
 ## Hardening
 
 - [ ] vips children run as the service user: a compromised decoder reaches
