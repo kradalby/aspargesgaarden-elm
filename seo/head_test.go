@@ -4,10 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chasefleming/elem-go"
+	kraseo "github.com/kradalby/kra/seo"
 	"github.com/stretchr/testify/require"
-
-	"github.com/kradalby/kra/golden"
 
 	"github.com/kradalby/asparges/images"
 	"github.com/kradalby/asparges/site"
@@ -33,53 +31,6 @@ func testPhoto(c byte, w, h int) site.Photo {
 	}
 
 	return p
-}
-
-func render(nodes []elem.Node) string {
-	var b strings.Builder
-	for _, n := range nodes {
-		b.WriteString(n.Render())
-	}
-
-	return b.String()
-}
-
-func TestTags(t *testing.T) {
-	img, ok := PhotoImage(testPhoto('a', 2400, 1600))
-	require.True(t, ok)
-
-	golden.HTML(t, "tags", render(Tags(testBase, Meta{
-		Title: "Julemarked – 14. november 2026", Description: "Mer enn 30 utstillere.",
-		Path: "/arrangementer/2026/julemarked", Image: img,
-		JSONLD: []any{WebSiteNode(testBase)},
-	})))
-}
-
-func TestTagsWithoutImageUseTheDefault(t *testing.T) {
-	got := render(Tags(testBase, Meta{Title: "Om gården", Description: "Om oss.", Path: "/om-oss"}))
-
-	require.Contains(t, got, `<meta content="https://aspargesgaarden.no/static/share.jpg?v=`)
-	require.Contains(t, got, `<meta content="1200" property="og:image:width">`)
-	require.Contains(t, got, `<meta content="630" property="og:image:height">`)
-	require.NotContains(t, got, "ld+json", "no structured data unless the page has some")
-}
-
-// The beta site's header says noindex; a robots tag beside it would only
-// muddle that.
-func TestTagsRobots(t *testing.T) {
-	require.Contains(t, render(Tags(testBase, Meta{Title: "Kontakt"})), `<meta content="max-image-preview:large" name="robots">`)
-	require.NotContains(t, render(Tags(testBase, Meta{Title: "Kontakt", NoIndex: true})), "robots")
-}
-
-func TestTagsWithoutPathHaveNoAddress(t *testing.T) {
-	got := render(Tags(testBase, Meta{Title: "Fant ikke siden", Description: "Finnes ikke."}))
-
-	require.NotContains(t, got, "canonical")
-	require.NotContains(t, got, "og:url")
-}
-
-func TestFullTitle(t *testing.T) {
-	require.Equal(t, "Kontakt | Aspargesgården", Meta{Title: "Kontakt"}.FullTitle())
 }
 
 func TestClip(t *testing.T) {
@@ -131,7 +82,7 @@ func TestEventImagePoster(t *testing.T) {
 	img, ok = EventImage(e)
 	require.True(t, ok)
 	require.Contains(t, img.URL, "/"+strings.Repeat("f", 64)+"/full-")
-	require.Equal(t, Image{URL: img.URL, Width: 1600, Height: 2200, Alt: "Plakat for julemarkedet"}, img)
+	require.Equal(t, kraseo.Image{URL: img.URL, Type: "image/jpeg", Width: 1600, Height: 2200, Alt: "Plakat for julemarkedet"}, img)
 
 	ev := EventNodes(testBase, EventInput{Event: e})[0].(Event) //nolint:forcetypeassert // fails the test otherwise
 	require.Equal(t, testBase+img.URL, ev.Image[0])

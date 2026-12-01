@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/go-cmp/cmp"
+	kraseo "github.com/kradalby/kra/seo"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/net/html"
 
@@ -40,12 +41,11 @@ var required = map[string][]string{
 func checkNodes(t *testing.T, nodes []any) {
 	t.Helper()
 
-	b, err := json.Marshal(graph{Context: schemaOrg, Graph: nodes})
+	b, err := json.Marshal(nodes)
 	require.NoError(t, err)
 
-	var doc map[string]any
+	var doc []any
 	require.NoError(t, json.Unmarshal(b, &doc))
-	require.Equal(t, "https://schema.org", doc["@context"])
 
 	var walk func(v any)
 	walk = func(v any) {
@@ -62,7 +62,7 @@ func checkNodes(t *testing.T, nodes []any) {
 			}
 		}
 	}
-	walk(doc["@graph"])
+	walk(doc)
 }
 
 func checkNode(t *testing.T, n map[string]any) {
@@ -312,7 +312,10 @@ func TestJSONLDCannotBreakOut(t *testing.T) {
 	e := testEvent()
 	e.Title = evil
 
-	out := render(Tags(testBase, Meta{Title: "x", Description: "y", Path: "/", JSONLD: EventNodes(testBase, EventInput{Event: e})}))
+	ld, err := kraseo.JSONLD(EventNodes(testBase, EventInput{Event: e})...)
+	require.NoError(t, err)
+
+	out := ld.Render()
 
 	doc, err := html.Parse(strings.NewReader(out))
 	require.NoError(t, err)
@@ -327,7 +330,9 @@ func TestJSONLDCannotBreakOut(t *testing.T) {
 
 	require.Len(t, scripts, 1)
 
-	var got graph
+	var got struct {
+		Graph []any `json:"@graph"`
+	}
 	require.NoError(t, json.Unmarshal([]byte(scripts[0]), &got))
 
 	ev, ok := got.Graph[0].(map[string]any)

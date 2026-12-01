@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	kraseo "github.com/kradalby/kra/seo"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -55,13 +56,13 @@ func (e *fakeEngine) submissions() []submission {
 // reads listed in fail fail, those in panics panic.
 type fakePages struct {
 	mu     sync.Mutex
-	pages  []Page
+	pages  []kraseo.Page
 	reads  int
 	fail   map[int]bool
 	panics map[int]bool
 }
 
-func (p *fakePages) list(context.Context) ([]Page, error) {
+func (p *fakePages) list(context.Context) ([]kraseo.Page, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
@@ -74,10 +75,10 @@ func (p *fakePages) list(context.Context) ([]Page, error) {
 		panic("assignment to entry in nil map")
 	}
 
-	return append([]Page(nil), p.pages...), nil
+	return append([]kraseo.Page(nil), p.pages...), nil
 }
 
-func (p *fakePages) set(pages ...Page) {
+func (p *fakePages) set(pages ...kraseo.Page) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
@@ -132,7 +133,7 @@ func startIndexNow(t *testing.T, engine *fakeEngine, pages *fakePages, opts ...f
 
 func TestIndexNowSendsWhatChanged(t *testing.T) {
 	engine := &fakeEngine{}
-	pages := &fakePages{pages: []Page{
+	pages := &fakePages{pages: []kraseo.Page{
 		{Path: "/"},
 		{Path: "/arrangementer", LastMod: t0},
 		{Path: "/arrangementer/2025/julemarked", LastMod: t0},
@@ -143,10 +144,10 @@ func TestIndexNowSendsWhatChanged(t *testing.T) {
 
 	// The 2026 market is published, the concert edited, last year's deleted.
 	pages.set(
-		Page{Path: "/"},
-		Page{Path: "/arrangementer", LastMod: t1},
-		Page{Path: "/arrangementer/2026/julemarked", LastMod: t1},
-		Page{Path: "/arrangementer/2026/varkonsert", LastMod: t1},
+		kraseo.Page{Path: "/"},
+		kraseo.Page{Path: "/arrangementer", LastMod: t1},
+		kraseo.Page{Path: "/arrangementer/2026/julemarked", LastMod: t1},
+		kraseo.Page{Path: "/arrangementer/2026/varkonsert", LastMod: t1},
 	)
 	n.Notify()
 
@@ -168,13 +169,13 @@ func TestIndexNowSendsWhatChanged(t *testing.T) {
 // A save that changes no public page (a draft) sends nothing.
 func TestIndexNowIgnoresNoChange(t *testing.T) {
 	engine := &fakeEngine{}
-	pages := &fakePages{pages: []Page{{Path: "/"}}}
+	pages := &fakePages{pages: []kraseo.Page{{Path: "/"}}}
 	n := startIndexNow(t, engine, pages)
 
 	n.Notify()
 	require.Eventually(t, func() bool { return pages.readCount() >= 2 }, 5*time.Second, time.Millisecond)
 
-	pages.set(Page{Path: "/"}, Page{Path: "/arrangementer/2026/julemarked", LastMod: t1})
+	pages.set(kraseo.Page{Path: "/"}, kraseo.Page{Path: "/arrangementer/2026/julemarked", LastMod: t1})
 	n.Notify()
 
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
@@ -190,7 +191,7 @@ func TestIndexNowRetriesWhatMayPass(t *testing.T) {
 	pages := &fakePages{}
 	n := startIndexNow(t, engine, pages)
 
-	pages.set(Page{Path: "/", LastMod: t1})
+	pages.set(kraseo.Page{Path: "/", LastMod: t1})
 	n.Notify()
 
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
@@ -204,7 +205,7 @@ func TestIndexNowGivesUpOnARejectedKey(t *testing.T) {
 	n := startIndexNow(t, engine, pages)
 	failed := testutil.ToFloat64(metricIndexNow.WithLabelValues("failed"))
 
-	pages.set(Page{Path: "/", LastMod: t1})
+	pages.set(kraseo.Page{Path: "/", LastMod: t1})
 	n.Notify()
 
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
@@ -226,7 +227,7 @@ func TestIndexNowResendsWhatFailed(t *testing.T) {
 	n := startIndexNow(t, engine, pages, func(c *IndexNowConfig) { c.MaxElapsed = 5 * time.Millisecond })
 	sent := testutil.ToFloat64(metricIndexNow.WithLabelValues("sent"))
 
-	pages.set(Page{Path: "/arrangementer/2026/julemarked", LastMod: t1})
+	pages.set(kraseo.Page{Path: "/arrangementer/2026/julemarked", LastMod: t1})
 	n.Notify()
 
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
@@ -241,10 +242,10 @@ func TestIndexNowResendsWhatFailed(t *testing.T) {
 // page rather than none.
 func TestIndexNowWithoutBaselineSendsAll(t *testing.T) {
 	engine := &fakeEngine{}
-	pages := &fakePages{pages: []Page{{Path: "/"}}, fail: map[int]bool{1: true}}
+	pages := &fakePages{pages: []kraseo.Page{{Path: "/"}}, fail: map[int]bool{1: true}}
 	n := startIndexNow(t, engine, pages)
 
-	pages.set(Page{Path: "/"}, Page{Path: "/arrangementer/2026/julemarked", LastMod: t1})
+	pages.set(kraseo.Page{Path: "/"}, kraseo.Page{Path: "/arrangementer/2026/julemarked", LastMod: t1})
 	n.Notify()
 
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
@@ -266,7 +267,7 @@ func TestIndexNowRetriesAFailedRead(t *testing.T) {
 			engine := &fakeEngine{}
 			n := startIndexNow(t, engine, pages)
 
-			pages.set(Page{Path: "/arrangementer/2026/julemarked", LastMod: t1})
+			pages.set(kraseo.Page{Path: "/arrangementer/2026/julemarked", LastMod: t1})
 			n.Notify()
 
 			require.EventuallyWithT(t, func(c *assert.CollectT) {

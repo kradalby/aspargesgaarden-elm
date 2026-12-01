@@ -10,16 +10,19 @@ import (
 	"time"
 
 	"github.com/chasefleming/elem-go"
+	kraseo "github.com/kradalby/kra/seo"
 
 	"github.com/kradalby/asparges/pages"
 	"github.com/kradalby/asparges/seo"
 	"github.com/kradalby/asparges/site"
 )
 
-// seoRoutes adds the files crawlers read besides the pages.
+// seoRoutes adds the files crawlers read besides the pages. robots.txt
+// welcomes every crawler, the AI ones too: the venue wants to be found by
+// people asking assistants. The beta site (NoIndex) shuts them all out.
 func (s *Server) seoRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /robots.txt", func(w http.ResponseWriter, _ *http.Request) {
-		text(w, "text/plain; charset=utf-8", []byte(seo.Robots(s.cfg.BaseURL, s.cfg.NoIndex)))
+		text(w, "text/plain; charset=utf-8", []byte(kraseo.Robots(s.cfg.BaseURL, s.cfg.NoIndex, "/admin")))
 	})
 	mux.HandleFunc("GET /sitemap.xml", s.sitemap)
 	mux.HandleFunc("GET /llms.txt", s.llms)
@@ -91,7 +94,7 @@ func (s *Server) sitemap(w http.ResponseWriter, r *http.Request) {
 			return nil, err
 		}
 
-		return seo.Sitemap(s.cfg.BaseURL, list)
+		return kraseo.Sitemap(s.cfg.BaseURL, list)
 	})
 }
 
@@ -121,7 +124,7 @@ func (s *Server) llms(w http.ResponseWriter, r *http.Request) {
 // indexable lists every page search engines should know, as routing
 // answers them: the fixed pages, the event list, the gallery, and every
 // published event, past ones too (they keep their page).
-func (s *Server) indexable(ctx context.Context) ([]seo.Page, error) {
+func (s *Server) indexable(ctx context.Context) ([]kraseo.Page, error) {
 	events, err := s.cfg.Store.PublishedEvents(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("sitemap events: %w", err)
@@ -132,9 +135,9 @@ func (s *Server) indexable(ctx context.Context) ([]seo.Page, error) {
 		return nil, err
 	}
 
-	out := make([]seo.Page, 0, len(pages.Fixed)+2+len(events))
+	out := make([]kraseo.Page, 0, len(pages.Fixed)+2+len(events))
 	for _, p := range slices.Sorted(maps.Keys(pages.Fixed)) {
-		out = append(out, seo.Page{Path: p})
+		out = append(out, kraseo.Page{Path: p})
 	}
 
 	var latest time.Time
@@ -142,10 +145,10 @@ func (s *Server) indexable(ctx context.Context) ([]seo.Page, error) {
 		latest = later(latest, lastMod(e))
 	}
 
-	out = append(out, seo.Page{Path: "/arrangementer", LastMod: latest}, seo.Page{Path: "/galleri", LastMod: gallery})
+	out = append(out, kraseo.Page{Path: "/arrangementer", LastMod: latest}, kraseo.Page{Path: "/galleri", LastMod: gallery})
 
 	for _, e := range events {
-		out = append(out, seo.Page{Path: e.Path(), LastMod: lastMod(e)})
+		out = append(out, kraseo.Page{Path: e.Path(), LastMod: lastMod(e)})
 	}
 
 	return out, nil

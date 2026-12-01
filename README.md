@@ -34,7 +34,7 @@ Open work is in [TODO.md](TODO.md). Rules for changing the code are in
 | `ui/`                      | The component kit: one file per component, typed props, golden tests.                                                                                |
 | `pages/`                   | Pages composed from `ui/`, and the admin's HTML document.                                                                                            |
 | `markdown/`                | Event text (Markdown) to elem-go nodes. Raw HTML is off.                                                                                             |
-| `seo/`                     | Head tags, JSON-LD, sitemap, robots, IndexNow, `llms.txt`, crawler metrics.                                                                          |
+| `seo/`                     | Venue facts, schema.org nodes, share images, IndexNow, `llms.txt`, crawler metrics; `kra/seo` writes the tags, robots and sitemap.                   |
 | `server/`                  | Routes, redirects from the old addresses, the admin API behind kra's `tsauth` capability check.                                                      |
 | `site/`                    | Domain logic: events, gallery, slugs, Oslo dates, publish rules.                                                                                     |
 | `db/`                      | `schema.sql`, `queries/`, sqlc output in `dbsqlc/`.                                                                                                  |

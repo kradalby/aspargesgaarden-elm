@@ -98,7 +98,8 @@ func TestRobots(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.Equal(t, "text/plain; charset=utf-8", rec.Header().Get("Content-Type"))
-	require.Contains(t, rec.Body.String(), "User-agent: *\nAllow: /\nDisallow: /admin\n")
+	require.Contains(t, rec.Body.String(), "User-agent: *\nDisallow: /admin\n")
+	require.NotContains(t, rec.Body.String(), "Allow", "everything else is allowed without it")
 	require.Contains(t, rec.Body.String(), "Sitemap: https://aspargesgaarden.no/sitemap.xml\n")
 	require.Empty(t, rec.Header().Get("X-Robots-Tag"))
 }
@@ -113,7 +114,9 @@ func TestNoIndex(t *testing.T) {
 		require.Equal(t, "noindex", rec.Header().Get("X-Robots-Tag"), target)
 	}
 
-	require.NotContains(t, f.get(t, "/").Body.String(), "max-image-preview", "the header's noindex stands alone")
+	// The page says what its header says.
+	require.Contains(t, f.get(t, "/").Body.String(), `<meta content="noindex" name="robots">`)
+	require.NotContains(t, f.get(t, "/").Body.String(), "max-image-preview")
 	require.Contains(t, newFixture(t, false).get(t, "/").Body.String(), `<meta content="max-image-preview:large" name="robots">`)
 
 	robots := f.get(t, "/robots.txt").Body.String()

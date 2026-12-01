@@ -1,15 +1,11 @@
 package seo
 
 import (
-	"encoding/json"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/chasefleming/elem-go"
-	"github.com/chasefleming/elem-go/attrs"
 
 	"github.com/kradalby/asparges/images"
 	"github.com/kradalby/asparges/site"
@@ -110,23 +106,6 @@ type Offer struct {
 }
 
 const schemaOrg = "https://schema.org"
-
-type graph struct {
-	Context string `json:"@context"`
-	Graph   []any  `json:"@graph"`
-}
-
-// script is the nodes as one JSON-LD block. json.Marshal escapes <, > and &,
-// so no text in the data (an event's "</script>") can end the element; the
-// raw node keeps the HTML renderer from escaping the JSON a second time.
-func script(nodes []any) elem.Node {
-	b, err := json.Marshal(graph{Context: schemaOrg, Graph: nodes})
-	if err != nil {
-		panic("seo: JSON-LD of this package's own types: " + err.Error())
-	}
-
-	return elem.Script(attrs.Props{attrs.Type: "application/ld+json"}, elem.Raw(string(b)))
-}
 
 func venueID(baseURL string) string   { return baseURL + "/#venue" }
 func websiteID(baseURL string) string { return baseURL + "/#website" }

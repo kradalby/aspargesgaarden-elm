@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/cenkalti/backoff/v5"
+	kraseo "github.com/kradalby/kra/seo"
 	"github.com/prometheus/client_golang/prometheus"
 )
 
@@ -37,7 +38,7 @@ type IndexNowConfig struct {
 	// BaseURL is the public origin the pages live under.
 	BaseURL string
 	// Pages lists every indexable page and its last change: the sitemap.
-	Pages func(context.Context) ([]Page, error)
+	Pages func(context.Context) ([]kraseo.Page, error)
 	// MaxElapsed bounds the retries of one submission.
 	MaxElapsed time.Duration
 	// InitialInterval is the first wait before a retry; tests shorten it.

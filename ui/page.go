@@ -6,13 +6,15 @@ import (
 
 	"github.com/chasefleming/elem-go"
 	"github.com/chasefleming/elem-go/attrs"
+	kraseo "github.com/kradalby/kra/seo"
 
 	"github.com/kradalby/asparges/seo"
 	"github.com/kradalby/asparges/static"
 )
 
-// Meta is what a page says about itself; the seo package owns its tags.
-type Meta = seo.Meta
+// Meta is what a page says about itself; kra/seo writes its tags. Page fills
+// in the site name, the locale and, without a photo, the default preview.
+type Meta = kraseo.Meta
 
 // PageProps configures a Page.
 type PageProps struct {
@@ -28,10 +30,23 @@ type PageProps struct {
 // Page is a whole HTML document: head, header, the body nodes, footer and
 // analytics. Every public page goes through it.
 func Page(p PageProps, body ...elem.Node) *elem.Element {
+	m := p.Meta
+	m.SiteName, m.Locale = seo.Venue.Name, seo.Locale
+
+	if m.Image.URL == "" {
+		m.Image = seo.DefaultImage()
+	}
+
+	tags, err := kraseo.Tags(p.BaseURL, m)
+	if err != nil {
+		// Only JSON-LD fails, and its nodes are seo's own types.
+		panic("ui: page head: " + err.Error())
+	}
+
 	head := append([]elem.Node{
 		elem.Meta(attrs.Props{attrs.Charset: "utf-8"}),
 		elem.Meta(attrs.Props{attrs.Name: "viewport", attrs.Content: "width=device-width, initial-scale=1"}),
-	}, seo.Tags(p.BaseURL, p.Meta)...)
+	}, tags...)
 
 	// The .ico is for browsers without SVG icons; sizes="any" on it would
 	// make Chrome prefer it to the SVG.

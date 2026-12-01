@@ -7,6 +7,7 @@ import (
 
 	"github.com/kradalby/kra/golden"
 
+	"github.com/kradalby/asparges/seo"
 	"github.com/kradalby/asparges/static"
 
 	"github.com/chasefleming/elem-go"
@@ -24,6 +25,14 @@ func testPage(path string) string {
 
 func TestPage(t *testing.T) {
 	golden.HTML(t, "page", testPage("/lokaler"))
+}
+
+// A page without a photo of its own previews as the site.
+func TestPageWithoutImageUsesTheDefault(t *testing.T) {
+	got := testPage("/lokaler")
+
+	require.Contains(t, got, `<meta content="https://aspargesgaarden.no`+seo.DefaultImage().URL+`" property="og:image">`)
+	require.Contains(t, got, `<meta content="summary_large_image" name="twitter:card">`)
 }
 
 func TestPageWithoutAddressHasNoCanonical(t *testing.T) {
