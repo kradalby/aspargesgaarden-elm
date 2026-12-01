@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -152,17 +153,18 @@ func newAdmin(t *testing.T, dev bool) *adminFixture {
 
 	if dev {
 		f.srv.cfg.Admin.Tailnet = nil
-		f.h = f.srv.Public()
+		f.h = must(f.srv.Public())
 
 		return &adminFixture{fixture: f, admin: f.h, photos: fp, logs: logs}
 	}
 
-	return &adminFixture{fixture: f, admin: f.srv.Admin(), photos: fp, logs: logs}
+	return &adminFixture{fixture: f, admin: must(f.srv.Admin()), photos: fp, logs: logs}
 }
 
 type req struct {
 	from    string // RemoteAddr; kristine when empty
 	host    string // adminHost when empty
+	local   string // the listener's address; tsnet's, or in --dev loopback, when empty
 	body    any    // JSON-encoded unless a string or []byte
 	ctype   string // application/json when a body is given
 	headers map[string]string
@@ -186,7 +188,13 @@ func (a *adminFixture) do(t *testing.T, method, path string, r req) *httptest.Re
 		body = bytes.NewReader(j)
 	}
 
-	rq := httptest.NewRequestWithContext(t.Context(), method, path, body)
+	local := cmpOr(r.local, "100.64.0.100:80")
+	if a.srv.cfg.Dev {
+		local = cmpOr(r.local, "127.0.0.1:8090")
+	}
+
+	ctx := context.WithValue(t.Context(), http.LocalAddrContextKey, net.TCPAddrFromAddrPort(netip.MustParseAddrPort(local)))
+	rq := httptest.NewRequestWithContext(ctx, method, path, body)
 	rq.RemoteAddr = cmpOr(r.from, kristine)
 	rq.Host = cmpOr(r.host, adminHost)
 
@@ -306,7 +314,7 @@ func TestAdminAccess(t *testing.T) {
 
 // Whatever the tailnet cannot tell, the answer is no, never a crash or a way
 // in: the node's own names unknown, a caller WhoIs knows nothing of, or no
-// tailnet at all outside --dev.
+// tailnet at all outside --dev, which refuses to start.
 func TestAdminAccessWhenTheTailnetCannotTell(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -316,7 +324,6 @@ func TestAdminAccessWhenTheTailnetCannotTell(t *testing.T) {
 		{"no self", func(_ *adminFixture, tn *fakeTailnet) { tn.noSelf = true }},
 		{"WhoIs answers null", func(_ *adminFixture, tn *fakeTailnet) { tn.who[kristine] = nil }},
 		{"no user profile", func(_ *adminFixture, tn *fakeTailnet) { tn.who[kristine].UserProfile = nil }},
-		{"no tailnet", func(a *adminFixture, _ *fakeTailnet) { a.srv.cfg.Admin.Tailnet = nil }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -324,14 +331,27 @@ func TestAdminAccessWhenTheTailnetCannotTell(t *testing.T) {
 			tn := newFakeTailnet()
 			a.srv.cfg.Admin.Tailnet = tn
 			tt.breakIt(a, tn)
+			a.admin = must(a.srv.Admin())
 
 			rec := a.do(t, "GET", "/admin/api/me", req{})
 			require.Equal(t, http.StatusForbidden, rec.Code)
 			require.Equal(t, []problem{{Code: "forbidden"}}, errorsOf(t, rec))
 		})
 	}
+
+	a := newAdmin(t, false)
+	a.srv.cfg.Admin.Tailnet = nil
+	_, err := a.srv.Admin()
+	require.Error(t, err)
+
+	var none *fakeTailnet
+	a.srv.cfg.Admin.Tailnet = none
+	_, err = a.srv.Admin()
+	require.Error(t, err, "a nil client, as tsnet gives when it cannot start")
 }
 
+// Only {"admin": true} opens the admin, not the value kra's ops grant gives
+// Prometheus. A malformed value is no, but spoils no other.
 func TestAdminCapabilityShape(t *testing.T) {
 	tests := []struct {
 		name string
@@ -342,12 +362,18 @@ func TestAdminCapabilityShape(t *testing.T) {
 		{"one of several", []string{`{"admin":false}`, `{"admin":true}`}, true},
 		{"false", []string{`{"admin":false}`}, false},
 		{"empty", []string{`{}`}, false},
+		{"metrics", []string{`{"metrics":true}`}, false},
 		{"malformed", []string{`"admin"`}, false},
+		{"malformed beside admin", []string{`"admin"`, `{"admin":true}`}, true},
 		{"none", nil, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			require.Equal(t, tt.want, hasAdminCap(peer("x@example.com", "X", tt.caps...).CapMap))
+			a := newAdmin(t, false)
+			a.srv.cfg.Admin.Tailnet.(*fakeTailnet).who[kristine] = peer("kristine@example.com", "Kristine", tt.caps...) //nolint:forcetypeassert // newAdmin's fake
+
+			rec := a.do(t, "GET", "/admin/api/me", req{})
+			require.Equal(t, tt.want, rec.Code == http.StatusOK, rec.Body.String())
 		})
 	}
 }
@@ -375,6 +401,10 @@ func TestAdminDev(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 
 	rec = a.do(t, "GET", "/admin/api/me", req{from: "127.0.0.1:5000", host: "rebound.example:8090"})
+	require.Equal(t, http.StatusForbidden, rec.Code)
+
+	// The Host is the caller's to send: the listener must be loopback too.
+	rec = a.do(t, "GET", "/admin/api/me", req{from: "192.168.1.5:5000", host: "127.0.0.1:8090", local: "192.168.1.2:8090"})
 	require.Equal(t, http.StatusForbidden, rec.Code)
 
 	// The public pages are still there beside it.
@@ -441,7 +471,7 @@ func TestAdminHeaders(t *testing.T) {
 func TestAdminNoIndexAndUncounted(t *testing.T) {
 	a := newAdmin(t, true)
 	a.srv.cfg.NoIndex = true
-	a.h = a.srv.Public()
+	a.h = must(a.srv.Public())
 	a.admin = a.h
 
 	counted := func() float64 {
@@ -502,5 +532,5 @@ func TestAdminAudit(t *testing.T) {
 
 	rec = a.do(t, "GET", "/admin/api/me", req{from: anders})
 	require.Equal(t, http.StatusForbidden, rec.Code)
-	require.Contains(t, a.logs.String(), `"msg":"admin: refused","code":"forbidden"`)
+	require.Contains(t, a.logs.String(), `"msg":"tsauth: refused","code":"forbidden"`)
 }

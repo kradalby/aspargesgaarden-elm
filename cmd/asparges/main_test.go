@@ -21,6 +21,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/kradalby/kra/tsauth"
+
 	"github.com/kradalby/asparges/db"
 	"github.com/kradalby/asparges/images"
 	"github.com/kradalby/asparges/seo"
@@ -166,10 +168,10 @@ func TestServeConfigValidate(t *testing.T) {
 		{name: "dev-ipv6", dev: true, baseURL: "http://localhost:8090", listen: "[::1]:8090"},
 		{name: "dev-localhost", dev: true, baseURL: "http://localhost:8090", listen: "localhost:8090"},
 		// Dev metrics must never reach a non-loopback interface.
-		{name: "dev-all", dev: true, baseURL: "http://localhost:8090", listen: ":8090", wantErr: errDevLoopback},
-		{name: "dev-public", dev: true, baseURL: "http://localhost:8090", listen: "0.0.0.0:8090", wantErr: errDevLoopback},
-		{name: "dev-lan", dev: true, baseURL: "http://localhost:8090", listen: "192.168.1.2:8090", wantErr: errDevLoopback},
-		{name: "dev-garbage", dev: true, baseURL: "http://localhost:8090", listen: "nope", wantErr: errDevLoopback},
+		{name: "dev-all", dev: true, baseURL: "http://localhost:8090", listen: ":8090", wantErr: tsauth.ErrDevNotLoopback},
+		{name: "dev-public", dev: true, baseURL: "http://localhost:8090", listen: "0.0.0.0:8090", wantErr: tsauth.ErrDevNotLoopback},
+		{name: "dev-lan", dev: true, baseURL: "http://localhost:8090", listen: "192.168.1.2:8090", wantErr: tsauth.ErrDevNotLoopback},
+		{name: "dev-garbage", dev: true, baseURL: "http://localhost:8090", listen: "nope", wantErr: tsauth.ErrDevNotLoopback},
 		{name: "base-trailing-slash", baseURL: "https://aspargesgaarden.no/", listen: "127.0.0.1:8090", wantErr: errBaseURL},
 		{name: "base-path", baseURL: "https://aspargesgaarden.no/x", listen: "127.0.0.1:8090", wantErr: errBaseURL},
 		{name: "base-no-scheme", baseURL: "aspargesgaarden.no", listen: "127.0.0.1:8090", wantErr: errBaseURL},

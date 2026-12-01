@@ -84,7 +84,16 @@ func newFixture(t *testing.T, dev bool, opts ...func(*Config)) *fixture {
 
 	srv := New(cfg)
 
-	return &fixture{db: d, srv: srv, store: store, clock: clk, images: imgs, h: srv.Public()}
+	return &fixture{db: d, srv: srv, store: store, clock: clk, images: imgs, h: must(srv.Public())}
+}
+
+// must is a handler's constructor that the test set up to succeed.
+func must(h http.Handler, err error) http.Handler {
+	if err != nil {
+		panic(err)
+	}
+
+	return h
 }
 
 func (f *fixture) get(t *testing.T, target string, header ...string) *httptest.ResponseRecorder {
@@ -448,7 +457,7 @@ func TestUmamiFollowsTheSetting(t *testing.T) {
 		BaseURL: "https://beta.aspargesgaarden.no", Store: f.store, Images: f.images, Now: f.clock.now,
 		UmamiSiteID: "11111111-2222-4333-8444-555555555555",
 	})
-	f.h = f.srv.Public()
+	f.h = must(f.srv.Public())
 
 	on := ui.Umami{SiteID: "11111111-2222-4333-8444-555555555555", Domain: "beta.aspargesgaarden.no"}
 

@@ -22,6 +22,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/kradalby/kra/tsauth"
 	"github.com/kradalby/kra/web"
 	"github.com/peterbourgon/ff/v4"
 	"github.com/peterbourgon/ff/v4/ffhelp"
@@ -161,7 +162,6 @@ func newServeCmd(a *app, parent *ff.FlagSet) *ff.Command {
 
 var (
 	errBaseURL     = errors.New("--base-url must be an http(s) origin without path, query or trailing slash")
-	errDevLoopback = errors.New("--dev serves metrics on the local listener, so --listen-addr must be a loopback address")
 	errDevOnly     = errors.New("--e2e-fixtures and --e2e-clock need --dev")
 	errCalendarURL = errors.New("--calendar-url must be an http(s) address")
 )
@@ -173,8 +173,10 @@ func (c serveConfig) validate() error {
 		return fmt.Errorf("%w: %q", errBaseURL, c.baseURL)
 	}
 
-	if c.dev && !isLoopback(c.listenAddr) {
-		return fmt.Errorf("%w: %q", errDevLoopback, c.listenAddr)
+	if c.dev {
+		if err := tsauth.CheckDevListen(c.listenAddr); err != nil {
+			return err
+		}
 	}
 
 	if !c.dev && (c.e2eFixtures != "" || c.e2eClock) {
@@ -199,21 +201,6 @@ func (c serveConfig) indexNowEndpoint() string {
 	}
 
 	return seo.IndexNowEndpoint
-}
-
-func isLoopback(hostport string) bool {
-	host, _, err := net.SplitHostPort(hostport)
-	if err != nil {
-		return false
-	}
-
-	if host == "localhost" {
-		return true
-	}
-
-	ip, err := netip.ParseAddr(host)
-
-	return err == nil && ip.IsLoopback()
 }
 
 func serve(ctx context.Context, log *slog.Logger, cfg serveConfig) error {
@@ -263,14 +250,8 @@ func serve(ctx context.Context, log *slog.Logger, cfg serveConfig) error {
 	}
 
 	admin := server.AdminConfig{Photos: imgs}
-
 	if !cfg.dev {
-		lc := srv.TailscaleLocalClient()
-		if lc == nil {
-			return errors.New("tailscale local client unavailable: the admin cannot identify callers")
-		}
-
-		admin.Tailnet = lc
+		admin.Tailnet = srv.TailscaleLocalClient()
 	}
 
 	var public *server.Server
@@ -301,11 +282,21 @@ func serve(ctx context.Context, log *slog.Logger, cfg serveConfig) error {
 		UmamiSiteID:      cfg.umamiSiteID,
 		Calendar:         cal,
 	})
-	srv.Handle("/", adminFilesOnTailnet(public.Public()))
+	pub, err := public.Public()
+	if err != nil {
+		return err
+	}
+
+	srv.Handle("/", adminFilesOnTailnet(pub))
 
 	// In --dev, Public carries the admin on the loopback listener.
 	if !cfg.dev {
-		srv.HandleTSOnly("/admin/", public.Admin())
+		gated, err := public.Admin()
+		if err != nil {
+			return err
+		}
+
+		srv.HandleTSOnly("/admin/", gated)
 	}
 
 	if cfg.e2eFixtures != "" {

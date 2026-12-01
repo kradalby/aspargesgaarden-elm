@@ -137,7 +137,7 @@ func (s *Server) Changed(photos ...string) {
 // Public returns the handler for the local listener. In production nginx
 // exposes that listener to the internet, so it must only carry public pages;
 // metrics, debug and admin belong on the tsnet listener.
-func (s *Server) Public() http.Handler {
+func (s *Server) Public() (http.Handler, error) {
 	mux := http.NewServeMux()
 	mux.Handle("GET "+static.Prefix, static.Handler())
 
@@ -151,7 +151,11 @@ func (s *Server) Public() http.Handler {
 	var admin http.Handler
 	if s.cfg.Dev {
 		mux.Handle("GET /metrics", promhttp.Handler())
-		admin = s.Admin()
+
+		var err error
+		if admin, err = s.Admin(); err != nil {
+			return nil, err
+		}
 	}
 
 	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -171,7 +175,7 @@ func (s *Server) Public() http.Handler {
 	})
 
 	return promhttp.InstrumentHandlerDuration(metricRequestSeconds,
-		promhttp.InstrumentHandlerCounter(metricRequests, h))
+		promhttp.InstrumentHandlerCounter(metricRequests, h)), nil
 }
 
 // answer is how the site answers an address: a page kept under it, or a

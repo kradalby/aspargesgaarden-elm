@@ -30,7 +30,7 @@ func (a *adminFixture) withVips(t *testing.T) string {
 	require.NoError(t, err, "the tests run the real vips: it must be on PATH")
 
 	a.srv.cfg.Admin.Photos = imgs
-	a.admin = a.srv.Admin()
+	a.admin = must(a.srv.Admin())
 
 	return dir
 }

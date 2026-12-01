@@ -5,14 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
+
+	"github.com/kradalby/kra/tsauth"
 
 	"github.com/kradalby/asparges/images"
 	"github.com/kradalby/asparges/server"
@@ -123,12 +123,7 @@ func e2eHooks(store *site.Store, imgs *images.Store, srv *server.Server, fixture
 	})
 
 	return http.NewCrossOriginProtection().Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		host := r.Host
-		if h, _, err := net.SplitHostPort(host); err == nil {
-			host = h
-		}
-
-		if !isLoopback(net.JoinHostPort(strings.Trim(host, "[]"), "0")) {
+		if !tsauth.IsLoopbackHost(tsauth.RequestHost(r)) {
 			http.Error(w, "not a loopback host", http.StatusForbidden)
 			return
 		}
