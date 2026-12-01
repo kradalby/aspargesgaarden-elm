@@ -35,7 +35,6 @@ Open work is in [TODO.md](TODO.md). Rules for changing the code are in
 | `pages/`                   | Pages composed from `ui/`, and the admin's HTML document.                                                                    |
 | `markdown/`                | Event text (Markdown) to elem-go nodes. Raw HTML is off.                                                                     |
 | `seo/`                     | Head tags, JSON-LD, sitemap, robots, IndexNow, `llms.txt`, crawler metrics.                                                  |
-| `render/`                  | The lazy page store: render once, keep bytes, gzip and ETag.                                                                 |
 | `server/`                  | Routes, redirects from the old addresses, the admin API behind kra's `tsauth` capability check.                              |
 | `site/`                    | Domain logic: events, gallery, slugs, Oslo dates, publish rules.                                                             |
 | `db/`                      | `schema.sql`, `queries/`, sqlc output in `dbsqlc/`.                                                                          |

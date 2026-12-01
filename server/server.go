@@ -14,11 +14,11 @@ import (
 	"time"
 
 	"github.com/chasefleming/elem-go"
+	"github.com/kradalby/kra/render"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
 	"github.com/kradalby/asparges/booking"
 	"github.com/kradalby/asparges/pages"
-	"github.com/kradalby/asparges/render"
 	"github.com/kradalby/asparges/seo"
 	"github.com/kradalby/asparges/site"
 	"github.com/kradalby/asparges/static"
@@ -97,7 +97,7 @@ func New(cfg Config) *Server {
 		cfg.Log = slog.Default()
 	}
 
-	s := &Server{cfg: cfg, pages: render.New(cfg.Now)}
+	s := &Server{cfg: cfg, pages: render.New(cfg.Now, render.WithLocation(site.Oslo))}
 	s.indexNow = s.newIndexNow()
 
 	// The tracker reports from the configured host only, so the beta site
