@@ -1,8 +1,7 @@
 # Python with Playwright, and the browsers that Playwright version drives,
-# from the nixpkgs the flake pins (no pip, no npm, no browser download).
+# from the nixpkgs tack pins (no pip, no npm, no browser download).
 let
-  lock = builtins.fromJSON (builtins.readFile ../../flake.lock);
-  pkgs = import (builtins.fetchTree lock.nodes.${lock.nodes.root.inputs.nixpkgs}.locked) { };
+  pkgs = (import ../../.tack { }).nixpkgs.legacyPackages.${builtins.currentSystem};
 in
 {
   python = pkgs.python3.withPackages (ps: [
