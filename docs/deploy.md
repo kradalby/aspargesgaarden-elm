@@ -35,7 +35,9 @@ state: /var/lib/asparges/{asparges.db, originals/, variants/, tmp/, tsnet/, cale
   capability `kradalby.no/cap/asparges` = `{"admin": true}`. Reaching the
   node is not enough. Beside the admin, the node serves only `/static/` and
   `/img/` (what the app loads) and kra's own routes (`/metrics`, `/debug`,
-  `/who`, `/quitquitquit`); every other path is `404` there.
+  `/who`, `/quitquitquit`); every other path is `404` there. kra's routes
+  need the capability `kradalby.no/cap/ops`: `{"metrics": true}` opens
+  `/metrics`, `{"admin": true}` all of them.
 - The service makes no backups and schedules no snapshots. litestream and
   restic, configured on the host, do.
 
@@ -173,8 +175,11 @@ In `tailscale/policy.hujson`, beside the `ghdl` and `garnixlogs` entries:
   ```
 
 - Monitoring: a grant of its own from `tag:monitoring` to `tag:asparges` on
-  `tcp:80` only, as for `ghdl` and `garnixlogs`: Prometheus reaches
-  `/metrics` and gets `403` on `/admin/`.
+  `tcp:80` only, as for `ghdl` and `garnixlogs`, and `tag:asparges` in the
+  `dst` of the fleet's ops grants: `tag:monitoring` gets
+  `"kradalby.no/cap/ops": [{"metrics": true}]`, the operators
+  `[{"admin": true}]`. Prometheus reaches `/metrics` and gets `403` on
+  `/admin/`; without the ops grant its scrape gets `403` too.
 - ACL tests: each admin reaches `tag:asparges` on 80 and 443; another user
   and `tag:server` do not; monitoring reaches 80 and not 443 or 22.
 - ACL tests cannot see app capabilities. `tests/asparges_admin.py` (the

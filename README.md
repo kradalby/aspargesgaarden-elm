@@ -148,8 +148,10 @@ whose tailnet policy grants:
 ```
 
 Reaching the node is not enough: Prometheus reaches it for `/metrics` and
-gets `403` on `/admin/`. The API contract is
-[docs/admin-api.md](docs/admin-api.md).
+gets `403` on `/admin/`. `/metrics`, `/debug/`, `/who` and `/quitquitquit`
+are kra's and need `kradalby.no/cap/ops` instead: `{"metrics": true}` opens
+`/metrics`, `{"admin": true}` all four; an admin of the site is not an
+operator. The API contract is [docs/admin-api.md](docs/admin-api.md).
 
 ## Tests
 

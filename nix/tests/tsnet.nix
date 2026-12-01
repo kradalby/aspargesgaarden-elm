@@ -1,7 +1,7 @@
 # The admin's grant end to end on a real tailnet: headscale as control, the
 # service on its own tsnet node, and three peers. Only the peer whose user
-# holds kradalby.no/cap/asparges gets in; the monitoring peer reaches
-# /metrics and nothing else.
+# holds kradalby.no/cap/asparges gets in; the monitoring peer, granted
+# kradalby.no/cap/ops {"metrics": true}, reaches /metrics and nothing else.
 {
   pkgs,
   module,
@@ -87,6 +87,10 @@ in
             "src": ["group:asparges-admin"],
             "dst": ["asparges@"],
             "app": {"kradalby.no/cap/asparges": [{"admin": True}]},
+        }, {
+            "src": ["prometheus@"],
+            "dst": ["asparges@"],
+            "app": {"kradalby.no/cap/ops": [{"metrics": True}]},
         }],
     }) + "\nEOF")
     headscale.succeed("headscale policy set -f /tmp/policy.json")
@@ -201,8 +205,14 @@ in
     with subtest("monitoring reaches /metrics and not the admin"):
         code, body = call(monitor, "GET", f"{base}/metrics")
         assert code == 200 and "asparges_" in body, code
-        for path in ["/admin/", "/admin/api/me"]:
+        for path in ["/admin/", "/admin/api/me", "/debug/", "/who"]:
             assert call(monitor, "GET", base + path)[0] == 403, path
+
+    with subtest("the ops endpoints need the ops grant, not the admin's"):
+        for m in (admin, guest):
+            for path in ["/metrics", "/debug/", "/who"]:
+                assert call(m, "GET", base + path)[0] == 403, (m.name, path)
+        assert call(guest, "POST", f"{base}/quitquitquit")[0] == 403
 
     with subtest("a restart keeps the node's identity"):
         server.systemctl("restart asparges.service")
