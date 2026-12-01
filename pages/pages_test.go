@@ -381,7 +381,7 @@ func staticFile(t *testing.T, name string) string {
 	t.Helper()
 
 	rec := httptest.NewRecorder()
-	static.Handler().ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, static.URL(name), nil))
+	static.Assets.Handler().ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, static.Assets.URL(name), nil))
 	require.Equal(t, http.StatusOK, rec.Code)
 
 	return rec.Body.String()

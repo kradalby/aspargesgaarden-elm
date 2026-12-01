@@ -36,8 +36,8 @@ func Page(p PageProps, body ...elem.Node) *elem.Element {
 	// The .ico is for browsers without SVG icons; sizes="any" on it would
 	// make Chrome prefer it to the SVG.
 	head = append(head,
-		elem.Link(attrs.Props{attrs.Rel: "icon", attrs.Href: static.URL("favicon.ico"), attrs.Sizes: "32x32"}),
-		elem.Link(attrs.Props{attrs.Rel: "icon", attrs.Href: static.URL("favicon.svg"), attrs.Type: "image/svg+xml"}),
+		elem.Link(attrs.Props{attrs.Rel: "icon", attrs.Href: static.Assets.URL("favicon.ico"), attrs.Sizes: "32x32"}),
+		elem.Link(attrs.Props{attrs.Rel: "icon", attrs.Href: static.Assets.URL("favicon.svg"), attrs.Type: "image/svg+xml"}),
 	)
 
 	// The stylesheet would ask for the fonts only once it has been parsed.
@@ -47,7 +47,7 @@ func Page(p PageProps, body ...elem.Node) *elem.Element {
 	display := holds(body, func(e *elem.Element) bool {
 		return slices.Contains(strings.Fields(e.Attrs[attrs.Class]), "font-display")
 	})
-	for _, u := range static.FontURLs() {
+	for _, u := range static.Assets.FontURLs("site.css") {
 		if strings.Contains(u, "Cardillac") && !display {
 			continue
 		}
@@ -61,7 +61,7 @@ func Page(p PageProps, body ...elem.Node) *elem.Element {
 		}))
 	}
 
-	head = append(head, elem.Link(attrs.Props{attrs.Rel: "stylesheet", attrs.Href: static.URL("site.css")}))
+	head = append(head, elem.Link(attrs.Props{attrs.Rel: "stylesheet", attrs.Href: static.Assets.URL("site.css")}))
 
 	if u := p.Umami; u.On() {
 		head = append(head, elem.Script(attrs.Props{
@@ -72,11 +72,11 @@ func Page(p PageProps, body ...elem.Node) *elem.Element {
 	// The site's own scripts load only where their markup is, so a page
 	// author cannot forget or misplace one.
 	if holdsGallery(body) {
-		head = append(head, elem.Script(attrs.Props{attrs.Src: static.URL("gallery.js"), attrs.Defer: "true"}))
+		head = append(head, elem.Script(attrs.Props{attrs.Src: static.Assets.URL("gallery.js"), attrs.Defer: "true"}))
 	}
 
 	if holdsCalendar(body) {
-		head = append(head, elem.Script(attrs.Props{attrs.Src: static.URL("calendar.js"), attrs.Defer: "true"}))
+		head = append(head, elem.Script(attrs.Props{attrs.Src: static.Assets.URL("calendar.js"), attrs.Defer: "true"}))
 	}
 
 	kids := append([]elem.Node{Header(p.Menu, p.Meta.Path)},

@@ -52,7 +52,7 @@ func Header(menu []MenuItem, current string) elem.Node {
 				elem.Img(attrs.Props{
 					// Squeezed between 1024 and 1280 px, it shrinks whole.
 					attrs.Class: "h-28 object-contain object-left",
-					attrs.Src:   static.URL("Aspargesgaarden_HOVEDLOGO_bredde_DempetSort.png"),
+					attrs.Src:   static.Assets.URL("Aspargesgaarden_HOVEDLOGO_bredde_DempetSort.png"),
 					attrs.Alt:   "Aspargesgården",
 				}))),
 		// Closed, the details holds only the summary, which is out of flow,

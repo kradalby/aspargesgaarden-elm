@@ -25,5 +25,5 @@ func ContactPoint(href, icon, name string) elem.Node {
 		attrs.Href:   href,
 		attrs.Target: "_blank",
 		attrs.Rel:    "noopener noreferrer",
-	}, elem.Img(attrs.Props{attrs.Src: static.URL(icon), attrs.Alt: name}))
+	}, elem.Img(attrs.Props{attrs.Src: static.Assets.URL(icon), attrs.Alt: name}))
 }

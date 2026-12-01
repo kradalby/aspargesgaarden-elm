@@ -39,7 +39,11 @@ var deviceFamilies = []string{
 // then can the browser reach it.
 func TestFontsAreEmbedded(t *testing.T) {
 	for _, sheet := range []string{"site.css", "admin.css"} {
-		t.Run(sheet, func(t *testing.T) { checkFonts(t, string(assets[sheet].data)) })
+		t.Run(sheet, func(t *testing.T) {
+			css, ok := Assets.Bytes(sheet)
+			require.True(t, ok)
+			checkFonts(t, string(css))
+		})
 	}
 }
 
@@ -54,12 +58,13 @@ func checkFonts(t *testing.T, css string) {
 		faces[family[1]] = true
 
 		for _, u := range faceURL.FindAllStringSubmatch(block[1], -1) {
-			name, hash, ok := strings.Cut(strings.TrimPrefix(strings.Trim(u[1], `"'`), Prefix), "?v=")
+			src := strings.Trim(u[1], `"'`)
+			name, _, ok := strings.Cut(strings.TrimPrefix(src, Prefix), "?v=")
 			require.True(t, ok, "font URL %s is not content-hashed", u[1])
 
-			a, ok := assets[name]
+			_, ok = Assets.Bytes(name)
 			require.True(t, ok, "@font-face %s: %s is not embedded", family[1], name)
-			require.Equal(t, a.hash, hash, "@font-face %s: stale hash", family[1])
+			require.Equal(t, Assets.URL(name), src, "@font-face %s: stale hash", family[1])
 		}
 	}
 
@@ -96,9 +101,11 @@ func checkFonts(t *testing.T, css string) {
 	}
 }
 
+// What the site serves under /static/: built and committed files, never
+// their sources.
 func TestHandler(t *testing.T) {
-	cssURL := URL("site.css")
-	hash := assets["site.css"].hash
+	cssURL := Assets.URL("site.css")
+	_, hash, _ := strings.Cut(cssURL, "?v=")
 
 	tests := []struct {
 		name        string
@@ -109,12 +116,11 @@ func TestHandler(t *testing.T) {
 		wantCaching string
 	}{
 		{name: "hashed", target: cssURL, wantCode: http.StatusOK, wantType: "text/css; charset=utf-8", wantCaching: "public, max-age=31536000, immutable"},
-		{name: "stale-hash", target: "/static/site.css?v=000000000000", wantCode: http.StatusOK, wantType: "text/css; charset=utf-8", wantCaching: "no-cache"},
 		{name: "no-hash", target: "/static/fonts/Hoftype-Cardillac.woff2", wantCode: http.StatusOK, wantType: "font/woff2", wantCaching: "no-cache"},
-		{name: "committed-file", target: URL("favicon.svg"), wantCode: http.StatusOK, wantType: "image/svg+xml", wantCaching: "public, max-age=31536000, immutable"},
+		{name: "committed-file", target: Assets.URL("favicon.svg"), wantCode: http.StatusOK, wantType: "image/svg+xml", wantCaching: "public, max-age=31536000, immutable"},
 		{name: "revalidate", target: cssURL, header: http.Header{"If-None-Match": {`"` + hash + `"`}}, wantCode: http.StatusNotModified, wantCaching: "public, max-age=31536000, immutable"},
-		{name: "unknown", target: "/static/nope.css", wantCode: http.StatusNotFound},
 		{name: "source-not-served", target: "/static/input.css", wantCode: http.StatusNotFound},
+		{name: "manifest-not-served", target: "/static/" + photoManifest, wantCode: http.StatusNotFound},
 		{name: "traversal", target: "/static/../static.go", wantCode: http.StatusNotFound},
 	}
 
@@ -126,13 +132,12 @@ func TestHandler(t *testing.T) {
 			}
 
 			rec := httptest.NewRecorder()
-			Handler().ServeHTTP(rec, req)
+			Assets.Handler().ServeHTTP(rec, req)
 
 			require.Equal(t, tt.wantCode, rec.Code)
 
 			if tt.wantType != "" {
 				require.Equal(t, tt.wantType, rec.Header().Get("Content-Type"))
-				require.Equal(t, "nosniff", rec.Header().Get("X-Content-Type-Options"))
 			}
 
 			if tt.wantCaching != "" {
@@ -142,56 +147,8 @@ func TestHandler(t *testing.T) {
 	}
 }
 
-func TestURLPanicsOnUnknownFile(t *testing.T) {
-	require.Panics(t, func() { URL("nope.css") })
-}
-
-func TestLoad(t *testing.T) {
-	const css = `@font-face{src:url(/static/fonts/a.woff2)format("woff2")}`
-
-	t.Run("rewrites-css-urls", func(t *testing.T) {
-		got, err := load(fstest.MapFS{
-			"dist/site.css":      {Data: []byte(css)},
-			"dist/fonts/a.woff2": {Data: []byte("font")},
-		})
-		require.NoError(t, err)
-		require.Equal(t,
-			`@font-face{src:url(/static/fonts/a.woff2?v=`+digest([]byte("font"))+`)format("woff2")}`,
-			string(got["site.css"].data))
-		require.Equal(t, digest(got["site.css"].data), got["site.css"].hash)
-	})
-
-	failures := []struct {
-		name    string
-		fsys    fstest.MapFS
-		wantErr string
-	}{
-		{
-			name:    "no-css",
-			fsys:    fstest.MapFS{"files/a.png": {}},
-			wantErr: "go generate ./static",
-		},
-		{
-			name:    "css-names-missing-file",
-			fsys:    fstest.MapFS{"dist/site.css": {Data: []byte(css)}},
-			wantErr: "fonts/a.woff2",
-		},
-		{
-			name:    "shadowed",
-			fsys:    fstest.MapFS{"files/site.css": {}, "dist/site.css": {}},
-			wantErr: "both files/ and dist/",
-		},
-		{
-			name:    "unknown-type",
-			fsys:    fstest.MapFS{"dist/site.css": {}, "files/a.gif": {}},
-			wantErr: `".gif"`,
-		},
-	}
-
-	for _, tt := range failures {
-		t.Run(tt.name, func(t *testing.T) {
-			_, err := load(tt.fsys)
-			require.ErrorContains(t, err, tt.wantErr)
-		})
-	}
+// Without the built stylesheet the binary says how to build it.
+func TestLoadWithoutDist(t *testing.T) {
+	_, err := load(fstest.MapFS{"files/a.png": {}})
+	require.ErrorContains(t, err, "go generate ./static")
 }

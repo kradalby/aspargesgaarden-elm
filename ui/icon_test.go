@@ -6,7 +6,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Every icon constant names an embedded file (static.URL panics otherwise).
+// Every icon constant names an embedded file (static.Assets.URL panics otherwise).
 func TestIconsAreEmbedded(t *testing.T) {
 	for _, i := range []Icon{
 		IconBryllup, IconMinnestund, IconDaap, IconJulebord, IconBursdag, IconKonferanse,

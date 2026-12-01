@@ -15,11 +15,15 @@ const testManifest = `{"a": {"Width": 800, "Height": 600, "Variants": [
   {"Format": "jpeg", "Width": 800, "URL": "/static/photos/v1/s/full-c-800.jpg"}]}}`
 
 func TestIndexPhotos(t *testing.T) {
-	fsys := fstest.MapFS{"dist/" + photoManifest: {Data: []byte(testManifest)}}
-	a := map[string]asset{
-		"photos/v1/s/full-c-480.avif": {hash: "a4"},
-		"photos/v1/s/full-c-800.jpg":  {hash: "j8"},
+	fsys := fstest.MapFS{
+		"dist/" + photoManifest:            {Data: []byte(testManifest)},
+		"dist/site.css":                    {},
+		"files/favicon.svg":                {},
+		"dist/photos/v1/s/full-c-480.avif": {Data: []byte("a4")},
+		"dist/photos/v1/s/full-c-800.jpg":  {Data: []byte("j8")},
 	}
+	a, err := load(fsys)
+	require.NoError(t, err)
 
 	got, err := indexPhotos(fsys, a)
 	require.NoError(t, err)
@@ -27,16 +31,21 @@ func TestIndexPhotos(t *testing.T) {
 	want := map[string]images.Ref{"a": {
 		Width: 800, Height: 600,
 		Variants: []images.Variant{
-			{Format: images.AVIF, Width: 480, URL: "/static/photos/v1/s/full-c-480.avif?v=a4"},
-			{Format: images.JPEG, Width: 800, URL: "/static/photos/v1/s/full-c-800.jpg?v=j8"},
+			{Format: images.AVIF, Width: 480, URL: a.URL("photos/v1/s/full-c-480.avif")},
+			{Format: images.JPEG, Width: 800, URL: a.URL("photos/v1/s/full-c-800.jpg")},
 		},
 	}}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("indexPhotos mismatch (-want +got):\n%s", diff)
 	}
 
+	_, served := a.Bytes(photoManifest)
+	require.False(t, served, "the manifest is read, not served")
+
 	// A manifest naming a file that is not embedded fails at start.
-	delete(a, "photos/v1/s/full-c-800.jpg")
+	delete(fsys, "dist/photos/v1/s/full-c-800.jpg")
+	a, err = load(fsys)
+	require.NoError(t, err)
 
 	_, err = indexPhotos(fsys, a)
 	require.ErrorContains(t, err, "full-c-800.jpg is not embedded")

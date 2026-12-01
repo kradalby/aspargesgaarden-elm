@@ -108,7 +108,7 @@ func TestNoIndex(t *testing.T) {
 	f := newFixture(t, false, func(c *Config) { c.NoIndex = true })
 	f.publish(t, site.Event{Title: "Julemarked", Start: date("2026-11-14")})
 
-	for _, target := range []string{"/", "/arrangementer/2026/julemarked", "/finnes-ikke", "/facilities", "/robots.txt", "/sitemap.xml", "/llms.txt", "/img/x.jpg", static.URL("site.css")} {
+	for _, target := range []string{"/", "/arrangementer/2026/julemarked", "/finnes-ikke", "/facilities", "/robots.txt", "/sitemap.xml", "/llms.txt", "/img/x.jpg", static.Assets.URL("site.css")} {
 		rec := f.get(t, target)
 		require.Equal(t, "noindex", rec.Header().Get("X-Robots-Tag"), target)
 	}

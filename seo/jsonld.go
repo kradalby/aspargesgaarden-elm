@@ -165,7 +165,7 @@ func VenueNode(baseURL string) LocalBusiness {
 		Description:   Venue.Description,
 		URL:           baseURL + "/",
 		Telephone:     Venue.PhoneE164,
-		Logo:          baseURL + static.URL("Aspargesgaarden_HOVEDLOGO_bredde_DempetSort.png"),
+		Logo:          baseURL + static.Assets.URL("Aspargesgaarden_HOVEDLOGO_bredde_DempetSort.png"),
 		Image:         imgs,
 		Address:       addr,
 		Geo:           g,

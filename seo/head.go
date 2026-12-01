@@ -43,7 +43,7 @@ type Image struct {
 // DefaultImage is the link preview of pages without a photo of their own.
 func DefaultImage() Image {
 	return Image{
-		URL: static.URL("share.jpg"), Width: 1200, Height: 630,
+		URL: static.Assets.URL("share.jpg"), Width: 1200, Height: 630,
 		Alt: "Aspargesgårdens logo over pyntede, runde bord i låven",
 	}
 }

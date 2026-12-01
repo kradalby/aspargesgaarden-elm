@@ -139,7 +139,7 @@ func (s *Server) Changed(photos ...string) {
 // metrics, debug and admin belong on the tsnet listener.
 func (s *Server) Public() (http.Handler, error) {
 	mux := http.NewServeMux()
-	mux.Handle("GET "+static.Prefix, static.Handler())
+	mux.Handle("GET "+static.Prefix, static.Assets.Handler())
 
 	mux.Handle("GET /img/", s.cfg.Images.Handler())
 	s.seoRoutes(mux)

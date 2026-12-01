@@ -25,25 +25,25 @@ Open work is in [TODO.md](TODO.md). Rules for changing the code are in
 
 ## Layout
 
-| Path                       | What                                                                                                                         |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `cmd/asparges`             | The binary: `serve`, `import`. Flags also read `ASPARGES_*` environment variables.                                           |
-| `cmd/imagesbuild`          | Builds the embedded photos' variants at build time, with the same `images` code.                                             |
-| `cmd/dashboard`            | Prints the Grafana dashboard JSON (`nix build .#grafanaDashboards`).                                                         |
-| `cmd/vendorhash`           | Keeps `flakehashes.json` in step with `go.mod`.                                                                              |
-| `ui/`                      | The component kit: one file per component, typed props, golden tests.                                                        |
-| `pages/`                   | Pages composed from `ui/`, and the admin's HTML document.                                                                    |
-| `markdown/`                | Event text (Markdown) to elem-go nodes. Raw HTML is off.                                                                     |
-| `seo/`                     | Head tags, JSON-LD, sitemap, robots, IndexNow, `llms.txt`, crawler metrics.                                                  |
-| `server/`                  | Routes, redirects from the old addresses, the admin API behind kra's `tsauth` capability check.                              |
-| `site/`                    | Domain logic: events, gallery, slugs, Oslo dates, publish rules.                                                             |
-| `db/`                      | `schema.sql`, `queries/`, sqlc output in `dbsqlc/`.                                                                          |
-| `images/`                  | Every image file: originals, crops, variants, URLs, the vips pipeline, the build worker.                                     |
-| `static/`                  | Embedded assets: Tailwind input, font sources, logo and icons, fixed-page photo masters, and `build.sh` that builds `dist/`. |
-| `elm/<app>`                | The Elm apps: `admin`, `gallery` (the lightbox), `calendar` (the contact page's booking calendar).                           |
-| `nix/`                     | The NixOS module, its eval test, two VM tests, the hardening smoke, the slim vips.                                           |
-| `e2e/admin`, `e2e/gallery` | Browser suites.                                                                                                              |
-| `docs/`                    | [Admin API contract](docs/admin-api.md), [deploy runbook](docs/deploy.md).                                                   |
+| Path                       | What                                                                                                                                                 |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cmd/asparges`             | The binary: `serve`, `import`. Flags also read `ASPARGES_*` environment variables.                                                                   |
+| `cmd/imagesbuild`          | Builds the embedded photos' variants at build time, with the same `images` code.                                                                     |
+| `cmd/dashboard`            | Prints the Grafana dashboard JSON (`nix build .#grafanaDashboards`).                                                                                 |
+| `cmd/vendorhash`           | Keeps `flakehashes.json` in step with `go.mod`.                                                                                                      |
+| `ui/`                      | The component kit: one file per component, typed props, golden tests.                                                                                |
+| `pages/`                   | Pages composed from `ui/`, and the admin's HTML document.                                                                                            |
+| `markdown/`                | Event text (Markdown) to elem-go nodes. Raw HTML is off.                                                                                             |
+| `seo/`                     | Head tags, JSON-LD, sitemap, robots, IndexNow, `llms.txt`, crawler metrics.                                                                          |
+| `server/`                  | Routes, redirects from the old addresses, the admin API behind kra's `tsauth` capability check.                                                      |
+| `site/`                    | Domain logic: events, gallery, slugs, Oslo dates, publish rules.                                                                                     |
+| `db/`                      | `schema.sql`, `queries/`, sqlc output in `dbsqlc/`.                                                                                                  |
+| `images/`                  | Every image file: originals, crops, variants, URLs, the vips pipeline, the build worker.                                                             |
+| `static/`                  | Embedded assets, served by `kra/assets`: Tailwind input, font sources, logo and icons, fixed-page photo masters, and `build.sh` that builds `dist/`. |
+| `elm/<app>`                | The Elm apps: `admin`, `gallery` (the lightbox), `calendar` (the contact page's booking calendar).                                                   |
+| `nix/`                     | The NixOS module, its eval test, two VM tests, the hardening smoke, the slim vips.                                                                   |
+| `e2e/admin`, `e2e/gallery` | Browser suites.                                                                                                                                      |
+| `docs/`                    | [Admin API contract](docs/admin-api.md), [deploy runbook](docs/deploy.md).                                                                           |
 
 ## Build
 

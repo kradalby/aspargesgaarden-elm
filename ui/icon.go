@@ -35,7 +35,7 @@ func IconImage(icon Icon, alt string) elem.Node {
 }
 
 func iconImg(icon Icon, alt, class string) elem.Node {
-	p := attrs.Props{attrs.Src: static.URL(string(icon)), attrs.Alt: alt}
+	p := attrs.Props{attrs.Src: static.Assets.URL(string(icon)), attrs.Alt: alt}
 	if class != "" {
 		p[attrs.Class] = class
 	}

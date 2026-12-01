@@ -19,8 +19,8 @@ func TestAdmin(t *testing.T) {
 	got := Admin().Render()
 
 	golden.HTML(t, "admin", got)
-	require.Contains(t, got, static.URL("admin.css"))
-	require.Contains(t, got, static.URL("admin.js"))
+	require.Contains(t, got, static.Assets.URL("admin.css"))
+	require.Contains(t, got, static.Assets.URL("admin.js"))
 	require.NotContains(t, got, "site.css", "the admin has its own stylesheet")
 	require.NotContains(t, got, ui.UmamiOrigin, "admin visits are not site visits")
 }

@@ -616,7 +616,7 @@ because `GET /admin/` would conflict with a method-less `/admin/api/`.
 
 The document names `/static/admin.css` and `/static/admin.js` (with the
 site's fonts) by their content-hashed URLs, so the admin listener also
-serves `static.Handler()` under `/static/`. It has no inline script or
+serves `static.Assets.Handler()` under `/static/`. It has no inline script or
 style, and the handler sends `ui.AdminCSP()`:
 
 ```

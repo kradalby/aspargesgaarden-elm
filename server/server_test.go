@@ -414,7 +414,7 @@ func TestGallery(t *testing.T) {
 	body := f.get(t, "/galleri").Body.String()
 	require.Contains(t, body, `alt="Bilde 1"`)
 	require.Less(t, strings.Index(body, `alt="Bilde 1"`), strings.Index(body, `alt="Bilde 2"`))
-	require.Contains(t, body, `<script defer src="`+static.URL("gallery.js")+`">`)
+	require.Contains(t, body, `<script defer src="`+static.Assets.URL("gallery.js")+`">`)
 }
 
 // A database failure must not look like a missing page to a search engine,
@@ -441,7 +441,7 @@ func TestImages(t *testing.T) {
 func TestEveryResponseCarriesCSP(t *testing.T) {
 	f := withMarkets(t)
 
-	for _, target := range []string{"/", "/facilities", "/finnes-ikke", "/arrangementer", "/julemarked", "/galleri", static.URL("site.css"), static.URL("gallery.js")} {
+	for _, target := range []string{"/", "/facilities", "/finnes-ikke", "/arrangementer", "/julemarked", "/galleri", static.Assets.URL("site.css"), static.Assets.URL("gallery.js")} {
 		rec := f.get(t, target)
 
 		require.Equal(t, ui.CSP(ui.Umami{}), rec.Header().Get("Content-Security-Policy"), target)
@@ -474,7 +474,7 @@ func TestUmamiFollowsTheSetting(t *testing.T) {
 }
 
 func TestStatic(t *testing.T) {
-	rec := withMarkets(t).get(t, static.URL("site.css"))
+	rec := withMarkets(t).get(t, static.Assets.URL("site.css"))
 
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.Equal(t, "public, max-age=31536000, immutable", rec.Header().Get("Cache-Control"))

@@ -33,7 +33,7 @@ func TestPageWithoutAddressHasNoCanonical(t *testing.T) {
 // The lightbox script loads once on a page with galleries and not at all on
 // one without, whatever the page author wrote.
 func TestPageLoadsLightboxOnlyWithGallery(t *testing.T) {
-	script := `<script defer src="` + static.URL("gallery.js") + `"></script>`
+	script := `<script defer src="` + static.Assets.URL("gallery.js") + `"></script>`
 	page := func(body ...elem.Node) string {
 		return Page(PageProps{BaseURL: "https://aspargesgaarden.no", Meta: Meta{Title: "x"}}, body...).Render()
 	}
@@ -48,7 +48,7 @@ func TestPagePreloadsOnlyFontsInUse(t *testing.T) {
 	preloads := func(body ...elem.Node) int {
 		return strings.Count(Page(PageProps{BaseURL: "https://aspargesgaarden.no", Meta: Meta{Title: "x"}}, body...).Render(), `rel="preload"`)
 	}
-	all := static.FontURLs()
+	all := static.Assets.FontURLs("site.css")
 
 	require.True(t, slices.ContainsFunc(all, func(u string) bool { return strings.Contains(u, "Cardillac") }),
 		"Page tells the display font by its file name")

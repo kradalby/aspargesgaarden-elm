@@ -15,15 +15,15 @@ import (
 // app takes over. The app reads the address itself, so one document serves
 // every admin address.
 func Admin() *elem.Element {
-	fonts := static.FontURLs()
+	fonts := static.Assets.FontURLs("site.css")
 	head := make([]elem.Node, 0, 8+len(fonts))
 	head = append(head,
 		elem.Meta(attrs.Props{attrs.Charset: "utf-8"}),
 		elem.Meta(attrs.Props{attrs.Name: "viewport", attrs.Content: "width=device-width, initial-scale=1"}),
 		elem.Meta(attrs.Props{attrs.Name: "robots", attrs.Content: "noindex, nofollow"}),
 		elem.Title(nil, elem.Text("Aspargesgården admin")),
-		elem.Link(attrs.Props{attrs.Rel: "icon", attrs.Href: static.URL("favicon.ico"), attrs.Sizes: "32x32"}),
-		elem.Link(attrs.Props{attrs.Rel: "icon", attrs.Href: static.URL("favicon.svg"), attrs.Type: "image/svg+xml"}),
+		elem.Link(attrs.Props{attrs.Rel: "icon", attrs.Href: static.Assets.URL("favicon.ico"), attrs.Sizes: "32x32"}),
+		elem.Link(attrs.Props{attrs.Rel: "icon", attrs.Href: static.Assets.URL("favicon.svg"), attrs.Type: "image/svg+xml"}),
 	)
 
 	for _, u := range fonts {
@@ -37,8 +37,8 @@ func Admin() *elem.Element {
 	}
 
 	head = append(head,
-		elem.Link(attrs.Props{attrs.Rel: "stylesheet", attrs.Href: static.URL("admin.css")}),
-		elem.Script(attrs.Props{attrs.Src: static.URL("admin.js"), attrs.Defer: "true"}),
+		elem.Link(attrs.Props{attrs.Rel: "stylesheet", attrs.Href: static.Assets.URL("admin.css")}),
+		elem.Script(attrs.Props{attrs.Src: static.Assets.URL("admin.js"), attrs.Defer: "true"}),
 	)
 
 	return elem.Html(attrs.Props{attrs.Lang: "nb"},
