@@ -8,7 +8,7 @@ require (
 	github.com/google/go-cmp v0.7.0
 	github.com/grafana/grafana-foundation-sdk/go v0.0.20
 	github.com/juanfont/headscale v0.29.7
-	github.com/kradalby/kra v0.0.0-20261201202351-cabbf50dd1d8
+	github.com/kradalby/kra v0.0.0-20261202102734-3e5dc60c998c
 	github.com/peterbourgon/ff/v4 v4.0.0-beta.1
 	github.com/prometheus/client_golang v1.25.0
 	github.com/stretchr/testify v1.12.1
