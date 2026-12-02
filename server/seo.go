@@ -15,6 +15,7 @@ import (
 	"github.com/kradalby/asparges/pages"
 	"github.com/kradalby/asparges/seo"
 	"github.com/kradalby/asparges/site"
+	"github.com/kradalby/asparges/ui"
 )
 
 // seoRoutes adds the files crawlers read besides the pages. robots.txt
@@ -43,8 +44,11 @@ func (s *Server) newIndexNow() *seo.IndexNow {
 		Endpoint: s.cfg.IndexNowEndpoint,
 		Key:      s.cfg.IndexNowKey,
 		BaseURL:  s.cfg.BaseURL,
-		Pages:    s.indexable,
-		Log:      s.cfg.Log,
+		Pages: func(ctx context.Context) ([]kraseo.Page, error) {
+			list, err := s.indexable(ctx)
+			return list.All(), err
+		},
+		Log: s.cfg.Log,
 	})
 	if err != nil {
 		s.cfg.Log.Error("indexnow off", "err", err)
@@ -94,50 +98,34 @@ func (s *Server) sitemap(w http.ResponseWriter, r *http.Request) {
 			return nil, err
 		}
 
-		return kraseo.Sitemap(s.cfg.BaseURL, list)
+		return kraseo.Sitemap(s.cfg.BaseURL, list.All())
 	})
 }
 
 func (s *Server) llms(w http.ResponseWriter, r *http.Request) {
 	s.serveKept(w, r, "/llms.txt", "text/plain; charset=utf-8", func(ctx context.Context) ([]byte, error) {
-		st, err := s.site(ctx)
+		list, err := s.indexable(ctx)
 		if err != nil {
 			return nil, err
 		}
 
-		events, err := s.cfg.Store.PublishedEvents(ctx)
-		if err != nil {
-			return nil, fmt.Errorf("llms.txt: %w", err)
-		}
-
-		links := make([]seo.Link, len(st.Menu))
-		for i, m := range st.Menu {
-			links[i] = seo.Link{Title: cmp.Or(pages.Titles[m.Href], m.Label), Path: m.Href}
-		}
-
-		upcoming, _ := site.Split(events, s.cfg.Now())
-
-		return []byte(seo.LLMs(s.cfg.BaseURL, links, upcoming, st.Calendar)), nil
+		return []byte(seo.LLMs(s.cfg.BaseURL, list, s.base().Calendar)), nil
 	})
 }
 
 // indexable lists every page search engines should know, as routing
-// answers them: the fixed pages, the event list, the gallery, and every
-// published event, past ones too (they keep their page).
-func (s *Server) indexable(ctx context.Context) ([]kraseo.Page, error) {
+// answers them: the fixed pages, the event list and the gallery as the
+// menu reads, and every published event, past ones too (they keep their
+// page).
+func (s *Server) indexable(ctx context.Context) (seo.Pages, error) {
 	events, err := s.cfg.Store.PublishedEvents(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("sitemap events: %w", err)
+		return seo.Pages{}, fmt.Errorf("indexable events: %w", err)
 	}
 
 	gallery, err := s.cfg.Store.GalleryUpdatedAt(ctx)
 	if err != nil {
-		return nil, err
-	}
-
-	out := make([]kraseo.Page, 0, len(pages.Fixed)+2+len(events))
-	for _, p := range slices.Sorted(maps.Keys(pages.Fixed)) {
-		out = append(out, kraseo.Page{Path: p})
+		return seo.Pages{}, err
 	}
 
 	var latest time.Time
@@ -145,10 +133,30 @@ func (s *Server) indexable(ctx context.Context) ([]kraseo.Page, error) {
 		latest = later(latest, lastMod(e))
 	}
 
-	out = append(out, kraseo.Page{Path: "/arrangementer", LastMod: latest}, kraseo.Page{Path: "/galleri", LastMod: gallery})
+	var out seo.Pages
+	for _, p := range slices.Sorted(maps.Keys(pages.Fixed)) {
+		out.Site = append(out.Site, kraseo.Page{Path: p, Title: pages.Titles[p]})
+	}
 
-	for _, e := range events {
-		out = append(out, kraseo.Page{Path: e.Path(), LastMod: lastMod(e)})
+	out.Site = append(out.Site,
+		kraseo.Page{Path: "/arrangementer", Title: pages.Titles["/arrangementer"], LastMod: latest},
+		kraseo.Page{Path: "/galleri", Title: pages.Titles["/galleri"], LastMod: gallery})
+
+	// llms.txt reads them in the menu's order; the front page, in no menu, first.
+	menu := pages.Menu()
+	slices.SortStableFunc(out.Site, func(a, b kraseo.Page) int {
+		return cmp.Compare(
+			slices.IndexFunc(menu, func(m ui.MenuItem) bool { return m.Href == a.Path }),
+			slices.IndexFunc(menu, func(m ui.MenuItem) bool { return m.Href == b.Path }))
+	})
+
+	upcoming, past := site.Split(events, s.cfg.Now())
+	for _, e := range upcoming {
+		out.Upcoming = append(out.Upcoming, seo.EventPage(e, lastMod(e)))
+	}
+
+	for _, e := range past {
+		out.Past = append(out.Past, seo.EventPage(e, lastMod(e)))
 	}
 
 	return out, nil

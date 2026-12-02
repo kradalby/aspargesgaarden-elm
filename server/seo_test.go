@@ -6,6 +6,7 @@ import (
 	"encoding/xml"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -64,8 +65,8 @@ func TestSitemapListsThePagesThatAnswer(t *testing.T) {
 	}
 
 	require.Equal(t, []string{
-		"/", "/kontakt", "/lokaler", "/om-oss", "/arrangementer", "/galleri",
-		"/arrangementer/2025/julemarked", "/arrangementer/2026/julemarked",
+		"/", "/lokaler", "/arrangementer", "/galleri", "/om-oss", "/kontakt",
+		"/arrangementer/2026/julemarked", "/arrangementer/2025/julemarked",
 	}, paths)
 
 	require.Empty(t, lastmod["/lokaler"], "words in code have no date we can vouch for")
@@ -206,14 +207,40 @@ func TestVisitMetrics(t *testing.T) {
 	require.Contains(t, body, `asparges_referrals_total{source="chatgpt"}`)
 }
 
-func TestLLMsTxt(t *testing.T) {
-	rec := withMarkets(t).get(t, "/llms.txt")
+// llms.txt links every page the sitemap lists and no other, each once: drafts,
+// unpublished events and the admin are in neither.
+func TestLLMsTxtListsTheSitemap(t *testing.T) {
+	f := withMarkets(t)
 
+	gone := f.publish(t, site.Event{Title: "Avpublisert", Start: date("2026-12-05")})
+	_, err := f.store.Unpublish(t.Context(), gone.ID, gone.UpdatedAt)
+	require.NoError(t, err)
+
+	rec := f.get(t, "/llms.txt")
 	require.Equal(t, http.StatusOK, rec.Code)
+	require.Equal(t, "text/plain; charset=utf-8", rec.Header().Get("Content-Type"))
+
 	body := rec.Body.String()
 	require.True(t, strings.HasPrefix(body, "# Aspargesgården\n"))
-	require.Contains(t, body, "- [Selskapslokaler: låven, fjøset og hagen](https://aspargesgaarden.no/lokaler)\n")
-	require.Contains(t, body, "- [Julemarked](https://aspargesgaarden.no/arrangementer/2026/julemarked): 14.–15. november 2026\n")
-	require.NotContains(t, body, "/arrangementer/2025/", "only what is coming")
-	require.NotContains(t, body, "Kladd", "drafts are not public")
+
+	matches := regexp.MustCompile(`\]\((https://[^)]*)\)`).FindAllStringSubmatch(body, -1)
+	links := make([]string, len(matches))
+	for i, m := range matches {
+		links[i] = m[1]
+	}
+
+	urls := f.sitemap(t).URLs
+	locs := make([]string, len(urls))
+	for i, u := range urls {
+		locs[i] = u.Loc
+	}
+
+	require.Equal(t, locs, links)
+
+	require.Contains(t, body, "## Kommende arrangementer\n\n- [Julemarked](https://aspargesgaarden.no/arrangementer/2026/julemarked): 14.–15. november 2026\n")
+	require.Contains(t, body, "## Tidligere arrangementer\n\n- [Julemarked](https://aspargesgaarden.no/arrangementer/2025/julemarked): 15.–16. november 2025\n")
+
+	for _, hidden := range []string{"Kladd", "Avpublisert", "/admin"} {
+		require.NotContains(t, body, hidden)
+	}
 }
