@@ -43,6 +43,8 @@ type event struct {
 	// unsupported names a property the reader cannot follow.
 	unsupported string
 	cancelled   bool
+	// seen are the properties of once it has.
+	seen map[string]bool
 }
 
 type prop struct {
@@ -55,9 +57,10 @@ type prop struct {
 
 // parse reads the bookings in an iCalendar feed between lo and hi, every
 // time of a repeating one included (see expand), and counts the events that
-// are bookings (not cancelled). It reads all of the feed or fails: a whole
-// VCALENDAR, every event dated without a guess. An error page, a cut-off
-// body or one event it cannot be sure of is an error, never fewer bookings.
+// are bookings (not cancelled). It reads all of the feed or fails: one
+// whole VCALENDAR, every line of it, every event dated without a guess. An
+// error page, a cut-off body or one line or event it cannot be sure of is
+// an error, never fewer bookings.
 func parse(r io.Reader, lo, hi time.Time) (spans []span, bookings int, err error) {
 	var (
 		stack   []string
@@ -72,23 +75,32 @@ func parse(r io.Reader, lo, hi time.Time) (spans []span, bookings int, err error
 
 	handle := func(l string) error {
 		name, params, value, ok := contentLine(l)
-		if !ok {
-			return nil
+
+		switch {
+		case !ok && ev != nil:
+			return ev.fail("a line that is not NAME:VALUE: %.40q", l)
+		case !ok:
+			return fmt.Errorf("%w: a line that is not NAME:VALUE: %.40q", errNotCalendar, l)
+		case ended:
+			// A second calendar, whole or cut off, is not the one read.
+			return fmt.Errorf("%w: %s after END:VCALENDAR", errNotCalendar, name)
+		case !started && (name != "BEGIN" || !strings.EqualFold(value, "VCALENDAR")):
+			return errNotCalendar
 		}
 
-		if !started {
-			if name != "BEGIN" || !strings.EqualFold(value, "VCALENDAR") {
-				return errNotCalendar
-			}
-
-			started = true
-		}
+		started = true
 
 		switch name {
 		case "BEGIN":
-			stack = append(stack, strings.ToUpper(value))
-			if len(stack) == 2 && stack[1] == "VEVENT" {
-				ev = &event{n: len(events) + 1}
+			c := strings.ToUpper(value)
+			// A calendar or an event anywhere else would be left out unread.
+			if (c == "VCALENDAR") != (len(stack) == 0) || c == "VEVENT" && len(stack) != 1 {
+				return fmt.Errorf("%w: BEGIN:%s out of place", errNotCalendar, value)
+			}
+
+			stack = append(stack, c)
+			if c == "VEVENT" {
+				ev = &event{n: len(events) + 1, seen: map[string]bool{}}
 			}
 
 			return nil
@@ -109,9 +121,9 @@ func parse(r io.Reader, lo, hi time.Time) (spans []span, bookings int, err error
 		}
 
 		if name == "X-WR-TIMEZONE" && len(stack) == 1 {
-			loc, err := time.LoadLocation(value)
-			if err != nil {
-				return fmt.Errorf("%w: X-WR-TIMEZONE %q unknown", errNotCalendar, value)
+			loc, err := zone(value)
+			if err != nil || floating != nil {
+				return fmt.Errorf("%w: X-WR-TIMEZONE %q unknown or twice", errNotCalendar, value)
 			}
 
 			floating = loc
@@ -119,7 +131,7 @@ func parse(r io.Reader, lo, hi time.Time) (spans []span, bookings int, err error
 
 		// Only the event's own properties: an alarm inside it has others.
 		if ev != nil && len(stack) == 2 {
-			ev.set(name, prop{params: params, value: value, set: true, floating: &floating})
+			return ev.set(name, prop{params: params, value: value, set: true, floating: &floating})
 		}
 
 		return nil
@@ -144,8 +156,20 @@ func parse(r io.Reader, lo, hi time.Time) (spans []span, bookings int, err error
 	return spans, bookings, err
 }
 
+// once are the properties an event has at most one of (RFC 5545): with
+// two, the reader would have to pick.
+var once = map[string]bool{"UID": true, "DTSTART": true, "DTEND": true, "DURATION": true, "RECURRENCE-ID": true, "STATUS": true}
+
 // set keeps the property name of e that the reader uses.
-func (e *event) set(name string, p prop) {
+func (e *event) set(name string, p prop) error {
+	if once[name] {
+		if e.seen[name] {
+			return e.fail("%s twice", name)
+		}
+
+		e.seen[name] = true
+	}
+
 	params, value := p.params, p.value
 
 	switch name {
@@ -173,6 +197,8 @@ func (e *event) set(name string, p prop) {
 	case "STATUS":
 		e.cancelled = strings.EqualFold(value, "CANCELLED")
 	}
+
+	return nil
 }
 
 // name says which event it is, for the journal.
@@ -236,120 +262,170 @@ func unfold(r io.Reader, handle func(string) error) error {
 	return nil
 }
 
-// contentLine splits NAME;PARAM=V;…:VALUE. A colon inside a quoted
-// parameter value is not the separator.
+// contentLine splits NAME;PARAM=V;…:VALUE. A colon or semicolon inside a
+// quoted parameter value is not a separator. A name or parameter that is
+// not one, or a parameter given twice, is no content line.
 func contentLine(l string) (name string, params map[string]string, value string, ok bool) {
-	quoted := false
-	colon := -1
+	var head []string
+
+	quoted, from := false, 0
 
 	for i := range len(l) {
-		if l[i] == '"' {
+		c := l[i]
+		if c == '"' {
 			quoted = !quoted
 		}
 
-		if l[i] == ':' && !quoted {
-			colon = i
+		if quoted || c != ';' && c != ':' {
+			continue
+		}
+
+		head = append(head, l[from:i])
+		from = i + 1
+
+		if c == ':' {
+			value, ok = l[i+1:], true
 			break
 		}
 	}
 
-	if colon <= 0 {
+	if !ok || !isName(head[0]) {
 		return "", nil, "", false
 	}
 
-	parts := strings.Split(l[:colon], ";")
-	for _, p := range parts[1:] {
-		k, v, _ := strings.Cut(p, "=")
+	for _, p := range head[1:] {
+		k, v, found := strings.Cut(p, "=")
+		k = strings.ToUpper(k)
+
 		if params == nil {
 			params = map[string]string{}
 		}
 
-		params[strings.ToUpper(k)] = strings.Trim(v, `"`)
+		if _, twice := params[k]; !found || twice || !isName(k) {
+			return "", nil, "", false
+		}
+
+		params[k] = strings.Trim(v, `"`)
 	}
 
-	return strings.ToUpper(parts[0]), params, l[colon+1:], true
+	return strings.ToUpper(head[0]), params, value, true
 }
 
-// times is the event's first time. One with a start and no end or length
-// is an instant (RFC 5545): it takes no time.
-func (e *event) times() (s span, allDay bool, err error) {
+// isName reports whether s is an iCalendar name: letters, digits, dashes.
+func isName(s string) bool {
+	return s != "" && strings.TrimLeft(s, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-") == ""
+}
+
+// times is the event's first time, and end, the end of a time of it that
+// starts at t. One with a start and no end or length is an instant (RFC
+// 5545): it takes no time.
+func (e *event) times() (first span, allDay bool, end func(t time.Time) time.Time, err error) {
 	if !e.start.set {
-		return span{}, false, e.fail("no DTSTART")
+		return span{}, false, nil, e.fail("no DTSTART")
 	}
 
 	start, allDay, err := e.start.time()
 	if err != nil {
-		return span{}, false, e.fail("DTSTART:%s: %v", e.start.value, err)
+		return span{}, false, nil, e.fail("DTSTART:%s: %v", e.start.value, err)
 	}
 
-	var end time.Time
-
 	switch {
+	case e.end.set && e.duration.set:
+		return span{}, false, nil, e.fail("both DTEND and DURATION")
 	case e.end.set:
-		var endAllDay bool
+		stop, endAllDay, err := e.end.time()
+		if err != nil {
+			return span{}, false, nil, e.fail("DTEND:%s: %v", e.end.value, err)
+		}
 
-		end, endAllDay, err = e.end.time()
-		if err == nil && endAllDay != allDay {
-			return span{}, false, e.fail("DTSTART and DTEND are not both days or both times")
+		if endAllDay != allDay {
+			return span{}, false, nil, e.fail("DTSTART and DTEND are not both days or both times")
+		}
+
+		// RFC 5545: every time of a repeat lasts as long as the first, in
+		// days for days (a DST day is 23 or 25 hours), exactly for times.
+		end = func(t time.Time) time.Time { return t.Add(stop.Sub(start)) }
+		if allDay {
+			nights := daysBetween(site.DateOf(start), site.DateOf(stop))
+			end = func(t time.Time) time.Time { return t.AddDate(0, 0, nights) }
 		}
 	case e.duration.set:
-		var d time.Duration
-
-		d, err = duration(e.duration.value)
-		end = start.Add(d)
-		if allDay && err == nil && d%(24*time.Hour) == 0 {
-			// Whole days, not hours: a DST day is 23 or 25 hours long.
-			end = start.AddDate(0, 0, int(d/(24*time.Hour)))
+		d, err := duration(e.duration.value)
+		if err != nil {
+			return span{}, false, nil, e.fail("DURATION:%s: %v", e.duration.value, err)
 		}
+
+		if allDay && d.clock != 0 {
+			return span{}, false, nil, e.fail("DURATION:%s for a day: not whole days", e.duration.value)
+		}
+
+		end = d.after
 	case allDay:
-		end = start.AddDate(0, 0, 1)
+		end = func(t time.Time) time.Time { return t.AddDate(0, 0, 1) }
 	default:
-		end = start
+		end = func(t time.Time) time.Time { return t }
 	}
+
+	first = span{start, end(start)}
 
 	switch {
-	case err != nil:
-		return span{}, false, e.fail("end: %v", err)
-	case end.Before(start):
-		return span{}, false, e.fail("ends before it starts")
+	case first.end.Before(start):
+		return span{}, false, nil, e.fail("ends before it starts")
+	case allDay && !first.end.After(start):
+		return span{}, false, nil, e.fail("a day that ends the day it starts")
 	}
 
-	return span{start, end}, allDay, nil
+	return first, allDay, end, nil
 }
 
 // time reads a DATE or DATE-TIME value: a day is Oslo's, a time is in its
 // TZID, in UTC, or without either in the calendar's own zone. A zone the
 // binary does not know (Outlook's Windows names) is an error, not a guess.
 func (p prop) time() (t time.Time, allDay bool, err error) {
-	v := p.value
-
-	switch {
-	case strings.EqualFold(p.params["VALUE"], "DATE") || len(v) == 8:
-		t, err = time.ParseInLocation("20060102", v, site.Oslo)
-		allDay = true
-	case strings.HasSuffix(v, "Z"):
-		t, err = time.Parse("20060102T150405Z", v)
-	default:
-		loc, zerr := p.zone()
-		if zerr != nil {
-			return time.Time{}, false, zerr
-		}
-
-		t, err = time.ParseInLocation("20060102T150405", v, loc)
+	clock, allDay, err := p.clock()
+	if err != nil || allDay {
+		return clock, allDay, err
 	}
 
-	return t, allDay, err
+	switch {
+	case strings.HasSuffix(p.value, "Z") && p.params["TZID"] != "":
+		return time.Time{}, false, errors.New("a UTC time with a TZID")
+	case strings.HasSuffix(p.value, "Z"):
+		return clock, false, nil
+	}
+
+	loc, err := p.zone()
+	if err != nil {
+		return time.Time{}, false, err
+	}
+
+	t, _ = wall(clock, loc)
+
+	return t, false, nil
+}
+
+// clock is p's day (in Oslo) or its date and time as written, in UTC
+// whatever its zone.
+func (p prop) clock() (t time.Time, allDay bool, err error) {
+	v := p.value
+
+	switch kind := strings.ToUpper(p.params["VALUE"]); {
+	case kind == "DATE" || kind == "" && len(v) == 8:
+		t, err = time.ParseInLocation("20060102", v, site.Oslo)
+		return t, true, err
+	case kind != "" && kind != "DATE-TIME":
+		return time.Time{}, false, fmt.Errorf("VALUE=%s", kind)
+	}
+
+	t, err = time.Parse("20060102T150405", strings.TrimSuffix(v, "Z"))
+
+	return t, false, err
 }
 
 // zone is where p's wall clock is: its TZID, or the calendar's zone.
 func (p prop) zone() (*time.Location, error) {
-	if tz := p.params["TZID"]; tz != "" {
-		l, err := time.LoadLocation(tz)
-		if err != nil {
-			return nil, fmt.Errorf("TZID %q unknown", tz)
-		}
-
-		return l, nil
+	if tz, ok := p.params["TZID"]; ok {
+		return zone(tz)
 	}
 
 	if p.floating == nil || *p.floating == nil {
@@ -359,18 +435,79 @@ func (p prop) zone() (*time.Location, error) {
 	return *p.floating, nil
 }
 
-// duration reads an RFC 5545 duration, "PT3H", "P1D", "P2W", "P1DT2H30M".
-// A negative one is refused.
-func duration(s string) (time.Duration, error) {
-	rest, ok := strings.CutPrefix(strings.TrimPrefix(s, "+"), "P")
-	if !ok || rest == "" {
-		return 0, fmt.Errorf("duration %q", s)
+// zone is the IANA zone name; "" and "Local" would be UTC and the server's
+// own zone, not one the calendar named.
+func zone(name string) (*time.Location, error) {
+	l, err := time.LoadLocation(name)
+	if err != nil || name == "" || name == "Local" {
+		return nil, fmt.Errorf("TZID %q unknown", name)
 	}
 
-	units := map[byte]time.Duration{'W': 7 * 24 * time.Hour, 'D': 24 * time.Hour, 'H': time.Hour, 'M': time.Minute, 'S': time.Second}
+	return l, nil
+}
+
+// wall is the time loc's clock shows clock's date and time (clock in UTC),
+// read as RFC 5545 3.3.5 says: a time the clock skips at a DST change is on
+// the offset from before it (ok false), a time it shows twice is the first.
+func wall(clock time.Time, loc *time.Location) (t time.Time, ok bool) {
+	// The offsets either side of any change that day.
+	_, before := clock.Add(-24 * time.Hour).In(loc).Zone()
+	_, after := clock.Add(24 * time.Hour).In(loc).Zone()
+
+	for _, off := range []int{before, after} {
+		c := clock.Add(-time.Duration(off) * time.Second).In(loc)
+		if naive(c).Equal(clock) && (!ok || c.Before(t)) {
+			t, ok = c, true
+		}
+	}
+
+	if !ok {
+		return clock.Add(-time.Duration(before) * time.Second).In(loc), false
+	}
+
+	return t, true
+}
+
+// naive is t's date and time on its own clock, as a time in UTC.
+func naive(t time.Time) time.Time {
+	y, mo, d := t.Date()
+	h, mi, s := t.Clock()
+
+	return time.Date(y, mo, d, h, mi, s, t.Nanosecond(), time.UTC)
+}
+
+// dur is an RFC 5545 duration. Its days and weeks are the calendar's, a
+// DST day 23 or 25 hours; its hours, minutes and seconds are exact (3.3.6).
+type dur struct {
+	days  int
+	clock time.Duration
+}
+
+// after is t and d: the days on t's own clock, then the rest.
+func (d dur) after(t time.Time) time.Time {
+	if d.days != 0 {
+		t, _ = wall(naive(t).AddDate(0, 0, d.days), t.Location())
+	}
+
+	return t.Add(d.clock)
+}
+
+// duration reads an RFC 5545 duration, "PT3H", "P1D", "P2W", "P1DT2H30M":
+// weeks and days before the T, hours, minutes and seconds after it. A
+// negative one is refused.
+func duration(s string) (dur, error) {
+	bad := fmt.Errorf("duration %q", s)
+
+	rest, ok := strings.CutPrefix(strings.TrimPrefix(s, "+"), "P")
+	if !ok || rest == "" {
+		return dur{}, bad
+	}
+
+	dayUnits := map[byte]int{'W': 7, 'D': 1}
+	clockUnits := map[byte]time.Duration{'H': time.Hour, 'M': time.Minute, 'S': time.Second}
 
 	var (
-		total  time.Duration
+		d      dur
 		inTime bool
 		seen   bool
 		num    string
@@ -381,26 +518,34 @@ func duration(s string) (time.Duration, error) {
 
 		switch {
 		case c == 'T' && !inTime && num == "":
-			inTime = true
+			inTime, seen = true, false
+			continue
 		case c >= '0' && c <= '9':
 			num += string(c)
-		default:
-			u, known := units[c]
-			n, err := strconv.Atoi(num)
-
-			if !known || err != nil || n > 1e5 || (c == 'M' && !inTime) {
-				return 0, fmt.Errorf("duration %q", s)
-			}
-
-			total += time.Duration(n) * u
-			num = ""
-			seen = true
+			continue
 		}
+
+		n, err := strconv.Atoi(num)
+		days, isDay := dayUnits[c]
+		unit, isClock := clockUnits[c]
+
+		switch {
+		case err != nil || n > 1e5:
+			return dur{}, bad
+		case isDay && !inTime:
+			d.days += n * days
+		case isClock && inTime:
+			d.clock += time.Duration(n) * unit
+		default:
+			return dur{}, bad
+		}
+
+		num, seen = "", true
 	}
 
 	if num != "" || !seen {
-		return 0, fmt.Errorf("duration %q", s)
+		return dur{}, bad
 	}
 
-	return total, nil
+	return d, nil
 }

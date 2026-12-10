@@ -86,24 +86,36 @@ same sentence once the page is 30 minutes old by the browser's own clock.
 A read either takes the whole feed or fails; nothing is guessed:
 
 - Refused (`result="refused"`), with the event named in the journal: no
-  `END:VCALENDAR` or a cut-off body; an event whose start or end cannot be
-  read, ends before it starts, or mixes a day with a time; a `TZID` the
-  binary does not know; a time without a zone in a calendar without
-  `X-WR-TIMEZONE`; a `RECURRENCE-ID` of no repeating event; a repeat it
-  does not expand; a calendar with no bookings at all.
+  `END:VCALENDAR` or a cut-off body; anything after it, or a calendar or
+  event inside another; a line that is not `NAME;PARAM=…:VALUE`; an event
+  with two of `UID`, `DTSTART`, `DTEND`, `DURATION`, `RECURRENCE-ID` or
+  `STATUS`, or both `DTEND` and `DURATION`; an event whose start or end
+  cannot be read, ends before it starts, or mixes a day with a time; a
+  whole-day event that ends the day it starts or lasts hours; a `TZID` the
+  binary does not know, `Local` or empty, or one on a UTC time; a time
+  without a zone in a calendar without `X-WR-TIMEZONE`; a `RECURRENCE-ID`
+  of no repeating event, twice, or a day for a time (and an `EXDATE` the
+  same); two repeating events of one `UID`; a repeat it does not expand; a
+  calendar with no bookings at all.
 - Counted as bookings: every event not `STATUS:CANCELLED`, also one marked
   "free" (`TRANSP:TRANSPARENT`): wrongly taken is the safe side.
 - Repeats, expanded exactly by the service's own code: every day, week,
   month or year, every n-th, on weekdays (the second Saturday, the last
   Friday), on days of the month or in given months, a number of times or
   until a day; deleted times (`EXDATE`), extra dates (`RDATE`), and single
-  times moved or cancelled (`RECURRENCE-ID`). A time repeats on its own
-  zone's clock (`TZID`, or UTC for a UTC start, as RFC 5545 says).
+  times moved or cancelled (`RECURRENCE-ID`). `DTSTART` is always the
+  first time. A time repeats on its own zone's clock (`TZID`, or UTC for a
+  UTC start). At DST changes, as RFC 5545 says: a time the clock skips is
+  on the offset before the change, but a repeat's time the clock skips is
+  no time and does not count; a time the clock shows twice is the first;
+  a day of a `DURATION` is a calendar day (23 or 25 hours), and every time
+  of a repeat with a `DTEND` lasts exactly as long as the first.
 - Repeats that fail the read: `BYSETPOS`, `BYWEEKNO`, `BYYEARDAY`, hourly
   or finer, weekdays of a whole year without `BYMONTH`, `EXRULE`, `RDATE`
-  periods, "this and following" changes (`RANGE`), a rule whose first
-  time is not one of its own days (31 February), and a feed whose repeats
-  would take more than 500 000 steps to walk.
+  periods, "this and following" changes (`RANGE`), a rule on one moved
+  time, a rule whose first time is not one of its own days (31 February)
+  or whose `UNTIL` is before it, and a feed whose repeats would take more
+  than 500 000 steps to walk.
   The journal names it (`calendar: read failed … event UID …: RRULE:…:
 part BYSETPOS=-1`); changing that event in the calendar fixes it at the
   next read.

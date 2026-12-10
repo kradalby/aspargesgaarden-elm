@@ -150,6 +150,32 @@ func TestRepeats(t *testing.T) {
 			events: []string{weekly + "RRULE:FREQ=WEEKLY;COUNT=1\nRDATE;TZID=Europe/Oslo:20270301T100000"},
 			want:   []string{"2027-01-08", "2027-03-01"},
 		},
+		{
+			// RFC 5545: DTSTART is always the first time, rule or none.
+			name:   "RDATE without a rule keeps DTSTART",
+			events: []string{"UID:l\nDTSTART;VALUE=DATE:20270605\nDTEND;VALUE=DATE:20270606\nRDATE;VALUE=DATE:20270612"},
+			want:   []string{"2027-06-05", "2027-06-12"},
+		},
+		{
+			name:   "EXDATE can take DTSTART away",
+			events: []string{"UID:m\nDTSTART;VALUE=DATE:20270605\nDTEND;VALUE=DATE:20270606\nRDATE;VALUE=DATE:20270612\nEXDATE;VALUE=DATE:20270605"},
+			want:   []string{"2027-06-12"},
+		},
+		{
+			// 02:30 on 28 March is skipped by the clock: RFC 5545 says that
+			// time is no time of the rule and does not count.
+			name:   "a time the clock skips is not counted",
+			events: []string{"UID:n\nDTSTART;TZID=Europe/Oslo:20270321T023000\nDTEND;TZID=Europe/Oslo:20270321T103000\nRRULE:FREQ=WEEKLY;COUNT=3"},
+			want:   []string{"2027-03-21", "2027-04-04", "2027-04-11"},
+		},
+		{
+			// A day of a DURATION is the calendar's for every time: 05:30
+			// to 05:30, five and a half hours of a Sunday, six and a half
+			// of the 25-hour one.
+			name:   "a repeat's day long DURATION over the autumn change",
+			events: []string{"UID:o\nDTSTART;TZID=Europe/Oslo:20271023T053000\nDURATION:P1D\nRRULE:FREQ=WEEKLY;COUNT=2"},
+			want:   []string{"2027-10-23", "2027-10-30", "2027-10-31"},
+		},
 	}
 
 	for _, tt := range tests {
@@ -202,6 +228,7 @@ func TestUnsupportedRepeats(t *testing.T) {
 		"weekly 2nd Sat":         {"DTSTART;VALUE=DATE:20270109\nDTEND;VALUE=DATE:20270110\nRRULE:FREQ=WEEKLY;BYDAY=2SA", "numbered BYDAY"},
 		"yearly weekdays":        {"DTSTART;VALUE=DATE:20270109\nDTEND;VALUE=DATE:20270110\nRRULE:FREQ=YEARLY;BYDAY=SA", "BYDAY in a yearly rule"},
 		"UNTIL a day for a time": {start + "RRULE:FREQ=WEEKLY;UNTIL=20270301", "UNTIL 20270301"},
+		"UNTIL before DTSTART":   {start + "RRULE:FREQ=WEEKLY;UNTIL=20270101T000000Z", "before DTSTART"},
 		// The 31st of February never comes: RFC 5545 leaves a DTSTART off
 		// its own rule undefined, so it is refused before any stepping.
 		"never matches": {"DTSTART;VALUE=DATE:20270228\nDTEND;VALUE=DATE:20270301\nRRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=31", "DTSTART 2027-02-28 is not one of its days"},
@@ -214,6 +241,28 @@ func TestUnsupportedRepeats(t *testing.T) {
 			require.ErrorIs(t, err, errUnsupported)
 			assert.Contains(t, err.Error(), "event UID u")
 			assert.Contains(t, err.Error(), tt.says)
+		})
+	}
+}
+
+// Two series of one UID, or two stand-ins for one time, leave the reader
+// to pick; a stand-in must name a time of the series' own kind.
+func TestUnclearStandIns(t *testing.T) {
+	const series = "UID:s\nDTSTART;TZID=Europe/Oslo:20270108T100000\nDTEND;TZID=Europe/Oslo:20270108T200000\nRRULE:FREQ=WEEKLY;COUNT=3"
+
+	moved := func(id string) string {
+		return "UID:s\nRECURRENCE-ID" + id + "\nDTSTART;TZID=Europe/Oslo:20270116T100000\nDTEND;TZID=Europe/Oslo:20270116T200000"
+	}
+
+	for name, events := range map[string][]string{
+		"two series":     {series, series},
+		"moved twice":    {series, moved(";TZID=Europe/Oslo:20270115T100000"), moved(";TZID=Europe/Oslo:20270115T100000")},
+		"a day for time": {series, moved(";VALUE=DATE:20270115")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, _, err := parseAll(feed(events...))
+			require.ErrorIs(t, err, errUnreadable)
+			assert.Contains(t, err.Error(), "event UID s")
 		})
 	}
 }

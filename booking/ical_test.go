@@ -206,6 +206,13 @@ func TestFoldedLines(t *testing.T) {
 	assert.Equal(t, []string{"2027-06-14"}, takenIn(t, ics))
 }
 
+// A semicolon or colon in a quoted parameter is the parameter's, and blank
+// lines after the calendar are nothing.
+func TestQuotedParameters(t *testing.T) {
+	ics := feed("DTSTART:20270614T100000\nDTEND:20270614T200000\nORGANIZER;CN=\"Gården; låven: fjøset\":mailto:a@b.no") + "\r\n\r\n"
+	assert.Equal(t, []string{"2027-06-14"}, takenIn(t, ics))
+}
+
 // Every event dated without a guess, or the read fails and says which.
 func TestUncertainEventsFailTheRead(t *testing.T) {
 	for name, ev := range map[string]string{
@@ -219,6 +226,23 @@ func TestUncertainEventsFailTheRead(t *testing.T) {
 		"day and time mixed":    "UID:z\nDTSTART;VALUE=DATE:20270614\nDTEND:20270615T100000",
 		"markup":                "UID:z\n<script>alert(1)</script>",
 		"orphan RECURRENCE-ID":  "UID:z\nRECURRENCE-ID:20270614T100000Z\nDTSTART:20270615T100000Z\nDTEND:20270615T200000Z",
+		// A damaged end left out would make the booking an instant.
+		"a line that is no line": "UID:z\nDTSTART:20270614T100000\nDTEND20270614T200000",
+		"a parameter not one":    "UID:z\nDTSTART;TZID:20270614T100000\nDTEND:20270614T200000",
+		"a parameter twice":      "UID:z\nDTSTART;TZID=Europe/Oslo;TZID=UTC:20270614T100000\nDTEND:20270614T200000",
+		"DTEND twice":            "UID:z\nDTSTART:20270614T100000\nDTEND:20270614T200000\nDTEND:20270614T110000",
+		"DTSTART twice":          "UID:z\nDTSTART:20270614T100000\nDTSTART:20270615T100000\nDTEND:20270615T200000",
+		"STATUS twice":           "UID:z\nDTSTART:20270614T100000\nDTEND:20270614T200000\nSTATUS:CANCELLED\nSTATUS:CONFIRMED",
+		"DTEND and DURATION":     "UID:z\nDTSTART:20270614T100000\nDTEND:20270614T200000\nDURATION:PT1H",
+		"UTC with a zone":        "UID:z\nDTSTART;TZID=Europe/Oslo:20270614T100000Z\nDTEND:20270614T200000Z",
+		"the server's zone":      "UID:z\nDTSTART;TZID=Local:20270614T100000\nDTEND;TZID=Local:20270614T200000",
+		"an empty zone":          "UID:z\nDTSTART;TZID=:20270614T100000\nDTEND;TZID=:20270614T200000",
+		"a time as a day":        "UID:z\nDTSTART;VALUE=DATE-TIME:20270614\nDTEND;VALUE=DATE-TIME:20270615",
+		"a day ending as begun":  "UID:z\nDTSTART;VALUE=DATE:20270614\nDTEND;VALUE=DATE:20270614",
+		"hours for a day":        "UID:z\nDTSTART;VALUE=DATE:20270614\nDURATION:PT2H",
+		"a rule on one time":     "UID:z\nRECURRENCE-ID:20270615T100000Z\nDTSTART:20270615T100000Z\nDTEND:20270615T200000Z\nRRULE:FREQ=DAILY;COUNT=3",
+		"a day for a time": "UID:z\nDTSTART:20270614T100000Z\nDTEND:20270614T200000Z\nRRULE:FREQ=DAILY;COUNT=3\n" +
+			"EXDATE;VALUE=DATE:20270615",
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, _, err := parseAll(feed("UID:ok\nDTSTART:20270615T100000\nDTEND:20270615T200000", ev))
@@ -241,6 +265,13 @@ func TestJunk(t *testing.T) {
 		"stray end": "BEGIN:VCALENDAR\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
 		"huge line": "BEGIN:VCALENDAR\r\nX-JUNK:" + strings.Repeat("x", maxLine+1) + "\r\nEND:VCALENDAR\r\n",
 		"huge fold": "BEGIN:VCALENDAR\r\nX-JUNK:x" + strings.Repeat("\r\n "+strings.Repeat("x", 1000), maxLine/1000+1) + "\r\nEND:VCALENDAR\r\n",
+		// Whole, then a second one cut off: its events would be lost.
+		"a second calendar": feed("DTSTART:20270614T100000\nDTEND:20270614T200000") + "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART:20270615T100000Z\r\n",
+		"nested calendar":   strings.Replace(feed("DTSTART:20270614T100000\nDTEND:20270614T200000"), "BEGIN:VEVENT", "BEGIN:VCALENDAR\r\nBEGIN:VEVENT", 1),
+		"event in an event": strings.Replace(feed("DTSTART:20270614T100000\nDTEND:20270614T200000"), "DTSTART", "BEGIN:VEVENT\r\nEND:VEVENT\r\nDTSTART", 1),
+		"not a line":        strings.Replace(feed(), "VERSION:2.0", "VERSION 2.0", 1),
+		"the server's zone": strings.Replace(feed(), "Europe/Oslo", "Local", 1),
+		"two zones":         strings.Replace(feed(), "X-WR-TIMEZONE:Europe/Oslo", "X-WR-TIMEZONE:Europe/Oslo\r\nX-WR-TIMEZONE:UTC", 1),
 	}
 
 	for name, body := range refused {
@@ -262,20 +293,50 @@ func TestJunk(t *testing.T) {
 }
 
 func TestDuration(t *testing.T) {
-	for in, want := range map[string]time.Duration{
-		"PT6H":      6 * time.Hour,
-		"P1D":       24 * time.Hour,
-		"P2W":       14 * 24 * time.Hour,
-		"P1DT2H30M": 26*time.Hour + 30*time.Minute,
-		"+PT90S":    90 * time.Second,
+	for in, want := range map[string]dur{
+		"PT6H":      {clock: 6 * time.Hour},
+		"P1D":       {days: 1},
+		"P2W":       {days: 14},
+		"P1DT2H30M": {days: 1, clock: 2*time.Hour + 30*time.Minute},
+		"+PT90S":    {clock: 90 * time.Second},
 	} {
 		got, err := duration(in)
 		require.NoError(t, err, in)
 		assert.Equal(t, want, got, in)
 	}
 
-	for _, in := range []string{"", "P", "PT", "P1M", "PT6", "-PT1H", "P1X", "PT99999999H"} {
+	for _, in := range []string{"", "P", "PT", "P1DT", "P1M", "P1H", "PT1D", "PT6", "-PT1H", "P1X", "PT99999999H"} {
 		_, err := duration(in)
 		assert.Error(t, err, in)
 	}
+}
+
+// RFC 5545 3.3.5 and 3.3.6 at Oslo's DST changes: a time the clock skips
+// is on the offset before it, a time it shows twice is the first, and a
+// day of a duration is the calendar's, 23 or 25 hours.
+func TestDST(t *testing.T) {
+	start := func(ev string) time.Time {
+		spans, _, err := parseAll(feed(ev))
+		require.NoError(t, err)
+		require.Len(t, spans, 1)
+
+		return spans[0].start
+	}
+
+	utc := func(s string) time.Time {
+		v, err := time.Parse(time.RFC3339, s)
+		require.NoError(t, err)
+
+		return v
+	}
+
+	assert.Equal(t, utc("2027-03-28T01:30:00Z"), start("DTSTART;TZID=Europe/Oslo:20270328T023000").UTC(), "skipped")
+	assert.Equal(t, utc("2027-10-31T00:30:00Z"), start("DTSTART;TZID=Europe/Oslo:20271031T023000").UTC(), "twice")
+
+	// Saturday 05:30 plus a day is Sunday 05:30, six and a half hours into
+	// the 25-hour Sunday; plus 24 hours is 04:30, five and a half.
+	assert.Equal(t, []string{"2027-10-30", "2027-10-31"},
+		takenIn(t, feed("DTSTART;TZID=Europe/Oslo:20271030T053000\nDURATION:P1D")))
+	assert.Equal(t, []string{"2027-10-30"},
+		takenIn(t, feed("DTSTART;TZID=Europe/Oslo:20271030T053000\nDURATION:PT24H")))
 }
