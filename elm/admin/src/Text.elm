@@ -275,6 +275,9 @@ photoFailure reason =
         "missing_original" ->
             "Den opprinnelige filen til bildet er borte fra serveren. Last opp det samme bildet på nytt."
 
+        "not_found" ->
+            "Bildet er slettet. Ta det bort og velg et annet."
+
         "unsupported_type" ->
             uploadFailure reason
 

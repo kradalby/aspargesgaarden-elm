@@ -227,7 +227,7 @@ type Msg
     | Retry Int
     | Dismiss Int
     | Poll
-    | GotStatuses (Result Api.Error (Dict Int PhotoStatus))
+    | GotStatuses (List Int) (Result Api.Error (Dict Int PhotoStatus))
     | Prepare Int
     | Prepared Int (Result Api.Error PhotoStatus)
     | GotPhotographers (Result Api.Error (List Photographer))
@@ -410,10 +410,23 @@ update msg model =
                     ( model, Cmd.none, [] )
 
                 ids ->
-                    ( { model | polling = True }, Api.getStatuses (List.take 100 ids) GotStatuses, [] )
+                    let
+                        asked =
+                            List.take 100 ids
+                    in
+                    ( { model | polling = True }, Api.getStatuses asked (GotStatuses asked), [] )
 
-        GotStatuses (Ok statuses) ->
+        GotStatuses asked (Ok answered) ->
             let
+                -- A photo left out of the answer was deleted elsewhere; asking
+                -- on would never end, and keep the photos after it waiting.
+                gone id =
+                    Dict.get id model.photos
+                        |> Maybe.map (\p -> ( id, p.status |> (\s -> { s | state = Api.Failed "not_found" }) ))
+
+                statuses =
+                    Dict.union answered (Dict.fromList (List.filterMap gone asked))
+
                 changed =
                     Dict.toList statuses
                         |> List.filterMap
@@ -459,7 +472,7 @@ update msg model =
             , []
             )
 
-        GotStatuses (Err _) ->
+        GotStatuses _ (Err _) ->
             -- The next tick asks again; a phone on a weak network catches up.
             ( { model | polling = False }, Cmd.none, [] )
 
@@ -745,7 +758,7 @@ statusView toMsg photo =
                 [ Ui.errorText ("bildefeil-" ++ String.fromInt photo.id) [ Text.photoFailure reason ]
 
                 -- Trying again only helps when the server, not the file, failed.
-                , if List.member reason [ "damaged", "too_small", "unsupported_type", "too_large", "too_many_pixels", "missing_original" ] then
+                , if List.member reason [ "damaged", "too_small", "unsupported_type", "too_large", "too_many_pixels", "missing_original", "not_found" ] then
                     text ""
 
                   else

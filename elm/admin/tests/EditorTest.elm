@@ -125,7 +125,7 @@ suite =
                             |> step (Loaded (Ok (Fixture.eventWith (Just { spec | state = "preparing" }) { id = 4, version = 1, summary = "" })))
 
                     after =
-                        step (PhotosMsg (Photos.GotStatuses (Ok (Dict.singleton 2 { state = Api.Ready, done = 9, total = 9, previewReady = True })))) before
+                        step (PhotosMsg (Photos.GotStatuses [ 2 ] (Ok (Dict.singleton 2 { state = Api.Ready, done = 9, total = 9, previewReady = True })))) before
                 in
                 Expect.greaterThan before.preview.seq after.preview.seq
         , describe "what a save sends first"

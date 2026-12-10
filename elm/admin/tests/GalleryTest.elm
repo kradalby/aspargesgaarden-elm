@@ -168,6 +168,14 @@ suite =
                         |> Gallery.isDirty
                         |> Expect.equal False
             ]
+        , test "a photo deleted elsewhere is no longer followed" <|
+            \_ ->
+                Gallery.init
+                    |> Tuple.first
+                    |> step (Loaded (Ok [ Fixture.photoWith { id = 2, width = 1300, height = 900, alt = "", photographer = Nothing, state = "preparing" } ]))
+                    |> step (PhotosMsg (Photos.GotStatuses [ 2 ] (Ok Dict.empty)))
+                    |> (\m -> Photos.get 2 m.photos |> Maybe.map (\p -> ( p.status.state, Photos.isPending p )))
+                    |> Expect.equal (Just ( Api.Failed "not_found", False ))
         , test "a deleted photo is no longer followed" <|
             \_ ->
                 Gallery.init
