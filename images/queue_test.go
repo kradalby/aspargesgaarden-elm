@@ -3,11 +3,13 @@ package images
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -349,6 +351,47 @@ func TestRun(t *testing.T) {
 
 	cancel()
 	require.NoError(t, <-done)
+}
+
+// A catalogue that fails at start is asked again: the photos it lists are
+// built.
+func TestRunRetriesTheCatalogue(t *testing.T) {
+	t.Parallel()
+	cat := &failingOnce{fakeCatalog: newFakeCatalog()}
+	s := newTestStore(t, cat)
+
+	p := photoOf(intake(t, s, "upright.jpg"))
+	cat.put(p)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+
+	go func() { done <- s.Run(ctx) }()
+
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		st, err := s.Status(ctx, p.SHA256)
+		require.NoError(c, err)
+		assert.Equal(c, StateReady, st.State)
+	}, time.Minute, 50*time.Millisecond)
+
+	cancel()
+	require.NoError(t, <-done)
+	require.True(t, cat.failed.Load())
+}
+
+// failingOnce fails its first Photos, as a database busy at start would.
+type failingOnce struct {
+	*fakeCatalog
+
+	failed atomic.Bool
+}
+
+func (c *failingOnce) Photos(ctx context.Context) ([]Photo, error) {
+	if c.failed.CompareAndSwap(false, true) {
+		return nil, errors.New("database is locked")
+	}
+
+	return c.fakeCatalog.Photos(ctx)
 }
 
 // A crop change leaves the new crop's files and none of the old's.

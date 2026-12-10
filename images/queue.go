@@ -10,6 +10,8 @@ import (
 	"runtime/debug"
 	"slices"
 	"time"
+
+	"github.com/cenkalti/backoff/v5"
 )
 
 // previewWidth is the crop tool's picture: sharp enough to place a crop,
@@ -139,13 +141,22 @@ func (s *Store) prepareSafe(ctx context.Context, sha string) (err error) {
 
 // Run works the queue until ctx ends, one photo at a time. At start it
 // queues every photo, so sizes lost to a restart, a new pipeline version or
-// a restore without variants/ are built without anyone asking.
+// a restore without variants/ are built without anyone asking; it keeps
+// asking the catalogue until it has them all.
 func (s *Store) Run(ctx context.Context) error {
 	defer close(s.stopped)
 
-	photos, err := s.cat.Photos(ctx)
+	photos, err := backoff.Retry(ctx, func() ([]Photo, error) { return s.cat.Photos(ctx) },
+		backoff.WithMaxElapsedTime(0),
+		backoff.WithNotify(func(err error, next time.Duration) {
+			s.log.Error("images: list photos to prepare", "err", err, "retry", next)
+		}))
+	if ctx.Err() != nil {
+		return nil
+	}
+
 	if err != nil {
-		s.log.Error("images: list photos to prepare", "err", err)
+		return fmt.Errorf("images: list photos to prepare: %w", err)
 	}
 
 	for _, p := range photos {
