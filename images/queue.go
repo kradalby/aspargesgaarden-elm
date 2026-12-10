@@ -219,7 +219,7 @@ func (s *Store) prepare(ctx context.Context, sha string) error {
 	}
 
 	// Once per photo, whatever the groups: each probe is three processes.
-	hdr, err := s.vips.preflight(ctx, orig, p.MIME)
+	hdr, err := s.preflight(ctx, orig, p.MIME)
 	if err != nil {
 		return fmt.Errorf("preflight %s: %w", sha, err)
 	}

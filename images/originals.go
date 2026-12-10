@@ -88,7 +88,7 @@ func (s *Store) Intake(ctx context.Context, r io.Reader, record func(Original) e
 		return Original{}, ErrUnsupported
 	}
 
-	hdr, err := s.vips.preflight(ctx, f.Name(), mime)
+	hdr, err := s.preflight(ctx, f.Name(), mime)
 	if err != nil {
 		return Original{}, err
 	}

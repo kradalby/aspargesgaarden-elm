@@ -12,9 +12,9 @@ import (
 )
 
 const (
-	// jobs is how many groups build at once: the worker's and an upload's.
-	// Each runs one vips process at a time with vipsThreads threads, and
-	// every child counts against the unit's MemoryMax.
+	// jobs is how many vips processes run at once: the worker's and an
+	// upload's, each a group build or a probe. Every child has vipsThreads
+	// threads and counts against the unit's MemoryMax.
 	jobs    = 2
 	dirPerm = 0o750
 )
@@ -138,10 +138,8 @@ func exists(path string) bool {
 // buildGroup builds specs, all of group g of photo p, from the original at
 // orig, in a job slot, to the files dst names.
 func (s *Store) buildGroup(ctx context.Context, p Photo, orig string, g group, specs []VariantSpec, dst func(VariantSpec) string) error {
-	select {
-	case s.slots <- struct{}{}:
-	case <-ctx.Done():
-		return ctx.Err()
+	if err := s.take(ctx); err != nil {
+		return err
 	}
 	defer func() { <-s.slots }()
 
@@ -165,4 +163,25 @@ func (s *Store) buildGroup(ctx context.Context, p Photo, orig string, g group, s
 	s.log.Debug("images: group built", "photo", p.SHA256, "kind", g.kind, "variants", len(specs), "took", time.Since(start), "err", err)
 
 	return err
+}
+
+// preflight is vips.preflight in a job slot: a batch of uploads must not
+// start more decoders than the builds may.
+func (s *Store) preflight(ctx context.Context, path, mime string) (header, error) {
+	if err := s.take(ctx); err != nil {
+		return header{}, err
+	}
+	defer func() { <-s.slots }()
+
+	return s.vips.preflight(ctx, path, mime)
+}
+
+// take waits for a job slot; the caller gives it back.
+func (s *Store) take(ctx context.Context) error {
+	select {
+	case s.slots <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
