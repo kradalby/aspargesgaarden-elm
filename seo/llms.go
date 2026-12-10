@@ -99,11 +99,15 @@ func oneLine(s string) string {
 
 // freeWeekends is the coming year's free weekends by month: what someone
 // planning a wedding asks first. Past weekends are no use to anyone, and
-// past a year the list would mostly be days nobody has asked for yet.
+// past a year the list would mostly be days nobody has asked for yet. It
+// says when it was read: crawlers keep the file for weeks.
 func freeWeekends(cal booking.Calendar) kraseo.Section {
+	read := cal.Read.In(site.Oslo)
 	sec := kraseo.Section{
 		Title: "Ledige helger",
-		Intro: fmt.Sprintf("Fra bookingkalenderen, %s. En helg er fredag til søndag. Ring %s for å bekrefte en dato.",
+		Intro: fmt.Sprintf("Fra bookingkalenderen slik den var %s kl. %s, for %s. En helg er fredag til søndag. "+
+			"En ledig helg kan være booket siden: ring %s for å bekrefte en dato.",
+			site.NorwegianDate(site.DateOf(read)), read.Format("15.04"),
 			strings.ToLower(booking.MonthRange(cal.First(), cal.First().MonthStart(booking.MinMonths-1))), Venue.Phone),
 	}
 

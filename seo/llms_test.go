@@ -104,7 +104,7 @@ func TestLLMsFreeWeekends(t *testing.T) {
 
 	require.Contains(t, got, `## Ledige helger
 
-Fra bookingkalenderen, november 2026 – oktober 2027. En helg er fredag til søndag. Ring +47 90 91 98 12 for å bekrefte en dato.
+Fra bookingkalenderen slik den var 11. november 2026 kl. 14.05, for november 2026 – oktober 2027. En helg er fredag til søndag. En ledig helg kan være booket siden: ring +47 90 91 98 12 for å bekrefte en dato.
 
 - November 2026: 20.–22. november, 27.–29. november (fredag og søndag)
 - Desember 2026 – mai 2027: alle helgene
