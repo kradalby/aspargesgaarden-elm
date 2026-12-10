@@ -48,7 +48,7 @@ func TestSitemapListsThePagesThatAnswer(t *testing.T) {
 	require.NoError(t, err)
 
 	f.clock.set(oslo("2026-11-10 13:30"))
-	require.NoError(t, f.store.SetGallery(t.Context(), []int64{market.MainPhoto.ID}))
+	require.NoError(t, f.store.SetGallery(t.Context(), []int64{market.MainPhoto.ID}, nil))
 
 	urls := f.sitemap(t).URLs
 	paths := make([]string, 0, len(urls))
@@ -84,7 +84,7 @@ func TestSitemapLastmodFollowsEdits(t *testing.T) {
 
 	f.clock.set(oslo("2026-11-11 09:15"))
 	e.Summary = "Nå med flere utstillere."
-	_, err = f.store.UpdateEvent(t.Context(), e, e.UpdatedAt)
+	_, err = f.store.UpdateEvent(t.Context(), e, e.Version)
 	require.NoError(t, err)
 
 	for _, u := range f.sitemap(t).URLs {
@@ -178,7 +178,7 @@ func TestChangedPingsIndexNow(t *testing.T) {
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
 		f.clock.set(f.clock.now().Add(time.Minute))
 		e.Summary = f.clock.now().String()
-		saved, err := f.store.UpdateEvent(t.Context(), e, e.UpdatedAt)
+		saved, err := f.store.UpdateEvent(t.Context(), e, e.Version)
 		if assert.NoError(c, err) {
 			e = saved
 		}
@@ -213,7 +213,7 @@ func TestLLMsTxtListsTheSitemap(t *testing.T) {
 	f := withMarkets(t)
 
 	gone := f.publish(t, site.Event{Title: "Avpublisert", Start: date("2026-12-05")})
-	_, err := f.store.Unpublish(t.Context(), gone.ID, gone.UpdatedAt)
+	_, err := f.store.Unpublish(t.Context(), gone.ID, gone.Version)
 	require.NoError(t, err)
 
 	rec := f.get(t, "/llms.txt")

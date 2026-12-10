@@ -34,7 +34,7 @@ func newWriteFixture(t *testing.T) writeFixture {
 	w.main, w.unused = w.a.storedPhoto(t, 'a'), w.a.storedPhoto(t, 'b')
 
 	e := decode[eventJSON](t, w.a.do(t, "POST", "/admin/api/events", req{body: julemarked(w.main)}))
-	w.published = decode[eventJSON](t, w.a.do(t, "POST", "/admin/api/events/"+itoa(e.ID)+"/publish", req{body: map[string]string{"updatedAt": e.UpdatedAt}}))
+	w.published = decode[eventJSON](t, w.a.do(t, "POST", "/admin/api/events/"+itoa(e.ID)+"/publish", req{body: map[string]any{"version": e.Version}}))
 	w.draft = decode[eventJSON](t, w.a.do(t, "POST", "/admin/api/events", req{body: titled(julemarked(w.main), "Adventsmarked")}))
 
 	var err error
@@ -92,13 +92,13 @@ func TestAdminWritesReachThePages(t *testing.T) {
 			route: "PUT /admin/api/events/{id}",
 			ok: func(w writeFixture) call {
 				in := julemarked(w.main)
-				in["updatedAt"], in["slug"] = w.published.UpdatedAt, w.published.Slug
+				in["version"], in["slug"] = w.published.Version, w.published.Slug
 
 				return call{"PUT", "/admin/api/events/" + itoa(w.published.ID), req{body: in}}
 			},
 			refused: func(w writeFixture) call {
 				in := julemarked(w.main)
-				in["updatedAt"] = "2000-01-01T00:00:00Z"
+				in["version"] = 999
 
 				return call{"PUT", "/admin/api/events/" + itoa(w.published.ID), req{body: in}}
 			},
@@ -107,20 +107,20 @@ func TestAdminWritesReachThePages(t *testing.T) {
 		{
 			route: "POST /admin/api/events/{id}/publish",
 			ok: func(w writeFixture) call {
-				return call{"POST", "/admin/api/events/" + itoa(w.draft.ID) + "/publish", req{body: map[string]string{"updatedAt": w.draft.UpdatedAt}}}
+				return call{"POST", "/admin/api/events/" + itoa(w.draft.ID) + "/publish", req{body: map[string]any{"version": w.draft.Version}}}
 			},
 			refused: func(w writeFixture) call {
-				return call{"POST", "/admin/api/events/" + itoa(w.draft.ID) + "/publish", req{body: map[string]string{"updatedAt": ""}}}
+				return call{"POST", "/admin/api/events/" + itoa(w.draft.ID) + "/publish", req{body: map[string]any{"version": 0}}}
 			},
 			enqueued: func(w writeFixture) []string { return []string{w.main.SHA256} },
 		},
 		{
 			route: "POST /admin/api/events/{id}/unpublish",
 			ok: func(w writeFixture) call {
-				return call{"POST", "/admin/api/events/" + itoa(w.published.ID) + "/unpublish", req{body: map[string]string{"updatedAt": w.published.UpdatedAt}}}
+				return call{"POST", "/admin/api/events/" + itoa(w.published.ID) + "/unpublish", req{body: map[string]any{"version": w.published.Version}}}
 			},
 			refused: func(w writeFixture) call {
-				return call{"POST", "/admin/api/events/999/unpublish", req{body: map[string]string{"updatedAt": w.published.UpdatedAt}}}
+				return call{"POST", "/admin/api/events/999/unpublish", req{body: map[string]any{"version": w.published.Version}}}
 			},
 		},
 		{
@@ -149,10 +149,10 @@ func TestAdminWritesReachThePages(t *testing.T) {
 		{
 			route: "PUT /admin/api/photos/{id}",
 			ok: func(w writeFixture) call {
-				return call{"PUT", "/admin/api/photos/" + itoa(w.main.ID), req{body: map[string]any{"alt": "Låven i snø", "photographerId": nil}}}
+				return call{"PUT", "/admin/api/photos/" + itoa(w.main.ID), req{body: map[string]any{"alt": "Låven i snø", "photographerId": nil, "version": w.main.Version}}}
 			},
 			refused: func(w writeFixture) call {
-				return call{"PUT", "/admin/api/photos/" + itoa(w.main.ID), req{body: map[string]any{"alt": " ", "photographerId": nil}}}
+				return call{"PUT", "/admin/api/photos/" + itoa(w.main.ID), req{body: map[string]any{"alt": " ", "photographerId": nil, "version": w.main.Version}}}
 			},
 		},
 		{
@@ -201,10 +201,10 @@ func TestAdminWritesReachThePages(t *testing.T) {
 		{
 			route: "PUT /admin/api/gallery",
 			ok: func(w writeFixture) call {
-				return call{"PUT", "/admin/api/gallery", req{body: map[string]any{"photoIds": []int64{w.main.ID}}}}
+				return call{"PUT", "/admin/api/gallery", req{body: map[string]any{"photoIds": []int64{w.main.ID}, "seen": []int64{}}}}
 			},
 			refused: func(writeFixture) call {
-				return call{"PUT", "/admin/api/gallery", req{body: map[string]any{"photoIds": []int64{999}}}}
+				return call{"PUT", "/admin/api/gallery", req{body: map[string]any{"photoIds": []int64{999}, "seen": []int64{}}}}
 			},
 		},
 	}

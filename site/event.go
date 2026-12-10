@@ -52,6 +52,8 @@ type Event struct {
 	PublishedAt time.Time // first publish; zero if never published
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+	// Version counts the saves; a write names the one it was made from.
+	Version     int64
 	MainPhoto   *Photo
 	ExtraPhotos []Photo
 	// Poster is shown whole in the text and is the share image; nil for none.

@@ -9,6 +9,7 @@ module Text exposing
     , movedTo
     , noAccess
     , noCrop
+    , photoChanged
     , photoConflict
     , photoConflictChoice
     , photoConflictTitle
@@ -328,6 +329,13 @@ withoutScheme url =
 tookTheirs : String
 tookTheirs =
     "Den nyeste versjonen er hentet."
+
+
+{-| In the gallery, when someone else saved the photo while she wrote.
+-}
+photoChanged : String
+photoChanged =
+    "Noen andre har endret bildet mens du skrev. Trykk «Bruk min» for å lagre det du skrev over deres. Trykk «Bruk deres» for å se det de skrev."
 
 
 photoConflictTitle : String

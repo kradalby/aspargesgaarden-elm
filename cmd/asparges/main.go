@@ -227,10 +227,8 @@ func serve(ctx context.Context, log *slog.Logger, cfg serveConfig) error {
 
 	now := time.Now
 
-	var e2eClk *e2eClock
 	if cfg.e2eFixtures != "" || cfg.e2eClock {
-		e2eClk = &e2eClock{}
-		now = e2eClk.now
+		now = (&e2eClock{}).now
 	}
 
 	store := site.NewStore(d, now)
@@ -300,7 +298,7 @@ func serve(ctx context.Context, log *slog.Logger, cfg serveConfig) error {
 	}
 
 	if cfg.e2eFixtures != "" {
-		hooks := e2eHooks(store, imgs, public, cfg.e2eFixtures, e2eClk)
+		hooks := e2eHooks(store, imgs, public, cfg.e2eFixtures)
 		srv.Handle("POST /__reset", hooks)
 		srv.Handle("POST /__touch/{id}", hooks)
 		srv.Handle("POST /__crop/{id}", hooks)

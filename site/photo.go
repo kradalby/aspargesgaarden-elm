@@ -61,9 +61,12 @@ type Photo struct {
 	// (images.CentredCrop), soft where the photo is too small for it.
 	Crops     map[images.Kind]images.Rect
 	CreatedAt time.Time
-	// UpdatedAt is the last change. In an event being saved it is the
-	// version the editor loaded; see writePhotoMeta.
+	// UpdatedAt is the last change to the photo or its use, for lastmod
+	// and the unused-photo sweep.
 	UpdatedAt time.Time
+	// Version counts changes to Alt, Caption and Photographer. In a photo
+	// being saved it is the version the editor loaded; see setPhotoMeta.
+	Version int64
 }
 
 // checkCrop is the rule every stored crop keeps, whoever writes it: a kind

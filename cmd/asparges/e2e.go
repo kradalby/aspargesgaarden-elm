@@ -23,10 +23,8 @@ import (
 // against it, so the suite gives the same answer on every day it runs.
 var e2eEpoch = time.Date(2026, time.November, 10, 10, 0, 0, 0, site.Oslo)
 
-// e2eClock runs from e2eEpoch at wall-clock speed, plus a shift the touch
-// hook moves on. Saves are stamped in whole seconds, so a "second editor" in
-// the same second as the first would go unseen; the shift makes every touch
-// a later stamp.
+// e2eClock runs from e2eEpoch at wall-clock speed, plus a shift tests move
+// on.
 type e2eClock struct {
 	mu    sync.Mutex
 	start time.Time
@@ -59,7 +57,7 @@ func (c *e2eClock) advance(d time.Duration) {
 // admin they answer only to a loopback Host and never to a write from
 // another origin, so no page open in the developer's browser can wipe the
 // data.
-func e2eHooks(store *site.Store, imgs *images.Store, srv *server.Server, fixtures string, clock *e2eClock) http.Handler {
+func e2eHooks(store *site.Store, imgs *images.Store, srv *server.Server, fixtures string) http.Handler {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("POST /__reset", func(w http.ResponseWriter, r *http.Request) {
@@ -81,11 +79,9 @@ func e2eHooks(store *site.Store, imgs *images.Store, srv *server.Server, fixture
 			return
 		}
 
-		clock.advance(time.Second)
-
 		e, err := store.Event(r.Context(), id)
 		if err == nil {
-			_, err = store.UpdateEvent(r.Context(), e, e.UpdatedAt)
+			_, err = store.UpdateEvent(r.Context(), e, e.Version)
 		}
 
 		if err != nil && !errors.Is(err, site.ErrNotFound) {
@@ -180,7 +176,7 @@ func e2eReset(ctx context.Context, store *site.Store, imgs *images.Store, fixtur
 		return e2eSeed{}, nil, err
 	}
 
-	if err := store.SetGallery(ctx, []int64{landskap.ID, portrett.ID}); err != nil {
+	if err := store.SetGallery(ctx, []int64{landskap.ID, portrett.ID}, nil); err != nil {
 		return e2eSeed{}, nil, err
 	}
 
@@ -193,7 +189,7 @@ func e2eReset(ctx context.Context, store *site.Store, imgs *images.Store, fixtur
 		return e2eSeed{}, nil, err
 	}
 
-	if _, err := store.Publish(ctx, course.ID, course.UpdatedAt); err != nil {
+	if _, err := store.Publish(ctx, course.ID, course.Version); err != nil {
 		return e2eSeed{}, nil, err
 	}
 
@@ -214,10 +210,7 @@ func e2eWipe(ctx context.Context, store *site.Store) error {
 		}
 	}
 
-	if err := store.SetGallery(ctx, nil); err != nil {
-		return err
-	}
-
+	// RemovePhoto takes each out of the gallery too.
 	photos, err := store.Photos(ctx)
 	if err != nil {
 		return err

@@ -22,7 +22,7 @@ photoJson =
         "share": { "minWidth": 1200, "sharpWidth": 1200, "soft": false },
         "full": { "minWidth": 480, "sharpWidth": 992, "soft": false } },
       "status": { "state": "preparing", "done": 12, "total": 46, "previewReady": true, "reason": "" },
-      "updatedAt": "2026-11-09T17:02:10Z" }
+      "updatedAt": "2026-11-09T17:02:10Z", "version": 3 }
     """
 
 
@@ -36,7 +36,7 @@ eventJson =
       "end": "", "endTime": "", "extraDates": ["2026-11-21"], "priceText": "", "ticketUrl": "",
       "showInMenu": true, "menuLabel": "", "cancelled": false,
       "mainPhoto": """ ++ photoJson ++ """, "extraPhotos": [], "poster": null,
-      "publishedAt": null, "createdAt": "2026-11-01T10:00:00Z", "updatedAt": "2026-11-10T09:12:44Z" }
+      "publishedAt": null, "createdAt": "2026-11-01T10:00:00Z", "updatedAt": "2026-11-10T09:12:44Z", "version": 4 }
     """
 
 
@@ -79,8 +79,8 @@ suite =
         , test "decodes an event as documented" <|
             \_ ->
                 D.decodeString Api.eventDecoder eventJson
-                    |> Result.map (\e -> ( e.updatedAt, e.extraDates, Maybe.map .id e.mainPhoto ))
-                    |> Expect.equal (Ok ( "2026-11-10T09:12:44Z", [ "2026-11-21" ], Just 12 ))
+                    |> Result.map (\e -> ( e.version, e.extraDates, Maybe.map .id e.mainPhoto ))
+                    |> Expect.equal (Ok ( 4, [ "2026-11-21" ], Just 12 ))
         , describe "errors"
             [ test "several rule errors at once, with field and photo" <|
                 \_ ->
@@ -98,7 +98,15 @@ suite =
                 \_ ->
                     case D.decodeString (Api.errorDecoder 409) ("""{"errors":[{"code":"conflict","field":"mainPhoto","photoId":12}],"current":""" ++ eventJson ++ ""","photos":[""" ++ photoJson ++ "]}") of
                         Ok (Api.Conflict e photos) ->
-                            Expect.equal ( e.id, List.map .updatedAt photos ) ( 7, [ "2026-11-09T17:02:10Z" ] )
+                            Expect.equal ( Maybe.map .id e, List.map .version photos ) ( Just 7, [ 3 ] )
+
+                        other ->
+                            Expect.fail (Debug.toString other)
+            , test "a conflict without a stored event (a new one, a photo, the gallery)" <|
+                \_ ->
+                    case D.decodeString (Api.errorDecoder 409) ("""{"errors":[{"code":"conflict","photoId":12}],"current":null,"photos":[""" ++ photoJson ++ "]}") of
+                        Ok (Api.Conflict Nothing [ p ]) ->
+                            Expect.equal p.id 12
 
                         other ->
                             Expect.fail (Debug.toString other)
@@ -117,7 +125,7 @@ suite =
         , test "encodes the input with every documented key" <|
             \_ ->
                 Api.encodeEventInput
-                    { updatedAt = "t"
+                    { version = 4
                     , slug = ""
                     , title = "T"
                     , summary = ""
@@ -132,7 +140,7 @@ suite =
                     , showInMenu = False
                     , menuLabel = ""
                     , cancelled = False
-                    , mainPhoto = Just { id = 12, alt = "Låven", caption = "", photographerId = Nothing, updatedAt = "2026-11-09T17:02:10Z" }
+                    , mainPhoto = Just { id = 12, alt = "Låven", caption = "", photographerId = Nothing, version = 3 }
                     , extraPhotos = []
                     , poster = Nothing
                     }
@@ -149,14 +157,14 @@ suite =
         , test "a photo reference carries the photo's version" <|
             \_ ->
                 Api.encodeEventInput
-                    { updatedAt = "", slug = "", title = "", summary = "", body = "", start = "", startTime = "", end = "", endTime = "", extraDates = [], priceText = "", ticketUrl = "", showInMenu = False, menuLabel = "", cancelled = False, mainPhoto = Just { id = 12, alt = "", caption = "", photographerId = Nothing, updatedAt = "2026-11-09T17:02:10Z" }, extraPhotos = [], poster = Nothing }
+                    { version = 0, slug = "", title = "", summary = "", body = "", start = "", startTime = "", end = "", endTime = "", extraDates = [], priceText = "", ticketUrl = "", showInMenu = False, menuLabel = "", cancelled = False, mainPhoto = Just { id = 12, alt = "", caption = "", photographerId = Nothing, version = 3 }, extraPhotos = [], poster = Nothing }
                     |> E.encode 0
-                    |> D.decodeString (D.at [ "mainPhoto", "updatedAt" ] D.string)
-                    |> Expect.equal (Ok "2026-11-09T17:02:10Z")
+                    |> D.decodeString (D.at [ "mainPhoto", "version" ] D.int)
+                    |> Expect.equal (Ok 3)
         , test "a photo reference without a photographer sends null" <|
             \_ ->
                 Api.encodeEventInput
-                    { updatedAt = "", slug = "", title = "", summary = "", body = "", start = "", startTime = "", end = "", endTime = "", extraDates = [], priceText = "", ticketUrl = "", showInMenu = False, menuLabel = "", cancelled = False, mainPhoto = Just { id = 12, alt = "", caption = "", photographerId = Nothing, updatedAt = "" }, extraPhotos = [], poster = Nothing }
+                    { version = 0, slug = "", title = "", summary = "", body = "", start = "", startTime = "", end = "", endTime = "", extraDates = [], priceText = "", ticketUrl = "", showInMenu = False, menuLabel = "", cancelled = False, mainPhoto = Just { id = 12, alt = "", caption = "", photographerId = Nothing, version = 0 }, extraPhotos = [], poster = Nothing }
                     |> E.encode 0
                     |> D.decodeString (D.at [ "mainPhoto", "photographerId" ] (D.null "none"))
                     |> Expect.equal (Ok "none")

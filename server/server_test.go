@@ -126,7 +126,7 @@ func (f *fixture) publish(t *testing.T, e site.Event) site.Event {
 	e, err = f.store.CreateEvent(ctx, e)
 	require.NoError(t, err)
 
-	e, err = f.store.Publish(ctx, e.ID, e.UpdatedAt)
+	e, err = f.store.Publish(ctx, e.ID, e.Version)
 	require.NoError(t, err)
 
 	return e
@@ -422,7 +422,7 @@ func TestGallery(t *testing.T) {
 		ids = append(ids, p.ID)
 	}
 
-	require.NoError(t, f.store.SetGallery(ctx, ids))
+	require.NoError(t, f.store.SetGallery(ctx, ids, nil))
 
 	require.NotContains(t, f.get(t, "/galleri").Body.String(), "data-gallery", "kept until Changed")
 

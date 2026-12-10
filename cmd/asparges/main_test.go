@@ -255,7 +255,7 @@ func TestSweepUnusedPhotos(t *testing.T) {
 		return err
 	})
 	require.NoError(t, err)
-	require.NoError(t, store.SetGallery(t.Context(), []int64{p.ID}))
+	require.NoError(t, store.SetGallery(t.Context(), []int64{p.ID}, nil))
 	srv.Changed(p.SHA256) // as the upload does
 
 	ctx, cancel := context.WithCancel(t.Context())
@@ -265,7 +265,7 @@ func TestSweepUnusedPhotos(t *testing.T) {
 
 	// Long in the gallery, then taken out: the grace runs from now.
 	clock.advance(30 * 24 * time.Hour)
-	require.NoError(t, store.SetGallery(t.Context(), nil))
+	require.NoError(t, store.SetGallery(t.Context(), nil, []int64{p.ID}))
 
 	clock.advance(unusedPhotoAge - time.Hour)
 	sweepOnce(t.Context(), log, store, srv)

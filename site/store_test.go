@@ -87,6 +87,9 @@ func TestStoreEventRoundTrip(t *testing.T) {
 	want.ExtraDates = []Date{d("2026-11-28"), d("2026-11-29")}
 	want.CreatedAt = start.Truncate(time.Second).UTC()
 	want.UpdatedAt = want.CreatedAt
+	want.Version = 1
+	want.ExtraPhotos = []Photo{extra}
+	want.ExtraPhotos[0].Version++ // its caption is new
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Fatalf("CreateEvent() mismatch (-want +got):\n%s", diff)
 	}
@@ -108,15 +111,15 @@ func TestStorePublishLifecycle(t *testing.T) {
 	e, err := s.CreateEvent(ctx, Event{Title: "Julemarked", Start: d("2026-11-14"), End: d("2026-11-15")})
 	require.NoError(t, err)
 
-	_, err = s.Publish(ctx, e.ID, e.UpdatedAt)
+	_, err = s.Publish(ctx, e.ID, e.Version)
 	require.ErrorIs(t, err, ErrMainPhotoRequired)
 
 	p := addPhoto(t, s, 'a', "")
 	e.MainPhoto = &p
-	e, err = s.UpdateEvent(ctx, e, e.UpdatedAt)
+	e, err = s.UpdateEvent(ctx, e, e.Version)
 	require.NoError(t, err)
 
-	_, err = s.Publish(ctx, e.ID, e.UpdatedAt)
+	_, err = s.Publish(ctx, e.ID, e.Version)
 	require.ErrorIs(t, err, ErrAltRequired)
 
 	p.Alt = "Bålfat på tunet"
@@ -127,7 +130,7 @@ func TestStorePublishLifecycle(t *testing.T) {
 	require.ErrorIs(t, err, ErrNotFound, "a draft is not public")
 
 	clock.t = oslo("2026-10-11 09:00")
-	pub, err := s.Publish(ctx, e.ID, e.UpdatedAt)
+	pub, err := s.Publish(ctx, e.ID, e.Version)
 	require.NoError(t, err)
 	require.Equal(t, Published, pub.Status)
 	require.Equal(t, clock.t.UTC(), pub.PublishedAt)
@@ -139,21 +142,21 @@ func TestStorePublishLifecycle(t *testing.T) {
 
 	// The address is frozen now.
 	pub.Slug = "julemarked-2026"
-	_, err = s.UpdateEvent(ctx, pub, pub.UpdatedAt)
+	_, err = s.UpdateEvent(ctx, pub, pub.Version)
 	require.ErrorIs(t, err, ErrSlugFrozen)
 
 	// An edit that would break the live page is refused.
 	pub.Slug = ""
 	pub.Title = ""
-	_, err = s.UpdateEvent(ctx, pub, pub.UpdatedAt)
+	_, err = s.UpdateEvent(ctx, pub, pub.Version)
 	require.ErrorIs(t, err, ErrTitleRequired)
 
-	hidden, err := s.Unpublish(ctx, e.ID, pub.UpdatedAt)
+	hidden, err := s.Unpublish(ctx, e.ID, pub.Version)
 	require.NoError(t, err)
 	_, err = s.PublishedEvent(ctx, 2026, "julemarked")
 	require.ErrorIs(t, err, ErrNotFound)
 
-	again, err := s.Publish(ctx, e.ID, hidden.UpdatedAt)
+	again, err := s.Publish(ctx, e.ID, hidden.Version)
 	require.NoError(t, err)
 	require.Equal(t, pub.PublishedAt, again.PublishedAt, "first publish time is kept")
 
@@ -176,7 +179,7 @@ func TestStoreCopyAndEvergreen(t *testing.T) {
 		ShowInMenu: true, MenuLabel: "Julemarked", MainPhoto: &p,
 	})
 	require.NoError(t, err)
-	e, err = s.Publish(ctx, e.ID, e.UpdatedAt)
+	e, err = s.Publish(ctx, e.ID, e.Version)
 	require.NoError(t, err)
 
 	newest, err := s.NewestPublishedEvent(ctx, "julemarked")
@@ -194,11 +197,11 @@ func TestStoreCopyAndEvergreen(t *testing.T) {
 
 	// Same slug in the same year is taken.
 	cp.Start = d("2026-12-05")
-	_, err = s.UpdateEvent(ctx, cp, cp.UpdatedAt)
+	_, err = s.UpdateEvent(ctx, cp, cp.Version)
 	require.ErrorIs(t, err, ErrSlugTaken)
 
 	cp.Start, cp.End = d("2027-11-13"), d("2027-11-14")
-	cp, err = s.UpdateEvent(ctx, cp, cp.UpdatedAt)
+	cp, err = s.UpdateEvent(ctx, cp, cp.Version)
 	require.NoError(t, err)
 	require.Equal(t, 2027, cp.Year)
 
@@ -206,10 +209,10 @@ func TestStoreCopyAndEvergreen(t *testing.T) {
 	cp2, err := s.CopyEvent(ctx, e.ID)
 	require.NoError(t, err)
 	cp2.Start = d("2027-12-01")
-	_, err = s.UpdateEvent(ctx, cp2, cp2.UpdatedAt)
+	_, err = s.UpdateEvent(ctx, cp2, cp2.Version)
 	require.ErrorIs(t, err, ErrSlugTaken)
 
-	_, err = s.Publish(ctx, cp.ID, cp.UpdatedAt)
+	_, err = s.Publish(ctx, cp.ID, cp.Version)
 	require.NoError(t, err)
 
 	newest, err = s.NewestPublishedEvent(ctx, "julemarked")
@@ -370,7 +373,7 @@ func TestStoreWritesReportWhatTheyStored(t *testing.T) {
 			}
 
 			e.Title = fmt.Sprint("Kurs ", n)
-			_, err = s.UpdateEvent(ctx, e, e.UpdatedAt)
+			_, err = s.UpdateEvent(ctx, e, e.Version)
 
 			return err
 		}},
@@ -383,7 +386,14 @@ func TestStoreWritesReportWhatTheyStored(t *testing.T) {
 			return err
 		}},
 		{"update photo", func(ctx context.Context, s *Store, n int64) error {
-			_, err := s.UpdatePhoto(ctx, Photo{ID: 1, Alt: fmt.Sprint("Låven ", n)})
+			p, err := s.Photo(ctx, 1)
+			if err != nil {
+				return err
+			}
+
+			p.Alt = fmt.Sprint("Låven ", n)
+			_, err = s.UpdatePhoto(ctx, p)
+
 			return err
 		}},
 		{"create photographer", func(ctx context.Context, s *Store, n int64) error {
@@ -497,7 +507,7 @@ func TestStorePhotos(t *testing.T) {
 
 	_, err = s.UpdatePhoto(ctx, Photo{ID: 999})
 	require.ErrorIs(t, err, ErrNotFound)
-	_, err = s.UpdatePhoto(ctx, Photo{ID: a.ID, Photographer: &Photographer{ID: 999}})
+	_, err = s.UpdatePhoto(ctx, Photo{ID: a.ID, Version: updated.Version, Photographer: &Photographer{ID: 999}})
 	require.ErrorIs(t, err, ErrNotFound, "unknown photographer")
 
 	photos, err := s.Photos(ctx)
@@ -534,7 +544,7 @@ func TestStoreGallery(t *testing.T) {
 	c := addPhoto(t, s, 'c', "Hagen")
 
 	clock.t = start.Add(time.Hour)
-	require.NoError(t, s.SetGallery(ctx, []int64{c.ID, a.ID, b.ID}))
+	require.NoError(t, s.SetGallery(ctx, []int64{c.ID, a.ID, b.ID}, nil))
 
 	gallery, err := s.Gallery(ctx)
 	require.NoError(t, err)
@@ -553,13 +563,13 @@ func TestStoreGallery(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, clock.t.UTC(), at)
 
-	require.ErrorIs(t, s.SetGallery(ctx, []int64{a.ID, a.ID}), ErrDuplicatePhoto)
-	require.ErrorIs(t, s.SetGallery(ctx, []int64{a.ID, 999}), ErrNotFound)
+	require.ErrorIs(t, s.SetGallery(ctx, []int64{a.ID, a.ID}, []int64{c.ID, a.ID, b.ID}), ErrDuplicatePhoto)
+	require.ErrorIs(t, s.SetGallery(ctx, []int64{a.ID, 999}, []int64{c.ID, a.ID, b.ID}), ErrNotFound)
 	gallery, err = s.Gallery(ctx)
 	require.NoError(t, err)
 	require.Equal(t, []int64{c.ID, a.ID, b.ID}, photoIDs(gallery), "a failed reorder changes nothing")
 
-	require.NoError(t, s.SetGallery(ctx, []int64{b.ID}))
+	require.NoError(t, s.SetGallery(ctx, []int64{b.ID}, []int64{c.ID, a.ID, b.ID}))
 	_, err = s.RemovePhoto(ctx, a.ID)
 	require.NoError(t, err)
 	gallery, err = s.Gallery(ctx)
@@ -604,7 +614,7 @@ func TestStorePhotographers(t *testing.T) {
 	p.Photographer = &anita
 	p, err = s.UpdatePhoto(ctx, p)
 	require.NoError(t, err)
-	require.NoError(t, s.SetGallery(ctx, []int64{p.ID}))
+	require.NoError(t, s.SetGallery(ctx, []int64{p.ID}, nil))
 	e, err := s.CreateEvent(ctx, Event{Title: "Kurs", MainPhoto: &p})
 	require.NoError(t, err)
 	require.Equal(t, &anita, e.MainPhoto.Photographer)

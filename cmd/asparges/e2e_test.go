@@ -45,7 +45,7 @@ func TestE2EHooks(t *testing.T) {
 	require.NoError(t, err)
 
 	srv := server.New(server.Config{BaseURL: "http://127.0.0.1:8090", Dev: true, Store: store, Images: imgs, Now: clock.now})
-	hooks := e2eHooks(store, imgs, srv, fixtures, clock)
+	hooks := e2eHooks(store, imgs, srv, fixtures)
 
 	post := func(path string, body io.Reader) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
@@ -100,7 +100,7 @@ func TestE2EHooks(t *testing.T) {
 
 	after, err := store.Event(t.Context(), seed.Course)
 	require.NoError(t, err)
-	require.GreaterOrEqual(t, after.UpdatedAt.Sub(before.UpdatedAt), time.Second, "a second editor is always seen")
+	require.Greater(t, after.Version, before.Version, "a second editor is always seen")
 	require.Equal(t, before.PriceText, after.PriceText)
 
 	// An old import's banner, under today's floor of 800.
@@ -188,7 +188,4 @@ func TestE2EClockStartsAtEpoch(t *testing.T) {
 	first := c.now()
 	require.False(t, first.Before(e2eEpoch))
 	require.Less(t, first.Sub(e2eEpoch), time.Minute)
-
-	c.advance(time.Second)
-	require.GreaterOrEqual(t, c.now().Sub(first), time.Second)
 }

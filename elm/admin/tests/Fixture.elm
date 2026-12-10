@@ -61,7 +61,7 @@ photoJson p =
       "status": { "state": """
         ++ quote p.state
         ++ """, "done": 0, "total": 0, "previewReady": true, "reason": "" },
-      "updatedAt": "2026-11-09T17:02:10Z" }"""
+      "updatedAt": "2026-11-09T17:02:10Z", "version": 1 }"""
 
 
 quote : String -> String
@@ -71,12 +71,12 @@ quote s =
 
 {-| A draft as the server sends it.
 -}
-event : { id : Int, updatedAt : String, summary : String } -> Event
+event : { id : Int, version : Int, summary : String } -> Event
 event e =
     eventWith Nothing e
 
 
-eventWith : Maybe PhotoSpec -> { id : Int, updatedAt : String, summary : String } -> Event
+eventWith : Maybe PhotoSpec -> { id : Int, version : Int, summary : String } -> Event
 eventWith main e =
     let
         json =
@@ -91,8 +91,8 @@ eventWith main e =
       "cancelled": false, "mainPhoto": """
                 ++ (main |> Maybe.map photoJson |> Maybe.withDefault "null")
                 ++ """, "extraPhotos": [], "poster": null, "publishedAt": null,
-      "createdAt": "2026-11-01T10:00:00Z", "updatedAt": """
-                ++ quote e.updatedAt
+      "createdAt": "2026-11-01T10:00:00Z", "updatedAt": "2026-11-10T09:12:44Z", "version": """
+                ++ String.fromInt e.version
                 ++ " }"
     in
     case D.decodeString Api.eventDecoder json of

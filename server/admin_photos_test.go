@@ -226,26 +226,44 @@ func TestAdminPhoto(t *testing.T) {
 
 	ola := decode[photographerJSON](t, a.do(t, "POST", "/admin/api/photographers", req{body: map[string]string{"name": "Ola", "url": ""}}))
 
-	rec := a.do(t, "PUT", path, req{body: map[string]any{"alt": "", "photographerId": ola.ID}})
+	rec := a.do(t, "PUT", path, req{body: map[string]any{"alt": "", "photographerId": ola.ID, "version": got.Version}})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	require.Equal(t, &ola, decode[photoJSON](t, rec).Photographer, "an empty alt is allowed here")
+	got = decode[photoJSON](t, rec)
+	require.Equal(t, &ola, got.Photographer, "an empty alt is allowed here")
 
-	rec = a.do(t, "PUT", path, req{body: map[string]any{"alt": "", "caption": "Låven i mai", "photographerId": ola.ID}})
-	require.Equal(t, "Låven i mai", decode[photoJSON](t, rec).Caption)
-	rec = a.do(t, "PUT", path, req{body: map[string]any{"alt": "Låven", "photographerId": ola.ID}})
-	require.Equal(t, "Låven i mai", decode[photoJSON](t, rec).Caption, "left out, the caption is kept")
+	rec = a.do(t, "PUT", path, req{body: map[string]any{"alt": "", "caption": "Låven i mai", "photographerId": ola.ID, "version": got.Version}})
+	got = decode[photoJSON](t, rec)
+	require.Equal(t, "Låven i mai", got.Caption)
+	rec = a.do(t, "PUT", path, req{body: map[string]any{"alt": "Låven", "photographerId": ola.ID, "version": got.Version}})
+	got = decode[photoJSON](t, rec)
+	require.Equal(t, "Låven i mai", got.Caption, "left out, the caption is kept")
 
-	rec = a.do(t, "PUT", path, req{body: map[string]any{"alt": "Hagen", "photographerId": 999}})
+	rec = a.do(t, "PUT", path, req{body: map[string]any{"alt": "Hagen", "photographerId": 999, "version": got.Version}})
 	require.Equal(t, http.StatusNotFound, rec.Code)
 	require.Equal(t, []problem{{Code: "not_found", Field: "photographerId", PhotoID: p.ID}}, errorsOf(t, rec))
 
-	// Not on a photo a published event shows.
-	rec = a.do(t, "PUT", path, req{body: map[string]any{"alt": "Hagen", "photographerId": nil}})
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	e := decode[eventJSON](t, a.do(t, "POST", "/admin/api/events", req{body: julemarked(p)}))
-	require.Equal(t, http.StatusOK, a.do(t, "POST", "/admin/api/events/"+itoa(e.ID)+"/publish", req{body: map[string]string{"updatedAt": e.UpdatedAt}}).Code)
+	// Made from an older version (another tab, or a save of hers still
+	// out), an edit is refused with the photo as stored now.
+	rec = a.do(t, "PUT", path, req{body: map[string]any{"alt": "Låven", "caption": "", "photographerId": nil, "version": got.Version - 1}})
+	require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+	conflict := decode[struct {
+		Errors  []problem   `json:"errors"`
+		Current *eventJSON  `json:"current"`
+		Photos  []photoJSON `json:"photos"`
+	}](t, rec)
+	require.Equal(t, []problem{{Code: "conflict", PhotoID: p.ID}}, conflict.Errors)
+	require.Nil(t, conflict.Current)
+	require.Equal(t, []photoJSON{got}, conflict.Photos)
 
-	rec = a.do(t, "PUT", path, req{body: map[string]any{"alt": "", "photographerId": nil}})
+	// Not on a photo a published event shows.
+	rec = a.do(t, "PUT", path, req{body: map[string]any{"alt": "Hagen", "photographerId": nil, "version": got.Version}})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	p.Version = decode[photoJSON](t, rec).Version
+	e := decode[eventJSON](t, a.do(t, "POST", "/admin/api/events", req{body: julemarked(p)}))
+	require.Equal(t, http.StatusOK, a.do(t, "POST", "/admin/api/events/"+itoa(e.ID)+"/publish", req{body: map[string]any{"version": e.Version}}).Code)
+
+	got = decode[photoJSON](t, a.do(t, "GET", path, req{}))
+	rec = a.do(t, "PUT", path, req{body: map[string]any{"alt": "", "photographerId": nil, "version": got.Version}})
 	require.Equal(t, http.StatusUnprocessableEntity, rec.Code, rec.Body.String())
 	require.Equal(t, []problem{{Code: "alt_required", Field: "alt", PhotoID: p.ID}}, errorsOf(t, rec))
 
@@ -439,7 +457,7 @@ func TestAdminDeletePhoto(t *testing.T) {
 	a := newAdmin(t, false)
 	inGallery := a.storedPhoto(t, 'a')
 	inEvent := a.storedPhoto(t, 'b')
-	require.NoError(t, a.store.SetGallery(t.Context(), []int64{inGallery.ID, inEvent.ID}))
+	require.NoError(t, a.store.SetGallery(t.Context(), []int64{inGallery.ID, inEvent.ID}, nil))
 
 	e := decode[eventJSON](t, a.do(t, "POST", "/admin/api/events", req{body: julemarked(inEvent)}))
 
@@ -500,27 +518,37 @@ func TestAdminGallery(t *testing.T) {
 	a := newAdmin(t, false)
 	p1, p2 := a.storedPhoto(t, 'a'), a.storedPhoto(t, 'b')
 
-	rec := a.do(t, "PUT", "/admin/api/gallery", req{body: map[string]any{"photoIds": []int64{p2.ID, p1.ID}}})
+	rec := a.do(t, "PUT", "/admin/api/gallery", req{body: map[string]any{"photoIds": []int64{p2.ID, p1.ID}, "seen": []int64{}}})
 	require.Equal(t, http.StatusOK, rec.Code)
 
 	got := decode[map[string][]photoJSON](t, rec)["photos"]
 	require.Equal(t, []int64{p2.ID, p1.ID}, []int64{got[0].ID, got[1].ID})
 
-	rec = a.do(t, "PUT", "/admin/api/gallery", req{body: map[string]any{"photoIds": []int64{p1.ID, 999}}})
+	seen := []int64{p2.ID, p1.ID}
+
+	rec = a.do(t, "PUT", "/admin/api/gallery", req{body: map[string]any{"photoIds": []int64{p1.ID, 999}, "seen": seen}})
 	require.Equal(t, http.StatusNotFound, rec.Code)
 	require.Equal(t, []problem{{Code: "not_found", PhotoID: 999}}, errorsOf(t, rec))
 
-	rec = a.do(t, "PUT", "/admin/api/gallery", req{body: map[string]any{"photoIds": []int64{p1.ID, p1.ID}}})
+	rec = a.do(t, "PUT", "/admin/api/gallery", req{body: map[string]any{"photoIds": []int64{p1.ID, p1.ID}, "seen": seen}})
 	require.Equal(t, http.StatusUnprocessableEntity, rec.Code)
 	require.Equal(t, []problem{{Code: "duplicate_photo", PhotoID: p1.ID}}, errorsOf(t, rec))
 
-	rec = a.do(t, "PUT", "/admin/api/gallery", req{body: map[string]any{}})
+	rec = a.do(t, "PUT", "/admin/api/gallery", req{body: map[string]any{"seen": seen}})
 	require.Equal(t, http.StatusBadRequest, rec.Code, "a body without the list does not empty the gallery")
+	rec = a.do(t, "PUT", "/admin/api/gallery", req{body: map[string]any{"photoIds": []int64{p1.ID}}})
+	require.Equal(t, http.StatusBadRequest, rec.Code, "nor one that does not say what it was made from")
+
+	// Made from a gallery someone else has changed since: a conflict, so
+	// the app reads again and keeps their photo.
+	rec = a.do(t, "PUT", "/admin/api/gallery", req{body: map[string]any{"photoIds": []int64{p1.ID}, "seen": []int64{p2.ID}}})
+	require.Equal(t, http.StatusConflict, rec.Code)
+	require.Contains(t, rec.Body.String(), `"current":null`)
 
 	got = decode[map[string][]photoJSON](t, a.do(t, "GET", "/admin/api/gallery", req{}))["photos"]
 	require.Len(t, got, 2, "refused writes changed nothing")
 
-	rec = a.do(t, "PUT", "/admin/api/gallery", req{body: map[string]any{"photoIds": []int64{}}})
+	rec = a.do(t, "PUT", "/admin/api/gallery", req{body: map[string]any{"photoIds": []int64{}, "seen": seen}})
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.Empty(t, decode[map[string][]photoJSON](t, rec)["photos"])
 }

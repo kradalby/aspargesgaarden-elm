@@ -149,7 +149,7 @@ in
             "body": "Velkommen til **konsert**.",
             "start": "2030-06-01",
             "startTime": "19:00",
-            "mainPhoto": {"id": p["id"], "alt": "Låven pyntet til konsert"},
+            "mainPhoto": {"id": p["id"], "alt": "Låven pyntet til konsert", "version": p["version"]},
         })
         assert code == 201, (code, body)
         e = json.loads(body)
@@ -157,7 +157,7 @@ in
         assert public(e["path"])[0] == 404
 
         code, body = api(admin, "POST", f"{base}/admin/api/events/{e['id']}/publish",
-                         {"updatedAt": e["updatedAt"]})
+                         {"version": e["version"]})
         assert code == 200, (code, body)
         e = json.loads(body)
         assert e["status"] == "published", e
@@ -196,7 +196,7 @@ in
         for method, path, body in [("GET", "/admin/", None), ("GET", "/admin/api/me", None),
                                    ("GET", "/admin/api/events", None),
                                    ("POST", "/admin/api/events", {"title": "Nei"}),
-                                   ("POST", f"/admin/api/events/{e['id']}/unpublish", {"updatedAt": e["updatedAt"]})]:
+                                   ("POST", f"/admin/api/events/{e['id']}/unpublish", {"version": e["version"]})]:
             code, out = api(guest, method, base + path, body)
             assert code == 403, (method, path, code, out)
             assert "Konsert" not in out, out

@@ -4,7 +4,7 @@ import Api
 import Dict
 import Expect
 import Fixture
-import Page.Gallery as Gallery exposing (Msg(..), OrderSave(..))
+import Page.Gallery as Gallery exposing (Msg(..), OrderSave(..), Save(..))
 import Photos
 import Test exposing (Test, describe, test)
 
@@ -65,6 +65,14 @@ suite =
                         |> step (OrderSaved (Ok (List.map Fixture.photo [ 2, 1 ])))
                         |> (\m -> ( m.orderSave, Gallery.isDirty m ))
                         |> Expect.equal ( Idle, False )
+            , test "a write that meets someone else's change reads and merges again" <|
+                \_ ->
+                    loaded [ 1, 2 ]
+                        |> step (Move 0 1)
+                        |> step (GotCurrent (Ok (List.map Fixture.photo [ 1, 2 ])))
+                        |> step (OrderSaved (Err (Api.Conflict Nothing [])))
+                        |> (\m -> ( m.orderSave, m.order, m.orderFailed ))
+                        |> Expect.equal ( Reading, [ 2, 1 ], Nothing )
             , test "another admin's new photo survives her move" <|
                 \_ ->
                     loaded [ 1, 2 ]
@@ -88,6 +96,58 @@ suite =
                         |> step (PhotoSaved 1 (Ok (Fixture.photoWith { id = 1, width = 1300, height = 900, alt = "Bilde 1", photographer = Just 5, state = "ready" })))
                         |> (\m -> ( Gallery.creditOf 1 m, Dict.isEmpty m.credits, Gallery.isDirty m ))
                         |> Expect.equal ( Just 5, True, False )
+            , test "a second edit of a photo waits for the first to be saved" <|
+                \_ ->
+                    loaded [ 1 ]
+                        |> step (SetAlt 1 "Hagen")
+                        |> step (SavePhoto 1)
+                        |> step (SetCaption 1 "Juni")
+                        |> step (SavePhoto 1)
+                        |> .saves
+                        |> Dict.get 1
+                        |> Expect.equal (Just (Saving True))
+            , test "then it goes out, made from the version the first one made" <|
+                \_ ->
+                    let
+                        saved =
+                            Fixture.photoWith { id = 1, width = 1300, height = 900, alt = "Hagen", photographer = Nothing, state = "ready" }
+                    in
+                    loaded [ 1 ]
+                        |> step (SetAlt 1 "Hagen")
+                        |> step (SavePhoto 1)
+                        |> step (SetCaption 1 "Juni")
+                        |> step (SavePhoto 1)
+                        |> step (PhotoSaved 1 (Ok { saved | version = 2 }))
+                        |> (\m -> ( Dict.get 1 m.saves, Photos.get 1 m.photos |> Maybe.map .version ))
+                        |> Expect.equal ( Just (Saving False), Just 2 )
+            , test "someone else's change keeps what she typed, over their photo" <|
+                \_ ->
+                    let
+                        p =
+                            Fixture.photo 1
+
+                        stored =
+                            { p | caption = "Deres", version = 2 }
+                    in
+                    loaded [ 1 ]
+                        |> step (SetAlt 1 "Min")
+                        |> step (SavePhoto 1)
+                        |> step (PhotoSaved 1 (Err (Api.Conflict Nothing [ stored ])))
+                        |> (\m -> ( Dict.get 1 m.alts, Photos.get 1 m.photos |> Maybe.map (\x -> ( x.caption, x.version )), Gallery.isDirty m ))
+                        |> Expect.equal ( Just "Min", Just ( "Deres", 2 ), True )
+            , test "taking theirs drops what she typed" <|
+                \_ ->
+                    let
+                        p =
+                            Fixture.photo 1
+                    in
+                    loaded [ 1 ]
+                        |> step (SetAlt 1 "Min")
+                        |> step (SavePhoto 1)
+                        |> step (PhotoSaved 1 (Err (Api.Conflict Nothing [ { p | version = 2 } ])))
+                        |> step (TakeStored 1)
+                        |> Gallery.isDirty
+                        |> Expect.equal False
             , test "a description saved trimmed leaves nothing unsaved" <|
                 \_ ->
                     loaded [ 1 ]

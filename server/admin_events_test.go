@@ -26,13 +26,13 @@ func (a *adminFixture) storedPhoto(t *testing.T, c byte) site.Photo {
 }
 
 func ref(p site.Photo, alt string) map[string]any {
-	return map[string]any{"id": p.ID, "alt": alt, "photographerId": nil}
+	return map[string]any{"id": p.ID, "alt": alt, "photographerId": nil, "version": p.Version}
 }
 
 // julemarked is the form for a complete event with its main photo.
 func julemarked(main site.Photo) map[string]any {
 	return map[string]any{
-		"updatedAt": "", "slug": "", "title": " Julemarked 2026 ", "summary": "Velkommen til årets julemarked.",
+		"version": 0, "slug": "", "title": " Julemarked 2026 ", "summary": "Velkommen til årets julemarked.",
 		"body": "## Når og hvor\n\nI Låven.", "start": "2026-11-14", "startTime": "12:00",
 		"end": "2026-11-15", "endTime": "16:00", "extraDates": []string{}, "priceText": "Gratis",
 		"ticketUrl": "", "showInMenu": true, "menuLabel": "Julemarked", "cancelled": false,
@@ -61,7 +61,7 @@ func TestAdminEventLifecycle(t *testing.T) {
 	// A draft is not on the public site.
 	require.Equal(t, http.StatusNotFound, a.get(t, e.Path).Code)
 
-	rec = a.do(t, "POST", "/admin/api/events/"+itoa(e.ID)+"/publish", req{body: map[string]string{"updatedAt": e.UpdatedAt}})
+	rec = a.do(t, "POST", "/admin/api/events/"+itoa(e.ID)+"/publish", req{body: map[string]any{"version": e.Version}})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
 	pub := decode[eventJSON](t, rec)
@@ -90,7 +90,7 @@ func TestAdminEventLifecycle(t *testing.T) {
 	require.Empty(t, cp.Path, "no date, no address yet")
 	require.Equal(t, main.ID, cp.MainPhoto.ID)
 
-	rec = a.do(t, "POST", "/admin/api/events/"+itoa(e.ID)+"/unpublish", req{body: map[string]string{"updatedAt": pub.UpdatedAt}})
+	rec = a.do(t, "POST", "/admin/api/events/"+itoa(e.ID)+"/unpublish", req{body: map[string]any{"version": pub.Version}})
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.Equal(t, http.StatusNotFound, a.get(t, e.Path).Code)
 
@@ -111,10 +111,10 @@ func TestAdminEventLists(t *testing.T) {
 		{Title: "Vårkonsert", Start: date("2026-05-19")},
 		{Title: "Julemarked", Start: date("2026-11-14")},
 	} {
-		e.MainPhoto = &site.Photo{ID: main.ID, Alt: "Låven"}
+		e.MainPhoto = &site.Photo{ID: main.ID, Alt: "Låven", Version: main.Version}
 		e, err := a.store.CreateEvent(ctx, e)
 		require.NoError(t, err)
-		_, err = a.store.Publish(ctx, e.ID, e.UpdatedAt)
+		_, err = a.store.Publish(ctx, e.ID, e.Version)
 		require.NoError(t, err)
 	}
 
@@ -241,7 +241,7 @@ func TestAdminPublishRules(t *testing.T) {
 
 	e := decode[eventJSON](t, a.do(t, "POST", "/admin/api/events", req{body: f}))
 
-	rec := a.do(t, "POST", "/admin/api/events/"+itoa(e.ID)+"/publish", req{body: map[string]string{"updatedAt": e.UpdatedAt}})
+	rec := a.do(t, "POST", "/admin/api/events/"+itoa(e.ID)+"/publish", req{body: map[string]any{"version": e.Version}})
 	require.Equal(t, http.StatusUnprocessableEntity, rec.Code)
 	require.Equal(t, []problem{
 		{Code: "title_required", Field: "title"},
@@ -254,10 +254,10 @@ func TestAdminPublishRules(t *testing.T) {
 	// A published event cannot be edited into one that could not be.
 	main := a.storedPhoto(t, 'a')
 	e = decode[eventJSON](t, a.do(t, "POST", "/admin/api/events", req{body: julemarked(main)}))
-	e = decode[eventJSON](t, a.do(t, "POST", "/admin/api/events/"+itoa(e.ID)+"/publish", req{body: map[string]string{"updatedAt": e.UpdatedAt}}))
+	e = decode[eventJSON](t, a.do(t, "POST", "/admin/api/events/"+itoa(e.ID)+"/publish", req{body: map[string]any{"version": e.Version}}))
 
 	edit := julemarked(main)
-	edit["updatedAt"], edit["title"], edit["slug"] = e.UpdatedAt, "", "nytt-navn"
+	edit["version"], edit["title"], edit["slug"] = e.Version, "", "nytt-navn"
 	rec = a.do(t, "PUT", "/admin/api/events/"+itoa(e.ID), req{body: edit})
 	require.Equal(t, http.StatusUnprocessableEntity, rec.Code)
 	require.Equal(t, []problem{{Code: "slug_frozen", Field: "slug"}}, errorsOf(t, rec))
@@ -281,11 +281,11 @@ func TestAdminPhotoQualityNeverBlocks(t *testing.T) {
 	e := decode[eventJSON](t, a.do(t, "POST", "/admin/api/events", req{body: julemarked(main)}))
 	require.True(t, e.MainPhoto.Quality["card"].Soft)
 
-	rec := a.do(t, "POST", "/admin/api/events/"+itoa(e.ID)+"/publish", req{body: map[string]string{"updatedAt": e.UpdatedAt}})
+	rec := a.do(t, "POST", "/admin/api/events/"+itoa(e.ID)+"/publish", req{body: map[string]any{"version": e.Version}})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
 	edit := julemarked(main)
-	edit["updatedAt"], edit["slug"], edit["summary"] = decode[eventJSON](t, rec).UpdatedAt, e.Slug, "Ny tekst."
+	edit["version"], edit["slug"], edit["summary"] = decode[eventJSON](t, rec).Version, e.Slug, "Ny tekst."
 	rec = a.do(t, "PUT", "/admin/api/events/"+itoa(e.ID), req{body: edit})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
@@ -306,12 +306,11 @@ func TestAdminEventConflict(t *testing.T) {
 	main := a.storedPhoto(t, 'a')
 
 	e := decode[eventJSON](t, a.do(t, "POST", "/admin/api/events", req{body: julemarked(main)}))
-	loaded := e.UpdatedAt
+	loaded := e.Version
 
-	a.clock.set(a.clock.now().Add(time.Second))
-
+	// In the same second: the clock is no version.
 	theirs := julemarked(main)
-	theirs["updatedAt"], theirs["priceText"] = loaded, "Kr 50,-"
+	theirs["version"], theirs["priceText"] = loaded, "Kr 50,-"
 	rec := a.do(t, "PUT", "/admin/api/events/"+itoa(e.ID), req{body: theirs})
 	require.Equal(t, http.StatusOK, rec.Code)
 
@@ -322,12 +321,12 @@ func TestAdminEventConflict(t *testing.T) {
 		{"POST", "/admin/api/events/" + itoa(e.ID) + "/publish"},
 		{"POST", "/admin/api/events/" + itoa(e.ID) + "/unpublish"},
 	} {
-		for _, seen := range []string{loaded, "", "not a time"} {
+		for _, seen := range []any{loaded, 0, nil} {
 			mine := julemarked(main)
-			mine["updatedAt"], mine["priceText"] = seen, "Kr 100,-"
+			mine["version"], mine["priceText"] = seen, "Kr 100,-"
 
 			rec := a.do(t, w.method, w.path, req{body: mine})
-			require.Equal(t, http.StatusConflict, rec.Code, "%s %s with %q", w.method, w.path, seen)
+			require.Equal(t, http.StatusConflict, rec.Code, "%s %s with %v", w.method, w.path, seen)
 
 			got := decode[struct {
 				Errors  []problem `json:"errors"`
@@ -340,7 +339,7 @@ func TestAdminEventConflict(t *testing.T) {
 
 	// Keep mine: send again with theirs as the version seen.
 	mine := julemarked(main)
-	mine["updatedAt"], mine["priceText"] = current.UpdatedAt, "Kr 100,-"
+	mine["version"], mine["priceText"] = current.Version, "Kr 100,-"
 	rec = a.do(t, "PUT", "/admin/api/events/"+itoa(e.ID), req{body: mine})
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.Equal(t, "Kr 100,-", decode[eventJSON](t, rec).PriceText)
@@ -348,30 +347,26 @@ func TestAdminEventConflict(t *testing.T) {
 
 // A copy shares its photos with the original. A form that loaded a photo
 // before someone described it in the other event gets a conflict naming the
-// photo, not a silent revert; an app that sends no version is not checked.
+// photo, not a silent revert.
 func TestAdminEventPhotoConflict(t *testing.T) {
 	a := newAdmin(t, false)
 	main := a.storedPhoto(t, 'a')
 
 	orig := decode[eventJSON](t, a.do(t, "POST", "/admin/api/events", req{body: julemarked(main)}))
 	cp := decode[eventJSON](t, a.do(t, "POST", "/admin/api/events/"+itoa(orig.ID)+"/copy", req{}))
-	loaded := cp.MainPhoto.UpdatedAt
-	require.NotEmpty(t, loaded)
-
-	a.clock.set(a.clock.now().Add(time.Second))
+	loaded := cp.MainPhoto.Version
+	require.NotZero(t, loaded)
 
 	theirs := julemarked(main)
-	theirs["updatedAt"] = orig.UpdatedAt
-	theirs["mainPhoto"] = map[string]any{"id": main.ID, "alt": "Boder med julepynt", "photographerId": nil, "updatedAt": loaded}
+	theirs["version"] = orig.Version
+	theirs["mainPhoto"] = map[string]any{"id": main.ID, "alt": "Boder med julepynt", "photographerId": nil, "version": loaded}
 	rec := a.do(t, "PUT", "/admin/api/events/"+itoa(orig.ID), req{body: theirs})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	described := decode[eventJSON](t, rec).MainPhoto
 
-	a.clock.set(a.clock.now().Add(time.Second))
-
 	mine := julemarked(main)
-	mine["updatedAt"], mine["start"], mine["end"] = cp.UpdatedAt, "2027-11-13", "2027-11-14"
-	mine["mainPhoto"] = map[string]any{"id": main.ID, "alt": "Boder i låven", "photographerId": nil, "updatedAt": loaded}
+	mine["version"], mine["start"], mine["end"] = cp.Version, "2027-11-13", "2027-11-14"
+	mine["mainPhoto"] = map[string]any{"id": main.ID, "alt": "Boder i låven", "photographerId": nil, "version": loaded}
 	rec = a.do(t, "PUT", "/admin/api/events/"+itoa(cp.ID), req{body: mine})
 	require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
 
@@ -385,24 +380,36 @@ func TestAdminEventPhotoConflict(t *testing.T) {
 	require.Equal(t, []photoJSON{*described}, got.Photos)
 
 	// Keep mine: the photo's version from the conflict.
-	mine["mainPhoto"].(map[string]any)["updatedAt"] = got.Photos[0].UpdatedAt
+	mine["mainPhoto"].(map[string]any)["version"] = got.Photos[0].Version
 	rec = a.do(t, "PUT", "/admin/api/events/"+itoa(cp.ID), req{body: mine})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	require.Equal(t, "Boder i låven", decode[eventJSON](t, rec).MainPhoto.Alt)
+}
 
-	// An app that does not send the version saves as before.
-	a.clock.set(a.clock.now().Add(time.Second))
-	cp = decode[eventJSON](t, a.do(t, "GET", "/admin/api/events/"+itoa(cp.ID), req{}))
-	old := julemarked(main)
-	old["updatedAt"], old["start"], old["end"] = cp.UpdatedAt, "2027-11-13", "2027-11-14"
-	rec = a.do(t, "PUT", "/admin/api/events/"+itoa(cp.ID), req{body: old})
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+// A new event can conflict only on a photo it shares; the answer has no
+// stored event, and the photos as stored, as every conflict does.
+func TestAdminCreatePhotoConflict(t *testing.T) {
+	a := newAdmin(t, false)
+	main := a.storedPhoto(t, 'a')
 
-	// A version that is no time is a malformed body.
-	mine["updatedAt"] = decode[eventJSON](t, rec).UpdatedAt
-	mine["mainPhoto"].(map[string]any)["updatedAt"] = "igår"
-	rec = a.do(t, "PUT", "/admin/api/events/"+itoa(cp.ID), req{body: mine})
-	require.Equal(t, []problem{{Code: "bad_request", Field: "mainPhoto", PhotoID: main.ID}}, errorsOf(t, rec))
+	form := julemarked(main)
+	form["mainPhoto"] = map[string]any{"id": main.ID, "alt": "Boder", "photographerId": nil, "version": main.Version}
+	require.Equal(t, http.StatusCreated, a.do(t, "POST", "/admin/api/events", req{body: form}).Code)
+
+	form["mainPhoto"] = map[string]any{"id": main.ID, "alt": "Låven", "photographerId": nil, "version": main.Version}
+	form["start"], form["end"] = "2027-11-13", "2027-11-14"
+	rec := a.do(t, "POST", "/admin/api/events", req{body: form})
+	require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+
+	got := decode[struct {
+		Errors  []problem   `json:"errors"`
+		Current *eventJSON  `json:"current"`
+		Photos  []photoJSON `json:"photos"`
+	}](t, rec)
+	require.Equal(t, []problem{{Code: "conflict", Field: "mainPhoto", PhotoID: main.ID}}, got.Errors)
+	require.Contains(t, rec.Body.String(), `"current":null`)
+	require.Len(t, got.Photos, 1)
+	require.Equal(t, "Boder", got.Photos[0].Alt)
 }
 
 // The app sends the stored slug back with every save; while it is the
@@ -410,16 +417,16 @@ func TestAdminEventPhotoConflict(t *testing.T) {
 func TestAdminDraftSlugFollowsTheTitle(t *testing.T) {
 	a := newAdmin(t, false)
 
-	form := map[string]any{"updatedAt": "", "slug": "", "title": "Julemarkd", "start": "2026-11-14"}
+	form := map[string]any{"version": 0, "slug": "", "title": "Julemarkd", "start": "2026-11-14"}
 	e := decode[eventJSON](t, a.do(t, "POST", "/admin/api/events", req{body: form}))
 	require.Equal(t, "julemarkd", e.Slug)
 	require.True(t, e.SlugFromTitle)
 
-	form["updatedAt"], form["slug"], form["title"] = e.UpdatedAt, e.Slug, "Julemarked"
+	form["version"], form["slug"], form["title"] = e.Version, e.Slug, "Julemarked"
 	e = decode[eventJSON](t, a.do(t, "PUT", "/admin/api/events/"+itoa(e.ID), req{body: form}))
 	require.Equal(t, "/arrangementer/2026/julemarked", e.Path)
 
-	form["updatedAt"], form["slug"] = e.UpdatedAt, "jul"
+	form["version"], form["slug"] = e.Version, "jul"
 	e = decode[eventJSON](t, a.do(t, "PUT", "/admin/api/events/"+itoa(e.ID), req{body: form}))
 	require.Equal(t, "jul", e.Slug)
 	require.False(t, e.SlugFromTitle, "one she typed is hers")
@@ -443,16 +450,17 @@ func TestAdminEventPosterAndCaptions(t *testing.T) {
 	// An older form, without captions or a poster.
 	delete(captioned, "caption")
 	delete(form, "poster")
-	form["updatedAt"] = e.UpdatedAt
+	form["version"] = e.Version
 	e = decode[eventJSON](t, a.do(t, "PUT", "/admin/api/events/"+itoa(e.ID), req{body: form}))
 	require.Equal(t, "Fjøset fylt av boder", e.ExtraPhotos[0].Caption, "left out, the caption is kept")
 	require.Nil(t, e.Poster)
 
 	// A poster set in one tab is not dropped by a save from a tab that
 	// loaded the event before it.
-	stale := e.UpdatedAt
-	a.clock.set(a.clock.now().Add(time.Second))
-	form["updatedAt"], form["poster"] = stale, ref(poster, "Plakat")
+	stale := e.Version
+	stored, err := a.store.Photo(t.Context(), poster.ID)
+	require.NoError(t, err)
+	form["version"], form["poster"] = stale, ref(stored, "Plakat")
 	require.NotNil(t, decode[eventJSON](t, a.do(t, "PUT", "/admin/api/events/"+itoa(e.ID), req{body: form})).Poster)
 
 	delete(form, "poster")

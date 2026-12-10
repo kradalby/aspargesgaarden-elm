@@ -18,16 +18,16 @@ suite =
         [ describe "toInput"
             [ test "drops date rows left empty" <|
                 \_ ->
-                    Form.toInput "" { emptyForm | extraDates = [ "2026-11-21", "", "2026-11-28" ] }
+                    Form.toInput 0 { emptyForm | extraDates = [ "2026-11-21", "", "2026-11-28" ] }
                         |> .extraDates
                         |> Expect.equal [ "2026-11-21", "2026-11-28" ]
             , test "forgets the menu name when the event leaves the menu" <|
                 \_ ->
-                    Form.toInput "" { emptyForm | showInMenu = False, menuLabel = "Julemarked" }
+                    Form.toInput 0 { emptyForm | showInMenu = False, menuLabel = "Julemarked" }
                         |> .menuLabel
                         |> Expect.equal ""
             , test "carries the precondition" <|
-                \_ -> Form.toInput "2026-11-10T09:12:44Z" emptyForm |> .updatedAt |> Expect.equal "2026-11-10T09:12:44Z"
+                \_ -> Form.toInput 4 emptyForm |> .version |> Expect.equal 4
             ]
         , describe "where an error goes"
             [ test "a missing description goes to that photo's field" <|
@@ -51,16 +51,16 @@ suite =
             ]
         , describe "the address"
             [ test "one that follows the title is an empty field" <|
-                \_ -> Form.fromEvent (Fixture.event { id = 4, updatedAt = "1", summary = "" }) |> .slug |> Expect.equal ""
+                \_ -> Form.fromEvent (Fixture.event { id = 4, version = 1, summary = "" }) |> .slug |> Expect.equal ""
             , test "one she chose is in the field" <|
                 \_ ->
-                    Fixture.event { id = 4, updatedAt = "1", summary = "" }
+                    Fixture.event { id = 4, version = 1, summary = "" }
                         |> (\e -> Form.fromEvent { e | slugFromTitle = False })
                         |> .slug
                         |> Expect.equal "kurs"
             , test "a published one is shown as it is" <|
                 \_ ->
-                    Fixture.event { id = 4, updatedAt = "1", summary = "" }
+                    Fixture.event { id = 4, version = 1, summary = "" }
                         |> (\e -> Form.fromEvent { e | slugFrozen = True })
                         |> .slug
                         |> Expect.equal "kurs"
@@ -95,15 +95,15 @@ suite =
                 \_ ->
                     let
                         photo v alt =
-                            Just { id = 12, alt = alt, caption = "", photographerId = Nothing, updatedAt = v }
+                            Just { id = 12, alt = alt, caption = "", photographerId = Nothing, version = v }
                     in
                     Form.afterSave
-                        { sent = { emptyForm | mainPhoto = photo "1" "Låven" }
-                        , current = { emptyForm | mainPhoto = photo "1" "Låven i snø" }
-                        , stored = { emptyForm | mainPhoto = photo "2" "Låven" }
+                        { sent = { emptyForm | mainPhoto = photo 1 "Låven" }
+                        , current = { emptyForm | mainPhoto = photo 1 "Låven i snø" }
+                        , stored = { emptyForm | mainPhoto = photo 2 "Låven" }
                         }
                         |> .mainPhoto
-                        |> Expect.equal (photo "2" "Låven i snø")
+                        |> Expect.equal (photo 2 "Låven i snø")
             , test "an address typed meanwhile is kept too" <|
                 \_ ->
                     Form.afterSave

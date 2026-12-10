@@ -18,15 +18,13 @@ func TestStoreSeenPreconditions(t *testing.T) {
 	e, err := s.CreateEvent(ctx, Event{Title: "Julemarked", Start: d("2026-11-14"), MainPhoto: &main})
 	require.NoError(t, err)
 
-	loaded := e.UpdatedAt
-	clock.t = clock.t.Add(time.Minute)
-
-	// Someone else saves first.
+	// Someone else saves first, within the same second: the clock is no
+	// version.
+	loaded := e.Version
 	theirs := e
 	theirs.PriceText = "Gratis"
 	_, err = s.UpdateEvent(ctx, theirs, loaded)
 	require.NoError(t, err)
-	clock.t = clock.t.Add(time.Minute)
 
 	mine := e
 	mine.PriceText = "50 kr"
@@ -41,12 +39,12 @@ func TestStoreSeenPreconditions(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "Gratis", stored.PriceText, "a stale save writes nothing")
 
-	pub, err := s.Publish(ctx, e.ID, stored.UpdatedAt)
+	pub, err := s.Publish(ctx, e.ID, stored.Version)
 	require.NoError(t, err)
 	require.Equal(t, Published, pub.Status)
 
 	clock.t = clock.t.Add(time.Minute)
-	hidden, err := s.Unpublish(ctx, e.ID, pub.UpdatedAt)
+	hidden, err := s.Unpublish(ctx, e.ID, pub.Version)
 	require.NoError(t, err)
 	require.Equal(t, Draft, hidden.Status)
 }
@@ -95,13 +93,13 @@ func TestStoreEventKeepsPhotoEditsMadeElsewhere(t *testing.T) {
 	// A's editor describes the photo better.
 	clock.t = clock.t.Add(time.Minute)
 	a.MainPhoto.Alt = "Boder med julepynt i låven"
-	a, err = s.UpdateEvent(ctx, a, a.UpdatedAt)
+	a, err = s.UpdateEvent(ctx, a, a.Version)
 	require.NoError(t, err)
 
 	// B's editor, who loaded before that, saves her own change.
 	clock.t = clock.t.Add(time.Minute)
 	b.Summary = "Neste års marked."
-	_, err = s.UpdateEvent(ctx, b, b.UpdatedAt)
+	_, err = s.UpdateEvent(ctx, b, b.Version)
 	require.ErrorIs(t, err, ErrStale)
 
 	var fe *FieldError
@@ -116,7 +114,7 @@ func TestStoreEventKeepsPhotoEditsMadeElsewhere(t *testing.T) {
 	b, err = s.Event(ctx, b.ID)
 	require.NoError(t, err)
 	b.Summary = "Neste års marked."
-	_, err = s.UpdateEvent(ctx, b, b.UpdatedAt)
+	_, err = s.UpdateEvent(ctx, b, b.Version)
 	require.NoError(t, err)
 
 	got, err = s.Photo(ctx, shared.ID)
@@ -128,23 +126,108 @@ func TestStoreEventKeepsPhotoEditsMadeElsewhere(t *testing.T) {
 	b, err = s.Event(ctx, b.ID)
 	require.NoError(t, err)
 	b.MainPhoto.Alt = "Boder"
-	b, err = s.UpdateEvent(ctx, b, b.UpdatedAt)
+	b, err = s.UpdateEvent(ctx, b, b.Version)
 	require.NoError(t, err)
 	require.Equal(t, "Boder", b.MainPhoto.Alt)
 
 	// A photo that is sent as stored is not a change, whatever its version.
 	a.Summary = "Velkommen."
 	a.MainPhoto.Alt = "Boder"
-	_, err = s.UpdateEvent(ctx, a, a.UpdatedAt)
+	_, err = s.UpdateEvent(ctx, a, a.Version)
 	require.NoError(t, err)
 
-	// A caller that does not know the version (an older app) is not checked.
-	clock.t = clock.t.Add(time.Minute)
+	// A change that names no version is made from none that is stored.
 	a, err = s.Event(ctx, a.ID)
 	require.NoError(t, err)
-	a.MainPhoto.Alt, a.MainPhoto.UpdatedAt = "Låven", time.Time{}
-	_, err = s.UpdateEvent(ctx, a, a.UpdatedAt)
+	a.MainPhoto.Alt, a.MainPhoto.Version = "Låven", 0
+	_, err = s.UpdateEvent(ctx, a, a.Version)
+	require.ErrorIs(t, err, ErrStale)
+}
+
+// A draft copy shares its photos with the published original; saving the
+// draft must not take the alt text off the live page.
+func TestStoreDraftKeepsLivePhotosDescribed(t *testing.T) {
+	s, _ := newTestStore(t, oslo("2026-10-10 12:00"))
+	ctx := t.Context()
+
+	shared := addPhoto(t, s, 'a', "Boder")
+	live, err := s.CreateEvent(ctx, Event{Title: "Julemarked", Start: d("2026-11-14"), MainPhoto: &shared})
 	require.NoError(t, err)
+	_, err = s.Publish(ctx, live.ID, live.Version)
+	require.NoError(t, err)
+
+	draft, err := s.CopyEvent(ctx, live.ID)
+	require.NoError(t, err)
+	draft.MainPhoto.Alt = " "
+	_, err = s.UpdateEvent(ctx, draft, draft.Version)
+	require.ErrorIs(t, err, ErrAltRequired)
+
+	var fe *FieldError
+	require.ErrorAs(t, err, &fe)
+	require.Equal(t, FieldError{Field: FieldMainPhoto, PhotoID: shared.ID}, FieldError{Field: fe.Field, PhotoID: fe.PhotoID})
+
+	got, err := s.Photo(ctx, shared.ID)
+	require.NoError(t, err)
+	require.Equal(t, "Boder", got.Alt)
+}
+
+// A photo's version moves with what an editor writes back, nothing else: a
+// crop, the same upload again or a photographer's new name must not make an
+// open form's save a conflict.
+func TestStorePhotoVersionCountsEditsOnly(t *testing.T) {
+	s, _ := newTestStore(t, oslo("2026-10-10 12:00"))
+	ctx := t.Context()
+
+	ola, err := s.CreatePhotographer(ctx, Photographer{Name: "Ola"})
+	require.NoError(t, err)
+
+	p := addPhoto(t, s, 'a', "Boder")
+	p.Photographer = &ola
+	p, err = s.UpdatePhoto(ctx, p)
+	require.NoError(t, err)
+	loaded := p
+
+	_, err = s.SetCrops(ctx, p.ID, map[images.Kind]images.Rect{images.Card: {W: 800, H: 1000}})
+	require.NoError(t, err)
+	_, _, err = s.AddPhoto(ctx, Photo{SHA256: p.SHA256, MIME: p.MIME, Width: p.Width, Height: p.Height})
+	require.NoError(t, err)
+	_, err = s.UpdatePhotographer(ctx, Photographer{ID: ola.ID, Name: "Ola Nordmann"})
+	require.NoError(t, err)
+
+	loaded.Alt = "Boder i låven"
+	got, err := s.UpdatePhoto(ctx, loaded)
+	require.NoError(t, err)
+	require.Equal(t, loaded.Version+1, got.Version)
+
+	// Then the next save made from what she loaded is stale.
+	loaded.Caption = "Julemarked"
+	_, err = s.UpdatePhoto(ctx, loaded)
+	require.ErrorIs(t, err, ErrStale)
+
+	var fe *FieldError
+	require.ErrorAs(t, err, &fe)
+	require.Equal(t, p.ID, fe.PhotoID)
+}
+
+// Two editors add a photo each to the gallery they both read: the second
+// write is refused rather than drop the first one's photo.
+func TestStoreGalleryKeepsConcurrentAdds(t *testing.T) {
+	s, _ := newTestStore(t, oslo("2026-10-10 12:00"))
+	ctx := t.Context()
+
+	a := addPhoto(t, s, 'a', "")
+	b := addPhoto(t, s, 'b', "")
+	c := addPhoto(t, s, 'c', "")
+	require.NoError(t, s.SetGallery(ctx, []int64{a.ID}, nil))
+
+	read := []int64{a.ID}
+	require.NoError(t, s.SetGallery(ctx, []int64{a.ID, b.ID}, read))
+	require.ErrorIs(t, s.SetGallery(ctx, []int64{a.ID, c.ID}, read), ErrStale)
+
+	got, err := s.Gallery(ctx)
+	require.NoError(t, err)
+	require.Len(t, got, 2)
+	require.Equal(t, b.ID, got[1].ID)
 }
 
 func TestStoreSetCrops(t *testing.T) {
@@ -183,7 +266,7 @@ func TestStoreRemovePhoto(t *testing.T) {
 
 	inGallery := addPhoto(t, s, 'a', "Hagen")
 	inEvent := addPhoto(t, s, 'b', "Boder")
-	require.NoError(t, s.SetGallery(ctx, []int64{inGallery.ID, inEvent.ID}))
+	require.NoError(t, s.SetGallery(ctx, []int64{inGallery.ID, inEvent.ID}, nil))
 
 	e, err := s.CreateEvent(ctx, Event{Title: "Julemarked", MainPhoto: &inEvent})
 	require.NoError(t, err)
@@ -218,7 +301,7 @@ func TestStoreRemovePhotoMovesGalleryLastmod(t *testing.T) {
 	a := addPhoto(t, s, 'a', "Hagen")
 	b := addPhoto(t, s, 'b', "Låven")
 	other := addPhoto(t, s, 'c', "Tunet")
-	require.NoError(t, s.SetGallery(ctx, []int64{a.ID, b.ID}))
+	require.NoError(t, s.SetGallery(ctx, []int64{a.ID, b.ID}, nil))
 
 	clock.t = start.Add(time.Hour)
 	_, err := s.RemovePhoto(ctx, other.ID)
@@ -246,7 +329,7 @@ func TestStoreDeleteUnusedPhotos(t *testing.T) {
 	renewed := addPhoto(t, s, 'b', "")
 	inGallery := addPhoto(t, s, 'c', "Hagen")
 	inEvent := addPhoto(t, s, 'd', "Boder")
-	require.NoError(t, s.SetGallery(ctx, []int64{inGallery.ID}))
+	require.NoError(t, s.SetGallery(ctx, []int64{inGallery.ID}, nil))
 	_, err := s.CreateEvent(ctx, Event{Title: "Kladd", MainPhoto: &inEvent})
 	require.NoError(t, err)
 
@@ -290,11 +373,11 @@ func TestStoreUpdatePhotoKeepsLivePagesDescribed(t *testing.T) {
 
 	e, err := s.CreateEvent(ctx, Event{Title: "Julemarked", Start: d("2026-11-14"), MainPhoto: &live})
 	require.NoError(t, err)
-	_, err = s.Publish(ctx, e.ID, e.UpdatedAt)
+	_, err = s.Publish(ctx, e.ID, e.Version)
 	require.NoError(t, err)
 	_, err = s.CreateEvent(ctx, Event{Title: "Kladd", MainPhoto: &inDraft})
 	require.NoError(t, err)
-	require.NoError(t, s.SetGallery(ctx, []int64{live.ID, inGallery.ID}))
+	require.NoError(t, s.SetGallery(ctx, []int64{live.ID, inGallery.ID}, nil))
 
 	live.Alt = " "
 	_, err = s.UpdatePhoto(ctx, live)
@@ -330,7 +413,7 @@ func TestStoreUnusedGraceStartsWhenTakenOutOfUse(t *testing.T) {
 	shared := addPhoto(t, s, 'd', "Tunet")
 	newer := addPhoto(t, s, 'e', "Fjøset")
 
-	require.NoError(t, s.SetGallery(ctx, []int64{fromGallery.ID, shared.ID}))
+	require.NoError(t, s.SetGallery(ctx, []int64{fromGallery.ID, shared.ID}, nil))
 	kept, err := s.CreateEvent(ctx, Event{Title: "Kurs", MainPhoto: &replaced})
 	require.NoError(t, err)
 	deleted, err := s.CreateEvent(ctx, Event{Title: "Konsert", MainPhoto: &ofDeleted, ExtraPhotos: []Photo{shared}})
@@ -338,9 +421,9 @@ func TestStoreUnusedGraceStartsWhenTakenOutOfUse(t *testing.T) {
 
 	released := start.Add(30 * 24 * time.Hour)
 	clock.t = released
-	require.NoError(t, s.SetGallery(ctx, []int64{shared.ID}))
+	require.NoError(t, s.SetGallery(ctx, []int64{shared.ID}, []int64{fromGallery.ID, shared.ID}))
 	kept.MainPhoto = &newer
-	_, err = s.UpdateEvent(ctx, kept, kept.UpdatedAt)
+	_, err = s.UpdateEvent(ctx, kept, kept.Version)
 	require.NoError(t, err)
 	require.NoError(t, s.DeleteEvent(ctx, deleted.ID))
 
@@ -382,8 +465,8 @@ func TestStoreAddPhoto(t *testing.T) {
 	again.UpdatedAt = p.UpdatedAt
 	require.Equal(t, p, again, "the stored photo is kept as it is")
 
-	// In use, its version is what open editors hold: it stays.
-	require.NoError(t, s.SetGallery(ctx, []int64{p.ID}))
+	// In use, its pages are as they were: their lastmod stays.
+	require.NoError(t, s.SetGallery(ctx, []int64{p.ID}, nil))
 	used, err := s.Photo(ctx, p.ID)
 	require.NoError(t, err)
 

@@ -90,9 +90,9 @@ type alias Photo =
     , quality : Qualities
     , status : PhotoStatus
 
-    -- The photo's version, sent back with an event save so a description
-    -- changed elsewhere meanwhile is not undone unseen.
-    , updatedAt : String
+    -- The version of its description, caption and credit, sent back with
+    -- a save so a change made elsewhere meanwhile is not undone unseen.
+    , version : Int
     }
 
 
@@ -149,7 +149,7 @@ type alias Event =
     , mainPhoto : Maybe Photo
     , extraPhotos : List Photo
     , poster : Maybe Photo
-    , updatedAt : String
+    , version : Int
     }
 
 
@@ -158,11 +158,11 @@ type alias EventLists =
 
 
 type alias PhotoRef =
-    { id : Int, alt : String, caption : String, photographerId : Maybe Int, updatedAt : String }
+    { id : Int, alt : String, caption : String, photographerId : Maybe Int, version : Int }
 
 
 type alias EventInput =
-    { updatedAt : String
+    { version : Int
     , slug : String
     , title : String
     , summary : String
@@ -194,12 +194,14 @@ type alias UsedBy =
 
 
 {-| Failures the screens tell apart. Everything the server says about rules
-arrives as Problems; the special 409s carry what the user needs next.
+arrives as Problems; the special 409s carry what the user needs next. A
+conflict carries the event as stored now (none for a new one, a photo or the
+gallery) and each photo someone else changed.
 -}
 type Error
     = Network
     | Problems (List Problem)
-    | Conflict Event (List Photo)
+    | Conflict (Maybe Event) (List Photo)
     | PhotoInUse (List UsedBy)
     | NameTaken Photographer
     | Unexpected
@@ -233,7 +235,7 @@ photoDecoder =
         |> field "crops" (D.dict rectDecoder)
         |> field "quality" qualitiesDecoder
         |> field "status" statusDecoder
-        |> field "updatedAt" D.string
+        |> field "version" D.int
 
 
 qualitiesDecoder : Decoder Qualities
@@ -298,7 +300,7 @@ eventDecoder =
         |> field "mainPhoto" (D.nullable photoDecoder)
         |> field "extraPhotos" (D.list photoDecoder)
         |> field "poster" (D.nullable photoDecoder)
-        |> field "updatedAt" D.string
+        |> field "version" D.int
 
 
 field : String -> Decoder a -> Decoder (a -> b) -> Decoder b
@@ -326,7 +328,7 @@ errorDecoder status =
                         List.map .code problems
                 in
                 if status == 409 && List.member "conflict" codes then
-                    D.map2 Conflict (D.field "current" eventDecoder) (D.field "photos" (D.list photoDecoder))
+                    D.map2 Conflict (D.field "current" (D.nullable eventDecoder)) (D.field "photos" (D.list photoDecoder))
 
                 else if status == 409 && List.member "photo_in_use" codes then
                     D.map PhotoInUse
@@ -362,14 +364,14 @@ encodePhotoRef p =
         , ( "alt", E.string p.alt )
         , ( "caption", E.string p.caption )
         , ( "photographerId", maybe E.int p.photographerId )
-        , ( "updatedAt", E.string p.updatedAt )
+        , ( "version", E.int p.version )
         ]
 
 
 encodeEventInput : EventInput -> E.Value
 encodeEventInput e =
     E.object
-        [ ( "updatedAt", E.string e.updatedAt )
+        [ ( "version", E.int e.version )
         , ( "slug", E.string e.slug )
         , ( "title", E.string e.title )
         , ( "summary", E.string e.summary )
@@ -482,21 +484,21 @@ updateEvent id input toMsg =
     request "PUT" ("events/" ++ String.fromInt id) (Http.jsonBody (encodeEventInput input)) toMsg eventDecoder
 
 
-eventAction : String -> Int -> String -> (Result Error Event -> msg) -> Cmd msg
-eventAction action id updatedAt toMsg =
+eventAction : String -> Int -> Int -> (Result Error Event -> msg) -> Cmd msg
+eventAction action id version toMsg =
     request "POST"
         ("events/" ++ String.fromInt id ++ "/" ++ action)
-        (Http.jsonBody (E.object [ ( "updatedAt", E.string updatedAt ) ]))
+        (Http.jsonBody (E.object [ ( "version", E.int version ) ]))
         toMsg
         eventDecoder
 
 
-publish : Int -> String -> (Result Error Event -> msg) -> Cmd msg
+publish : Int -> Int -> (Result Error Event -> msg) -> Cmd msg
 publish =
     eventAction "publish"
 
 
-unpublish : Int -> String -> (Result Error Event -> msg) -> Cmd msg
+unpublish : Int -> Int -> (Result Error Event -> msg) -> Cmd msg
 unpublish =
     eventAction "unpublish"
 
@@ -577,11 +579,19 @@ prepare id toMsg =
     request "POST" ("photos/" ++ String.fromInt id ++ "/prepare") Http.emptyBody toMsg statusDecoder
 
 
-updatePhoto : Int -> { alt : String, caption : String, photographerId : Maybe Int } -> (Result Error Photo -> msg) -> Cmd msg
+updatePhoto : Int -> { alt : String, caption : String, photographerId : Maybe Int, version : Int } -> (Result Error Photo -> msg) -> Cmd msg
 updatePhoto id p toMsg =
     request "PUT"
         ("photos/" ++ String.fromInt id)
-        (Http.jsonBody (E.object [ ( "alt", E.string p.alt ), ( "caption", E.string p.caption ), ( "photographerId", maybe E.int p.photographerId ) ]))
+        (Http.jsonBody
+            (E.object
+                [ ( "alt", E.string p.alt )
+                , ( "caption", E.string p.caption )
+                , ( "photographerId", maybe E.int p.photographerId )
+                , ( "version", E.int p.version )
+                ]
+            )
+        )
         toMsg
         photoDecoder
 
@@ -625,10 +635,13 @@ getGallery toMsg =
     get "gallery" toMsg (D.field "photos" (D.list photoDecoder))
 
 
-setGallery : List Int -> (Result Error (List Photo) -> msg) -> Cmd msg
-setGallery ids toMsg =
+{-| seen is the gallery the order was made from; someone else's change since
+is a conflict, not lost.
+-}
+setGallery : { order : List Int, seen : List Int } -> (Result Error (List Photo) -> msg) -> Cmd msg
+setGallery { order, seen } toMsg =
     request "PUT"
         "gallery"
-        (Http.jsonBody (E.object [ ( "photoIds", E.list E.int ids ) ]))
+        (Http.jsonBody (E.object [ ( "photoIds", E.list E.int order ), ( "seen", E.list E.int seen ) ]))
         toMsg
         (D.field "photos" (D.list photoDecoder))

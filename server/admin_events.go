@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -67,6 +66,7 @@ type eventJSON struct {
 	PublishedAt   *string     `json:"publishedAt"`
 	CreatedAt     string      `json:"createdAt"`
 	UpdatedAt     string      `json:"updatedAt"`
+	Version       int64       `json:"version"`
 }
 
 func stamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }
@@ -80,7 +80,7 @@ func (s *Server) eventJSON(ctx context.Context, e site.Event) eventJSON {
 		ExtraDates: []string{}, PriceText: e.PriceText, TicketURL: e.TicketURL,
 		ShowInMenu: e.ShowInMenu, MenuLabel: e.MenuLabel, Cancelled: e.Cancelled,
 		ExtraPhotos: []photoJSON{},
-		CreatedAt:   stamp(e.CreatedAt), UpdatedAt: stamp(e.UpdatedAt),
+		CreatedAt:   stamp(e.CreatedAt), UpdatedAt: stamp(e.UpdatedAt), Version: e.Version,
 	}
 
 	// An address needs both its parts: no date or no title yet, no page.
@@ -118,13 +118,13 @@ type photoRefJSON struct {
 	// Caption left out (nil) keeps the stored one.
 	Caption        *string `json:"caption"`
 	PhotographerID *int64  `json:"photographerId"`
-	// UpdatedAt is the photo's version the form loaded; "" skips the check.
-	UpdatedAt string `json:"updatedAt"`
+	// Version is the photo's version the form loaded.
+	Version int64 `json:"version"`
 }
 
 // eventInput is the form: an event's editable fields, photos by reference.
 type eventInput struct {
-	UpdatedAt   string         `json:"updatedAt"`
+	Version     int64          `json:"version"`
 	Slug        string         `json:"slug"`
 	Title       string         `json:"title"`
 	Summary     string         `json:"summary"`
@@ -193,16 +193,9 @@ func (s *Server) toEvent(ctx context.Context, in eventInput, strict bool) (site.
 			return site.Photo{}, false
 		}
 
-		p.Alt, p.Photographer, p.UpdatedAt = ref.Alt, nil, time.Time{}
+		p.Alt, p.Photographer, p.Version = ref.Alt, nil, ref.Version
 		if ref.Caption != nil {
 			p.Caption = *ref.Caption
-		}
-
-		if strict && ref.UpdatedAt != "" {
-			if p.UpdatedAt, err = time.Parse(time.RFC3339, ref.UpdatedAt); err != nil {
-				errs = append(errs, &site.FieldError{Field: f, PhotoID: ref.ID, Err: fmt.Errorf("%w: updatedAt %q", errBadRequest, ref.UpdatedAt)})
-				return site.Photo{}, false
-			}
 		}
 
 		if ref.PhotographerID != nil {
@@ -305,7 +298,7 @@ func (s *Server) createEvent(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err != nil {
-		s.apiFail(w, r, err, nil)
+		s.writeFailed(w, r, err, 0)
 		return
 	}
 
@@ -324,7 +317,7 @@ func (s *Server) updateEvent(w http.ResponseWriter, r *http.Request, prev site.E
 	e, err := s.toEvent(r.Context(), in, true)
 	if err == nil {
 		e.ID = prev.ID
-		e, err = s.cfg.Store.UpdateEvent(r.Context(), e, parseSeen(in.UpdatedAt))
+		e, err = s.cfg.Store.UpdateEvent(r.Context(), e, in.Version)
 	}
 
 	s.eventWritten(w, r, e, err, "event saved")
@@ -350,56 +343,52 @@ func (s *Server) unpublishEvent(w http.ResponseWriter, r *http.Request, prev sit
 	s.eventWritten(w, r, e, err, "event unpublished")
 }
 
-func (s *Server) readSeen(w http.ResponseWriter, r *http.Request) (time.Time, bool) {
+// readSeen reads the version of the event the app last loaded; a missing
+// one is 0, which no stored event has.
+func (s *Server) readSeen(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	var in struct {
-		UpdatedAt string `json:"updatedAt"`
+		Version int64 `json:"version"`
 	}
 
 	if err := readJSON(w, r, &in); err != nil {
 		s.apiFail(w, r, err, nil)
-		return time.Time{}, false
+		return 0, false
 	}
 
-	return parseSeen(in.UpdatedAt), true
+	return in.Version, true
 }
 
-// parseSeen reads the updatedAt the app last loaded. Anything unreadable
-// can match no stored event, so it fails the precondition as stale.
-func parseSeen(s string) time.Time {
-	t, err := time.Parse(time.RFC3339, s)
-	if err != nil {
-		return time.Time{}
+// writeFailed answers a write that stored nothing. A stale precondition also
+// carries what is stored now, so the app can offer both versions: the event
+// (eventID; null for none, as on a create) and each photo the error names.
+func (s *Server) writeFailed(w http.ResponseWriter, r *http.Request, err error, eventID int64) {
+	if !errors.Is(err, site.ErrStale) {
+		s.apiFail(w, r, err, nil)
+		return
 	}
 
-	return t
-}
+	var current *eventJSON
 
-// eventWritten answers a precondition write: the event, or on a stale
-// precondition the stored one, so the app can offer both versions.
-func (s *Server) eventWritten(w http.ResponseWriter, r *http.Request, e site.Event, err error, action string) {
-	if errors.Is(err, site.ErrStale) {
-		var current site.Event
-
-		id, perr := pathID(r)
-		if perr == nil {
-			current, perr = s.cfg.Store.Event(r.Context(), id)
-		}
-
+	if eventID != 0 {
+		e, perr := s.cfg.Store.Event(r.Context(), eventID)
 		if perr != nil {
 			s.apiFail(w, r, perr, nil)
 			return
 		}
 
-		s.apiFail(w, r, err, map[string]any{
-			"current": s.eventJSON(r.Context(), current),
-			"photos":  s.stalePhotos(r.Context(), err),
-		})
-
-		return
+		current = new(s.eventJSON(r.Context(), e))
 	}
 
+	s.apiFail(w, r, err, map[string]any{"current": current, "photos": s.stalePhotos(r.Context(), err)})
+}
+
+// eventWritten answers a precondition write of the event at the request's
+// path: the event, or what writeFailed says.
+func (s *Server) eventWritten(w http.ResponseWriter, r *http.Request, e site.Event, err error, action string) {
 	if err != nil {
-		s.apiFail(w, r, err, nil)
+		id, _ := pathID(r)
+		s.writeFailed(w, r, err, id)
+
 		return
 	}
 

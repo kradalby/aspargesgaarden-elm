@@ -405,7 +405,17 @@ func (im importer) gallery(ctx context.Context) error {
 		ids = append(ids, p.ID)
 	}
 
-	if err := im.store.SetGallery(ctx, ids); err != nil {
+	before, err := im.store.Gallery(ctx)
+	if err != nil {
+		return err
+	}
+
+	seen := make([]int64, len(before))
+	for i, p := range before {
+		seen[i] = p.ID
+	}
+
+	if err := im.store.SetGallery(ctx, ids, seen); err != nil {
 		return err
 	}
 

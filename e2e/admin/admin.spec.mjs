@@ -83,7 +83,7 @@ async function noSideScroll(page) {
 // An event body for the API: a publishable draft with landskap as its
 // main photo, changed by extra.
 const draftInput = (seed, extra = {}) => ({
-  updatedAt: "",
+  version: 0,
   slug: "",
   title: "Høstmarked",
   summary: "",
@@ -98,7 +98,12 @@ const draftInput = (seed, extra = {}) => ({
   showInMenu: false,
   menuLabel: "",
   cancelled: false,
-  mainPhoto: { id: seed.landskap, alt: "Boder", photographerId: null },
+  // As stored: a reference that changes nothing needs no version.
+  mainPhoto: {
+    id: seed.landskap,
+    alt: "Boder med julepynt i låven",
+    photographerId: seed.photographer,
+  },
   extraPhotos: [],
   ...extra,
 });
@@ -482,14 +487,13 @@ test("two editors: «Lagre min versjon» publishes hers, not theirs", async ({
   await page.goto(`/admin/arrangementer/${draft.id}`);
   await expect(page.getByLabel("Kort tekst")).toHaveValue("Hennes tekst.");
 
-  // Someone else saves their text while her page is open (the touch moves
-  // the clock on, as stamps are whole seconds).
+  // Someone else saves their text while her page is open.
   await request.post(`/__touch/${draft.id}`);
   const seen = await (
     await request.get(`/admin/api/events/${draft.id}`)
   ).json();
   const other = await request.put(`/admin/api/events/${draft.id}`, {
-    data: { ...input, updatedAt: seen.updatedAt, summary: "Deres tekst." },
+    data: { ...input, version: seen.version, summary: "Deres tekst." },
   });
   expect(other.ok()).toBe(true);
 
@@ -877,7 +881,10 @@ test("gallery: quick moves and another admin's photo all end up saved", async ({
   expect(
     (
       await request.put("/admin/api/gallery", {
-        data: { photoIds: [seed.landskap, seed.portrett, theirs] },
+        data: {
+          photoIds: [seed.landskap, seed.portrett, theirs],
+          seen: [seed.landskap, seed.portrett],
+        },
       })
     ).ok(),
   ).toBe(true);
@@ -1124,7 +1131,11 @@ test("a photo the server cannot prepare says why", async ({
   const draft = await (
     await request.post("/admin/api/events", {
       data: draftInput(seed, {
-        mainPhoto: { id: seed.broken, alt: "Låven", photographerId: null },
+        mainPhoto: {
+          id: seed.broken,
+          alt: "Et bilde som ikke kan leses",
+          photographerId: null,
+        },
       }),
     })
   ).json();
@@ -1165,7 +1176,10 @@ test("a photo the server cannot prepare says why", async ({
 
   // In the gallery it is counted among the photos that need help.
   await request.put("/admin/api/gallery", {
-    data: { photoIds: [seed.landskap, seed.portrett, seed.broken] },
+    data: {
+      photoIds: [seed.landskap, seed.portrett, seed.broken],
+      seen: [seed.landskap, seed.portrett],
+    },
   });
   await page.goto("/admin/galleri");
   await expect(page.locator("#galleri-status")).toContainText(
@@ -1182,10 +1196,15 @@ test("a description changed elsewhere is not undone unseen", async ({
   const alt = page.locator(`#alt-${seed.portrett}`);
   await expect(alt).toHaveValue("Kursholder ved kjøkkenbenken");
   await alt.fill("Kursholderen viser deigen");
-  // Versions are whole seconds: the gallery's edit must land in a later one.
-  await page.waitForTimeout(1100);
+  const loaded = await (
+    await request.get(`/admin/api/photos/${seed.portrett}`)
+  ).json();
   const theirs = await request.put(`/admin/api/photos/${seed.portrett}`, {
-    data: { alt: "Anita ved benken", photographerId: null },
+    data: {
+      alt: "Anita ved benken",
+      photographerId: null,
+      version: loaded.version,
+    },
   });
   expect(theirs.ok()).toBe(true);
 

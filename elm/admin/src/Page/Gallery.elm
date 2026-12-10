@@ -1,4 +1,4 @@
-module Page.Gallery exposing (Model, Msg(..), OrderSave(..), creditOf, init, isDirty, merge, subscriptions, update, view)
+module Page.Gallery exposing (Model, Msg(..), OrderSave(..), Save(..), creditOf, init, isDirty, merge, subscriptions, update, view)
 
 {-| "Galleri": the photos on /galleri, in order. Every change is saved at
 once (there is no save button to forget); what could not be saved says so
@@ -37,9 +37,11 @@ type alias Model =
     }
 
 
-{-| One order save at a time, each reading the gallery first: a later
-order then never loses to an earlier answer, and photos someone else added
-meanwhile are kept instead of being dropped (and deleted a week later).
+{-| One order save at a time, each reading the gallery first and naming
+what it read: a later order then never loses to an earlier answer, and
+photos someone else added meanwhile are kept instead of being dropped (and
+deleted a week later). One added between the read and the write makes the
+write a conflict, and it starts again from a new read.
 -}
 type OrderSave
     = Idle
@@ -53,8 +55,11 @@ type Loading
     | Ready
 
 
+{-| One save per photo at a time, each naming the version the last one
+made. Saving True: she changed the photo again while it was out.
+-}
 type Save
-    = Saving
+    = Saving Bool
     | Saved
     | SaveFailed Api.Error
 
@@ -118,6 +123,7 @@ type Msg
     | SavePhoto Int
     | SetPhotographer Int (Maybe Int)
     | PhotoSaved Int (Result Api.Error Photo)
+    | TakeStored Int
     | AskDelete Int
     | ConfirmDelete
     | Deleted Int (Result Api.Error ())
@@ -170,7 +176,7 @@ update msg model =
                 ( { model | order = order, savedOrder = ids, orderSave = Idle, photos = photos }, Cmd.none )
 
             else
-                ( { model | order = order, orderSave = Writing, photos = photos }, Api.setGallery order OrderSaved )
+                ( { model | order = order, orderSave = Writing, photos = photos }, Api.setGallery { order = order, seen = ids } OrderSaved )
 
         GotCurrent (Err e) ->
             ( { model | orderSave = Idle, orderFailed = Just e }, Cmd.none )
@@ -187,6 +193,10 @@ update msg model =
                 -- She moved or added a photo while this one was out.
                 saveOrder m.order ( m, Cmd.none )
 
+        OrderSaved (Err (Api.Conflict _ _)) ->
+            -- Someone else changed it since the read: read and merge again.
+            saveOrder model.order ( { model | orderSave = Idle }, Cmd.none )
+
         OrderSaved (Err e) ->
             ( { model | orderSave = Idle, orderFailed = Just e }, Cmd.none )
 
@@ -194,10 +204,10 @@ update msg model =
             saveOrder model.order ( model, Cmd.none )
 
         SetAlt id s ->
-            ( { model | alts = Dict.insert id s model.alts, saves = Dict.remove id model.saves }, Cmd.none )
+            ( { model | alts = Dict.insert id s model.alts, saves = typed id model.saves }, Cmd.none )
 
         SetCaption id s ->
-            ( { model | captions = Dict.insert id s model.captions, saves = Dict.remove id model.saves }, Cmd.none )
+            ( { model | captions = Dict.insert id s model.captions, saves = typed id model.saves }, Cmd.none )
 
         SavePhoto id ->
             savePhoto id model
@@ -206,7 +216,7 @@ update msg model =
             savePhoto id { model | credits = Dict.insert id ph model.credits }
 
         PhotoSaved id (Ok photo) ->
-            ( { model
+            { model
                 | photos = Photos.add [ photo ] model.photos
                 , saves = Dict.insert id Saved model.saves
 
@@ -230,12 +240,39 @@ update msg model =
                     else
                         model.credits
                 , announce = "Lagret."
+            }
+                |> (\m ->
+                        if Dict.get id model.saves == Just (Saving True) then
+                            savePhoto id m
+
+                        else
+                            ( m, Cmd.none )
+                   )
+
+        PhotoSaved id (Err (Api.Conflict _ stored)) ->
+            -- What she typed stays in the fields; the photo underneath is
+            -- theirs, so a field she did not touch keeps their words.
+            ( { model
+                | photos = Photos.add stored model.photos
+                , saves = Dict.insert id (SaveFailed (Api.Conflict Nothing stored)) model.saves
+                , announce = "Ikke lagret. " ++ Text.photoChanged
               }
             , Cmd.none
             )
 
         PhotoSaved id (Err e) ->
             ( { model | saves = Dict.insert id (SaveFailed e) model.saves, announce = "Ikke lagret. " ++ Text.error e }, Cmd.none )
+
+        TakeStored id ->
+            ( { model
+                | alts = Dict.remove id model.alts
+                , captions = Dict.remove id model.captions
+                , credits = Dict.remove id model.credits
+                , saves = Dict.remove id model.saves
+                , announce = Text.tookTheirs
+              }
+            , Cmd.none
+            )
 
         AskDelete id ->
             ( { model | delete = Just { id = id, state = Asking } }, Cmd.none )
@@ -357,11 +394,39 @@ storedCredit photo =
     Maybe.map .id photo.photographer
 
 
+{-| Typing hides "Lagret" and an old failure, never a save that is out.
+-}
+typed : Int -> Dict Int Save -> Dict Int Save
+typed id =
+    Dict.update id
+        (Maybe.andThen
+            (\s ->
+                case s of
+                    Saving _ ->
+                        Just s
+
+                    _ ->
+                        Nothing
+            )
+        )
+
+
 savePhoto : Int -> Model -> ( Model, Cmd Msg )
 savePhoto id model =
-    ( { model | saves = Dict.insert id Saving model.saves }
-    , Api.updatePhoto id { alt = String.trim (altOf id model), caption = String.trim (captionOf id model), photographerId = creditOf id model } (PhotoSaved id)
-    )
+    case Dict.get id model.saves of
+        Just (Saving _) ->
+            ( { model | saves = Dict.insert id (Saving True) model.saves }, Cmd.none )
+
+        _ ->
+            ( { model | saves = Dict.insert id (Saving False) model.saves }
+            , Api.updatePhoto id
+                { alt = String.trim (altOf id model)
+                , caption = String.trim (captionOf id model)
+                , photographerId = creditOf id model
+                , version = Photos.get id model.photos |> Maybe.map .version |> Maybe.withDefault 0
+                }
+                (PhotoSaved id)
+            )
 
 
 focus : String -> Cmd Msg
@@ -466,11 +531,20 @@ photoCard model n i photo =
             , control = Ui.input [ A.value (captionOf photo.id model), onInput (SetCaption photo.id), on "change" (D.map (\_ -> SavePhoto photo.id) targetValue) ]
             }
         , case Dict.get photo.id model.saves of
-            Just Saving ->
+            Just (Saving _) ->
                 Ui.spinnerText "Lagrer …"
 
             Just Saved ->
                 p [ class "text-mork-eukalyptus font-bold" ] [ span [ attribute "aria-hidden" "true" ] [ text "✓ " ], text "Lagret" ]
+
+            Just (SaveFailed (Api.Conflict _ _)) ->
+                div [ class "flex flex-col gap-2" ]
+                    [ Ui.errorText ("lagre-feil-" ++ String.fromInt photo.id) [ Text.photoChanged ]
+                    , div [ class "flex flex-wrap gap-2" ]
+                        [ Ui.secondaryButton [] (TakeStored photo.id) "Bruk deres"
+                        , Ui.secondaryButton [] (SavePhoto photo.id) "Bruk min"
+                        ]
+                    ]
 
             Just (SaveFailed e) ->
                 div [ class "flex flex-col gap-2" ]

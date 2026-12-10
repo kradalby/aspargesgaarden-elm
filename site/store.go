@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -168,9 +169,9 @@ func (s *Store) create(ctx context.Context, e Event, publish bool) (Event, error
 }
 
 // UpdateEvent saves an edit of an existing event; see Revise for the rules.
-// seen is the UpdatedAt the editor loaded: if anyone saved the event since,
+// seen is the Version the editor loaded: if anyone saved the event since,
 // nothing is written and the error is ErrStale.
-func (s *Store) UpdateEvent(ctx context.Context, e Event, seen time.Time) (Event, error) {
+func (s *Store) UpdateEvent(ctx context.Context, e Event, seen int64) (Event, error) {
 	return s.modify(ctx, e.ID, seen, func(prev Event) (Event, error) {
 		return Revise(&prev, e)
 	})
@@ -178,14 +179,14 @@ func (s *Store) UpdateEvent(ctx context.Context, e Event, seen time.Time) (Event
 
 // Publish makes the event public; it fails with what is missing if it is not
 // ready. seen is as for UpdateEvent.
-func (s *Store) Publish(ctx context.Context, id int64, seen time.Time) (Event, error) {
+func (s *Store) Publish(ctx context.Context, id int64, seen int64) (Event, error) {
 	return s.modify(ctx, id, seen, func(prev Event) (Event, error) {
 		return prev.Publish(s.now())
 	})
 }
 
 // Unpublish hides a published event. seen is as for UpdateEvent.
-func (s *Store) Unpublish(ctx context.Context, id int64, seen time.Time) (Event, error) {
+func (s *Store) Unpublish(ctx context.Context, id int64, seen int64) (Event, error) {
 	return s.modify(ctx, id, seen, func(prev Event) (Event, error) {
 		return prev.Unpublish(), nil
 	})
@@ -242,20 +243,15 @@ func releasePhotos(ctx context.Context, q *dbsqlc.Queries, ids []int64, now time
 // modify loads event id, lets change produce its next state, and stores it,
 // all in one transaction so two admins cannot interleave: the event must
 // still be the one the editor saw.
-//
-// shortcut: updated_at has whole seconds, so a second save within the same
-// second as the one the editor loaded passes; add a version counter to
-// events if two editors ever meet that.
-func (s *Store) modify(ctx context.Context, id int64, seen time.Time, change func(Event) (Event, error)) (Event, error) {
+func (s *Store) modify(ctx context.Context, id int64, seen int64, change func(Event) (Event, error)) (Event, error) {
 	return write(ctx, s, func(q *dbsqlc.Queries) (Event, error) {
 		prev, err := event(ctx, q, id)
 		if err != nil {
 			return Event{}, err
 		}
 
-		if prev.UpdatedAt.Unix() != seen.Unix() {
-			return Event{}, fmt.Errorf("event %d saved at %s, editor has %s: %w",
-				prev.ID, prev.UpdatedAt.Format(time.RFC3339), seen.UTC().Format(time.RFC3339), ErrStale)
+		if prev.Version != seen {
+			return Event{}, fmt.Errorf("event %d is at version %d, editor has %d: %w", prev.ID, prev.Version, seen, ErrStale)
 		}
 
 		next, err := change(prev)
@@ -317,22 +313,26 @@ func writeEventChildren(ctx context.Context, q *dbsqlc.Queries, id int64, e Even
 			return fmt.Errorf("adding photo %d to event %d: %w", p.ID, id, err)
 		}
 
-		if err := writePhotoMeta(ctx, q, e, p); err != nil {
-			return err
+		if err := setPhotoMeta(ctx, q, p, e.UpdatedAt); err != nil {
+			return e.photoErr(p.ID, err)
 		}
 	}
 
 	return releasePhotos(ctx, q, before, e.UpdatedAt)
 }
 
-// writePhotoMeta stores the alt text, caption and credit the event form edits with
-// it. An unchanged photo is left alone, so its pages' lastmod stays put.
-// p.UpdatedAt is the version of the photo the editor loaded: events share
-// photos, and if it was changed since, writing hers would undo that change
-// unseen, so the save fails with ErrStale. Zero (a caller that does not
-// know) skips the check.
-func writePhotoMeta(ctx context.Context, q *dbsqlc.Queries, e Event, p Photo) error {
+// setPhotoMeta stores p's alt text, caption and credit, the fields an event
+// form and the gallery edit. An unchanged photo is left alone, so its pages'
+// lastmod stays put. p.Version is the version the editor loaded: events and
+// the gallery share photos, and if it was changed since, writing hers would
+// undo that change unseen, so the write fails with ErrStale. An edit never
+// breaks a live page, whichever screen it comes from: a photo a published
+// event shows keeps its alt text (ErrAltRequired).
+func setPhotoMeta(ctx context.Context, q *dbsqlc.Queries, p Photo, now time.Time) error {
 	row, err := q.GetPhoto(ctx, p.ID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("photo %d: %w", p.ID, ErrNotFound)
+	}
 	if err != nil {
 		return fmt.Errorf("loading photo %d: %w", p.ID, err)
 	}
@@ -342,17 +342,28 @@ func writePhotoMeta(ctx context.Context, q *dbsqlc.Queries, e Event, p Photo) er
 		return nil
 	}
 
-	// shortcut: whole seconds, as for events (modify).
-	if !p.UpdatedAt.IsZero() && row.UpdatedAt != p.UpdatedAt.Unix() {
-		return e.photoErr(p.ID, fmt.Errorf("saved at %s, editor has %s: %w",
-			fromUnix(row.UpdatedAt).Format(time.RFC3339), p.UpdatedAt.UTC().Format(time.RFC3339), ErrStale))
+	if row.Version != p.Version {
+		return fmt.Errorf("photo %d is at version %d, editor has %d: %w", p.ID, row.Version, p.Version, ErrStale)
+	}
+
+	if strings.TrimSpace(p.Alt) == "" {
+		events, err := q.ListPhotoEvents(ctx, p.ID)
+		if err != nil {
+			return fmt.Errorf("events of photo %d: %w", p.ID, err)
+		}
+
+		for _, e := range events {
+			if Status(e.Status) == Published {
+				return fmt.Errorf("%w: published event %d shows photo %d", ErrAltRequired, e.ID, p.ID)
+			}
+		}
 	}
 
 	_, err = q.UpdatePhotoMeta(ctx, dbsqlc.UpdatePhotoMetaParams{
-		Alt: p.Alt, Caption: p.Caption, PhotographerID: ref, UpdatedAt: e.UpdatedAt.Unix(), ID: p.ID,
+		Alt: p.Alt, Caption: p.Caption, PhotographerID: ref, UpdatedAt: now.Unix(), ID: p.ID,
 	})
 	if db.IsForeignKeyViolation(err) {
-		return e.photoErr(p.ID, fmt.Errorf("photographer %d: %w", ref.Int64, ErrNotFound))
+		return fmt.Errorf("photographer %d: %w", ref.Int64, ErrNotFound)
 	}
 	if err != nil {
 		return fmt.Errorf("updating photo %d: %w", p.ID, err)
@@ -504,6 +515,7 @@ func eventFromRow(r dbsqlc.Event) (Event, error) {
 		PublishedAt:   fromUnixNull(r.PublishedAt),
 		CreatedAt:     fromUnix(r.CreatedAt),
 		UpdatedAt:     fromUnix(r.UpdatedAt),
+		Version:       r.Version,
 	}
 
 	var err error
@@ -559,7 +571,7 @@ func updateParams(e Event) dbsqlc.UpdateEventParams {
 // whether it is new. The same content twice is one photo: the stored one is
 // returned as it is. If nothing uses it, its unused grace period
 // (DeleteUnusedPhotos) restarts, since uploading it again means someone is
-// about to use it; one in use keeps its version, which open editors hold.
+// about to use it; one in use is left alone, as its pages are.
 func (s *Store) AddPhoto(ctx context.Context, p Photo) (Photo, bool, error) {
 	now := s.now().Unix()
 	created := false
@@ -661,43 +673,17 @@ func (s *Store) Photos(ctx context.Context) ([]Photo, error) {
 }
 
 // UpdatePhoto saves the editable fields of p: alt text, caption and
-// photographer, which a nil Photographer clears.
+// photographer, which a nil Photographer clears; see setPhotoMeta for the
+// rules, p.Version included.
 func (s *Store) UpdatePhoto(ctx context.Context, p Photo) (Photo, error) {
 	return write(ctx, s, func(q *dbsqlc.Queries) (Photo, error) {
-		// Event saves check this with the publish rules; this route is the
-		// other way an edit reaches a live page.
-		if strings.TrimSpace(p.Alt) == "" {
-			events, err := q.ListPhotoEvents(ctx, p.ID)
-			if err != nil {
-				return Photo{}, fmt.Errorf("events of photo %d: %w", p.ID, err)
+		if err := setPhotoMeta(ctx, q, p, s.now()); err != nil {
+			field := Field("")
+			if errors.Is(err, ErrAltRequired) {
+				field = FieldAlt
 			}
 
-			for _, e := range events {
-				if Status(e.Status) == Published {
-					return Photo{}, &FieldError{
-						Field: FieldAlt, PhotoID: p.ID,
-						Err: fmt.Errorf("%w: published event %d shows photo %d", ErrAltRequired, e.ID, p.ID),
-					}
-				}
-			}
-		}
-
-		n, err := q.UpdatePhotoMeta(ctx, dbsqlc.UpdatePhotoMetaParams{
-			Alt:            p.Alt,
-			Caption:        p.Caption,
-			PhotographerID: photographerRef(p.Photographer),
-			UpdatedAt:      s.now().Unix(),
-			ID:             p.ID,
-		})
-		if db.IsForeignKeyViolation(err) {
-			return Photo{}, fmt.Errorf("photographer %d: %w", p.Photographer.ID, ErrNotFound)
-		}
-		if err != nil {
-			return Photo{}, fmt.Errorf("updating photo %d: %w", p.ID, err)
-		}
-
-		if n == 0 {
-			return Photo{}, fmt.Errorf("photo %d: %w", p.ID, ErrNotFound)
+			return Photo{}, &FieldError{Field: field, PhotoID: p.ID, Err: err}
 		}
 
 		return photo(ctx, q, p.ID)
@@ -731,16 +717,23 @@ func (s *Store) Gallery(ctx context.Context) ([]Photo, error) {
 	})
 }
 
-// SetGallery replaces the gallery with photoIDs, in that order. A photo it
-// leaves out that nothing else uses is deleted a week later
-// (DeleteUnusedPhotos) unless something takes it up again.
-func (s *Store) SetGallery(ctx context.Context, photoIDs []int64) error {
+// SetGallery replaces the gallery with photoIDs, in that order. seen is the
+// gallery the order was made from: if it is not the stored one, someone
+// else changed it since, and nothing is written (ErrStale), so their added
+// photo is never dropped unseen. A photo it leaves out that nothing else
+// uses is deleted a week later (DeleteUnusedPhotos) unless something takes
+// it up again.
+func (s *Store) SetGallery(ctx context.Context, photoIDs, seen []int64) error {
 	now := s.now()
 
 	return s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
 		before, err := q.ListGalleryPhotoIDs(ctx)
 		if err != nil {
 			return fmt.Errorf("listing gallery: %w", err)
+		}
+
+		if !slices.Equal(before, seen) {
+			return fmt.Errorf("gallery is %v, editor has %v: %w", before, seen, ErrStale)
 		}
 
 		if err := q.DeleteGallery(ctx); err != nil {
@@ -1013,6 +1006,7 @@ func photoFromRow(r dbsqlc.Photo) Photo {
 		Crops:     map[images.Kind]images.Rect{},
 		CreatedAt: fromUnix(r.CreatedAt),
 		UpdatedAt: fromUnix(r.UpdatedAt),
+		Version:   r.Version,
 	}
 }
 

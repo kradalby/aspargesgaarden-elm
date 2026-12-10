@@ -170,7 +170,7 @@ func TestImportIsIdempotent(t *testing.T) {
 
 	edited := events[0]
 	edited.Title = "Endret i admin"
-	_, err = store.UpdateEvent(ctx, edited, edited.UpdatedAt)
+	_, err = store.UpdateEvent(ctx, edited, edited.Version)
 	require.NoError(t, err)
 
 	before, err := store.Events(ctx)

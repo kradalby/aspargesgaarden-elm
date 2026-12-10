@@ -13,8 +13,12 @@ change here means a change in both places.
   empty value is `""`, `[]`, `false` or `null` as shown, never left out.
 - Dates are `YYYY-MM-DD` (Oslo calendar day), clock times `HH:MM` (24 h). An
   unset date or time is `""`.
-- Timestamps are RFC 3339 in UTC, e.g. `2026-11-10T09:12:44Z`. The app treats
-  `updatedAt` as an opaque token and only sends it back.
+- Timestamps are RFC 3339 in UTC, e.g. `2026-11-10T09:12:44Z`.
+- An Event's or a Photo's `version` is an integer that counts its saves; a
+  write names the version it was made from (see [Two editors](#two-editors)).
+  The app only sends it back.
+- Ids are never reused: an id from an old screen names a deleted event or
+  photo (`404`), never a newer one.
 - Status codes: `200` with a body, `201` for a created resource (body = the
   resource), `204` without a body. Errors use the shape below.
 - No caching: responses carry `Cache-Control: no-store`.
@@ -51,37 +55,37 @@ Any `4xx`/`5xx` from `/admin/api/` has this body:
 - The app owns the Norwegian text, so the server never sends user-facing
   text. A server may add `"detail": "<english>"` for logs; the app ignores it.
 
-| `code`                                                                     | Status      | `site` error           | `field`                              | Notes                                                                                                                                                                                        |
-| -------------------------------------------------------------------------- | ----------- | ---------------------- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `bad_request`                                                              | 400         | —                      | — or a photo field                   | Body is not valid JSON, has the wrong types, or came without `Content-Type: application/json`. With `field` and `photoId`: that photo reference has an `updatedAt` that is no RFC 3339 time. |
-| `forbidden`                                                                | 403         | —                      | —                                    | The caller has no identity on the tailnet, or no grant of the capability. The app says she lacks access and whom to ask.                                                                     |
-| `wrong_host`                                                               | 403         | —                      | —                                    | The request's `Host` is not this node (in `--dev`: not loopback). Guards against a rebound DNS name.                                                                                         |
-| `cross_origin`                                                             | 403         | —                      | —                                    | A write from another origin.                                                                                                                                                                 |
-| `not_found`                                                                | 404         | `ErrNotFound`          | —                                    | Event or photo id unknown. On an event save, a photo id that does not exist is also `not_found` with its photo field (`mainPhoto`, `extraPhotos` or `poster`) and `photoId`.                 |
-| `conflict`                                                                 | 409         | `ErrStale`             | — or a photo field                   | `updatedAt` precondition failed (also an empty or unreadable one), see [Two editors](#two-editors). With `field` and `photoId`: that photo changed since the form loaded it.                 |
-| `invalid_date`                                                             | 422         | `ErrInvalidDate`       | `start`, `end` or `extraDates`       |                                                                                                                                                                                              |
-| `invalid_time`                                                             | 422         | `ErrInvalidTime`       | `startTime` or `endTime`             | The server checks the two times one by one so it knows which.                                                                                                                                |
-| `slug_invalid`                                                             | 422         | `ErrSlugInvalid`       | `slug`                               |                                                                                                                                                                                              |
-| `slug_reserved`                                                            | 422         | `ErrSlugReserved`      | `slug`                               |                                                                                                                                                                                              |
-| `slug_taken`                                                               | 422         | `ErrSlugTaken`         | `slug`                               |                                                                                                                                                                                              |
-| `slug_frozen`                                                              | 422         | `ErrSlugFrozen`        | `slug`                               |                                                                                                                                                                                              |
-| `end_before_start`                                                         | 422         | `ErrEndBeforeStart`    | `end` or `endTime`                   | `end` when the last day is before the first; `endTime` when it is not after `startTime`, since the times are each day's.                                                                     |
-| `extra_date`                                                               | 422         | `ErrExtraDate`         | `extraDates`                         |                                                                                                                                                                                              |
-| `ticket_url`                                                               | 422         | `ErrTicketURL`         | `ticketUrl`                          |                                                                                                                                                                                              |
-| `title_required`                                                           | 422         | `ErrTitleRequired`     | `title`                              |                                                                                                                                                                                              |
-| `start_required`                                                           | 422         | `ErrStartRequired`     | `start`                              |                                                                                                                                                                                              |
-| `main_photo_required`                                                      | 422         | `ErrMainPhotoRequired` | `mainPhoto`                          |                                                                                                                                                                                              |
-| `alt_required`                                                             | 422         | `ErrAltRequired`       | a photo field, or `alt`              | With `photoId`. One entry per photo. `alt` on the photo route.                                                                                                                               |
-| `duplicate_photo`                                                          | 422         | `ErrDuplicatePhoto`    | `extraPhotos`, `poster` or —         | With `photoId`, on its second use. No field for the gallery.                                                                                                                                 |
-| `photographer_name_required`                                               | 422         | `ErrPhotographerName`  | `name`                               | Empty name on a photographer create or update.                                                                                                                                               |
-| `photographer_name_taken`                                                  | 409         | `ErrPhotographerTaken` | `name`                               | Another photographer has that name. Body also has `existing`: that Photographer, so the app can pick it instead.                                                                             |
-| `photographer_url`                                                         | 422         | `ErrPhotographerURL`   | `url`                                | A non-empty link that is not an `http`/`https` address with a host (same rule as `ticket_url`).                                                                                              |
-| `photo_in_use`                                                             | 409         | `ErrPhotoInUse`        | —                                    | Body also has `usedBy`, see [Delete a photo](#delete-a-photo).                                                                                                                               |
-| `crop_kind`                                                                | 422         | (images/)              | the kind                             |                                                                                                                                                                                              |
-| `crop_outside`                                                             | 422         | (images/)              | the kind (`card`, `banner`, `share`) |                                                                                                                                                                                              |
-| `crop_aspect`                                                              | 422         | (images/)              | the kind                             | `\|h − w/aspect\|` over max(2 px, 1 % of `w/aspect`).                                                                                                                                        |
-| `crop_too_small`                                                           | 422         | (images/)              | the kind                             | Narrower than the kind's minimum, see [Crops](#crops).                                                                                                                                       |
-| `too_large`, `unsupported_type`, `damaged`, `too_small`, `too_many_pixels` | 413/415/422 | (images/)              | —                                    | Upload only, see [Photos](#photos).                                                                                                                                                          |
+| `code`                                                                     | Status      | `site` error           | `field`                              | Notes                                                                                                                                                                        |
+| -------------------------------------------------------------------------- | ----------- | ---------------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bad_request`                                                              | 400         | —                      | —                                    | Body is not one JSON object (also `null`, or anything after it), has the wrong types, or came without `Content-Type: application/json`.                                      |
+| `forbidden`                                                                | 403         | —                      | —                                    | The caller has no identity on the tailnet, or no grant of the capability. The app says she lacks access and whom to ask.                                                     |
+| `wrong_host`                                                               | 403         | —                      | —                                    | The request's `Host` is not this node (in `--dev`: not loopback). Guards against a rebound DNS name.                                                                         |
+| `cross_origin`                                                             | 403         | —                      | —                                    | A write from another origin.                                                                                                                                                 |
+| `not_found`                                                                | 404         | `ErrNotFound`          | —                                    | Event or photo id unknown. On an event save, a photo id that does not exist is also `not_found` with its photo field (`mainPhoto`, `extraPhotos` or `poster`) and `photoId`. |
+| `conflict`                                                                 | 409         | `ErrStale`             | — or a photo field                   | `version` (the gallery: `seen`) precondition failed, also a missing one, see [Two editors](#two-editors). With `photoId`: that photo changed since the form loaded it.       |
+| `invalid_date`                                                             | 422         | `ErrInvalidDate`       | `start`, `end` or `extraDates`       |                                                                                                                                                                              |
+| `invalid_time`                                                             | 422         | `ErrInvalidTime`       | `startTime` or `endTime`             | The server checks the two times one by one so it knows which.                                                                                                                |
+| `slug_invalid`                                                             | 422         | `ErrSlugInvalid`       | `slug`                               |                                                                                                                                                                              |
+| `slug_reserved`                                                            | 422         | `ErrSlugReserved`      | `slug`                               |                                                                                                                                                                              |
+| `slug_taken`                                                               | 422         | `ErrSlugTaken`         | `slug`                               |                                                                                                                                                                              |
+| `slug_frozen`                                                              | 422         | `ErrSlugFrozen`        | `slug`                               |                                                                                                                                                                              |
+| `end_before_start`                                                         | 422         | `ErrEndBeforeStart`    | `end` or `endTime`                   | `end` when the last day is before the first; `endTime` when it is not after `startTime`, since the times are each day's.                                                     |
+| `extra_date`                                                               | 422         | `ErrExtraDate`         | `extraDates`                         |                                                                                                                                                                              |
+| `ticket_url`                                                               | 422         | `ErrTicketURL`         | `ticketUrl`                          |                                                                                                                                                                              |
+| `title_required`                                                           | 422         | `ErrTitleRequired`     | `title`                              |                                                                                                                                                                              |
+| `start_required`                                                           | 422         | `ErrStartRequired`     | `start`                              |                                                                                                                                                                              |
+| `main_photo_required`                                                      | 422         | `ErrMainPhotoRequired` | `mainPhoto`                          |                                                                                                                                                                              |
+| `alt_required`                                                             | 422         | `ErrAltRequired`       | a photo field, or `alt`              | With `photoId`. One entry per photo. `alt` on the photo route.                                                                                                               |
+| `duplicate_photo`                                                          | 422         | `ErrDuplicatePhoto`    | `extraPhotos`, `poster` or —         | With `photoId`, on its second use. No field for the gallery.                                                                                                                 |
+| `photographer_name_required`                                               | 422         | `ErrPhotographerName`  | `name`                               | Empty name on a photographer create or update.                                                                                                                               |
+| `photographer_name_taken`                                                  | 409         | `ErrPhotographerTaken` | `name`                               | Another photographer has that name. Body also has `existing`: that Photographer, so the app can pick it instead.                                                             |
+| `photographer_url`                                                         | 422         | `ErrPhotographerURL`   | `url`                                | A non-empty link that is not an `http`/`https` address with a host (same rule as `ticket_url`).                                                                              |
+| `photo_in_use`                                                             | 409         | `ErrPhotoInUse`        | —                                    | Body also has `usedBy`, see [Delete a photo](#delete-a-photo).                                                                                                               |
+| `crop_kind`                                                                | 422         | (images/)              | the kind                             |                                                                                                                                                                              |
+| `crop_outside`                                                             | 422         | (images/)              | the kind (`card`, `banner`, `share`) |                                                                                                                                                                              |
+| `crop_aspect`                                                              | 422         | (images/)              | the kind                             | `\|h − w/aspect\|` over max(2 px, 1 % of `w/aspect`).                                                                                                                        |
+| `crop_too_small`                                                           | 422         | (images/)              | the kind                             | Narrower than the kind's minimum, see [Crops](#crops).                                                                                                                       |
+| `too_large`, `unsupported_type`, `damaged`, `too_small`, `too_many_pixels` | 413/415/422 | (images/)              | —                                    | Upload only, see [Photos](#photos).                                                                                                                                          |
 
 Any other `code` is shown as a generic "something went wrong" message, so the
 server may add codes without breaking the app.
@@ -114,7 +118,8 @@ The photo fields of an event are `mainPhoto`, `extraPhotos` and `poster`.
     "full": { "minWidth": 480, "sharpWidth": 992, "soft": false }
   },
   "status": PhotoStatus,
-  "updatedAt": "2026-11-10T09:12:44Z"
+  "updatedAt": "2026-11-10T09:12:44Z",
+  "version": 3
 }
 ```
 
@@ -144,11 +149,14 @@ The photo fields of an event are `mainPhoto`, `extraPhotos` and `poster`.
   `share` without a crop is never soft: the link preview then uses the
   banner. Soft never blocks anything; the app warns (for `full`: the photo is
   only shown smaller when opened large).
-- `updatedAt`: the photo's version, a token like an event's. It changes with
-  every change to the photo: its description, caption or credit, a crop, its
-  photographer's name or link, an upload of the same bytes again, and its
-  release from the last event or gallery that used it. Every answer that
-  carries a Photo carries its current `updatedAt`.
+- `updatedAt`: the last change to the photo or its pages: its description,
+  caption or credit, a crop, its photographer's name or link, an upload of the
+  same bytes again, and its release from the last event or gallery that used
+  it. For display only.
+- `version`: counts changes to `alt`, `caption` and `photographer`, what an
+  editor writes back; nothing else changes it, so a crop or a photographer's
+  new name never makes an open form's save a conflict. Every answer that
+  carries a Photo carries its current `version`.
 
 ### PhotoStatus
 
@@ -235,10 +243,13 @@ to them.
   "poster": null,
   "publishedAt": null,
   "createdAt": "2026-11-01T10:00:00Z",
-  "updatedAt": "2026-11-10T09:12:44Z"
+  "updatedAt": "2026-11-10T09:12:44Z",
+  "version": 4
 }
 ```
 
+- `updatedAt`: the last save, for display. `version`: counts the saves (any
+  `PUT`, `publish` or `unpublish`).
 - `status`: `draft` or `published`. `slugFrozen` is `true` once the event has
   ever been published (`site.Event.SlugFrozen`). `slugFromTitle` is `true`
   while the slug is made from the title and follows it (see
@@ -264,7 +275,7 @@ photos as references:
 
 ```json
 {
-  "updatedAt": "2026-11-10T09:12:44Z",
+  "version": 4,
   "slug": "",
   "title": "Julemarked 2026",
   "summary": "",
@@ -284,7 +295,7 @@ photos as references:
     "alt": "Låven pyntet til jul",
     "caption": "",
     "photographerId": 3,
-    "updatedAt": "2026-11-10T09:12:44Z"
+    "version": 3
   },
   "extraPhotos": [
     {
@@ -292,15 +303,15 @@ photos as references:
       "alt": "Boder i fjøset",
       "caption": "Fjøset fylt av boder",
       "photographerId": null,
-      "updatedAt": "2026-11-09T17:02:10Z"
+      "version": 1
     }
   ],
   "poster": null
 }
 ```
 
-- `updatedAt`: the value from the event as last loaded; ignored on create
-  and preview (send `""`).
+- `version`: the event's as last loaded; ignored on create and preview (send
+  `0`).
 - `slug`: until first publish, `""` means "make it from the title", and the
   stored slug sent back unchanged while `slugFromTitle` keeps following the
   title: a corrected title corrects the address. Any other slug is one the
@@ -319,16 +330,16 @@ photos as references:
   not part of this body; they are saved on their own (see [Crops](#crops)).
   Photographers themselves are created and corrected through their own
   routes, never through an event save.
-- A photo reference's `updatedAt` is the Photo's `updatedAt` as the form
-  last got it (from the event, an upload, a crop save or a conflict). Events
+- A photo reference's `version` is the Photo's `version` as the form last
+  got it (from the event, an upload or a conflict). Events and the gallery
   share photos (a copy shows the original's), so a save whose `alt`,
-  `caption` or `photographerId` differs from what is stored, for a photo changed since
-  that version, is refused with `409 conflict` for that photo (see
-  [Two editors](#two-editors)) instead of undoing the other change unseen.
-  A photo sent as stored is never a conflict. Leaving `updatedAt` out (or
-  `""`) skips the check, as older apps do; anything else that is not an
-  RFC 3339 time is `400 bad_request` with `field` and `photoId`. Preview
-  ignores it.
+  `caption` or `photographerId` differs from what is stored, for a photo
+  changed since that version, is refused with `409 conflict` for that photo
+  (see [Two editors](#two-editors)) instead of undoing the other change
+  unseen. A photo sent as stored is never a conflict. Left out (`0`) names no
+  stored version. Preview ignores it.
+- An edit never takes the description off a photo a published event shows,
+  whichever event the form is: `alt_required` with that photo's field.
 - Text fields are stored as sent, except that the server trims surrounding
   whitespace from `title`, `slug`, `ticketUrl`, `menuLabel` and `priceText`.
 
@@ -367,17 +378,17 @@ bad ticket link, duplicate photo). A draft may lack a title, date and photo.
 
 `PUT /admin/api/events/{id}` with EventInput → `200` Event. Same rules; a
 published event is also checked with `Publishable`, so an edit can never
-break a live page. `409 conflict` on a stale `updatedAt`.
+break a live page. `409 conflict` on a stale `version`.
 
-`POST /admin/api/events/{id}/publish` with `{ "updatedAt": "..." }` → `200`
+`POST /admin/api/events/{id}/publish` with `{ "version": 4 }` → `200`
 Event. `422` lists what is missing (`title_required`, `start_required`,
 `main_photo_required`, `alt_required` per photo, `slug_invalid`). `409
-conflict` on a stale `updatedAt`. The app saves first when the form has
-changes, then publishes with the `updatedAt` from that save.
+conflict` on a stale `version`. The app saves first when the form has
+changes, then publishes with the `version` from that save.
 
-`POST /admin/api/events/{id}/unpublish` with `{ "updatedAt": "..." }` → `200`
+`POST /admin/api/events/{id}/unpublish` with `{ "version": 4 }` → `200`
 Event (now `draft`; the address stays frozen). `409 conflict` on a stale
-`updatedAt`.
+`version`.
 
 `POST /admin/api/events/{id}/copy` (no body) → `201` Event: the new draft
 made by `site.Event.Copy`: everything but the dates, the same address
@@ -394,8 +405,8 @@ Every successful write drops the render store (the public pages change).
 ### Two editors
 
 Kristine and Kristoffer may have the same event open. Writes to an event
-(`PUT`, `publish`, `unpublish`) carry the `updatedAt` the app last saw. If the
-stored `updatedAt` differs, nothing is written and the answer is:
+(`PUT`, `publish`, `unpublish`) carry the `version` the app last saw. If the
+stored `version` differs, nothing is written and the answer is:
 
 `409`
 
@@ -404,7 +415,7 @@ stored `updatedAt` differs, nothing is written and the answer is:
 ```
 
 The app keeps the user's form, says that someone else has saved changes, and
-offers two buttons: keep mine (resend with `current.updatedAt`) or take
+offers two buttons: keep mine (resend with `current.version`) or take
 theirs (load `current`). `copy` and `DELETE` need no precondition: a copy
 reads the stored event, and a delete is confirmed by the user.
 
@@ -422,10 +433,14 @@ loaded it. Each such photo is one entry with `field` and `photoId`, and
 }
 ```
 
-Keep mine resends with each photo's `updatedAt` from `photos`; take theirs
+Keep mine resends with each photo's `version` from `photos`; take theirs
 takes `alt`, `caption` and `photographer` from there. `photos` is `[]` when only the
 event itself conflicts. The event is checked first, so a save stale on both
 reports the event, and the photo on the next try.
+
+Every `409 conflict` has both keys. `current` is `null` where there is no
+stored event: a create (which can conflict only on a photo it shares), a
+photo's own route and the gallery.
 
 ### Preview
 
@@ -512,9 +527,13 @@ building again after a `failed`; a no-op for a photo that is `preparing` or
 `ready`.
 
 `PUT /admin/api/photos/{id}` with
-`{ "alt": "", "caption": "", "photographerId": null }` → `200` Photo. Used
-by the gallery editor; event forms send these with the event. Leaving
-`caption` out keeps the stored one. An unknown `photographerId` is `404 not_found` with `field`
+`{ "alt": "", "caption": "", "photographerId": null, "version": 3 }` → `200`
+Photo. Used by the gallery editor; event forms send these with the event.
+Leaving `caption` out keeps the stored one. `version` is as in a photo
+reference (see [EventInput](#eventinput)): made from an older one, the edit
+is `409 conflict` with `photoId`, `current` `null` and the photo as stored
+in `photos`. The app sends one edit of a photo at a time, so its own saves
+never meet. An unknown `photographerId` is `404 not_found` with `field`
 `photographerId` and `photoId`. An empty or all-whitespace `alt` is allowed
 here (the gallery marks the photo instead), except on a photo a published
 event shows: an edit never breaks a live page, so that is `422 alt_required`
@@ -593,16 +612,19 @@ has no screen for it.
 
 in display order.
 
-`PUT /admin/api/gallery` with `{ "photoIds": [12, 13, 9] }` → `200`
-`{ "photos": [Photo] }`. Replaces the whole gallery in that order; this one
-route adds (after an upload), removes and reorders. A body without
-`photoIds` is `400 bad_request` (it must not empty the gallery by accident);
+`PUT /admin/api/gallery` with `{ "photoIds": [12, 13, 9], "seen": [12, 9] }`
+→ `200` `{ "photos": [Photo] }`. Replaces the whole gallery in that order;
+this one route adds (after an upload), removes and reorders. `seen` is the
+gallery's ids as the app last read them: if the stored gallery is not that,
+someone else changed it since, and the answer is `409 conflict` (`current`
+`null`, `photos` `[]`) with nothing written. A body without `photoIds` or
+`seen` is `400 bad_request` (it must not empty the gallery by accident);
 `404 not_found` with `photoId` for an unknown id, `422 duplicate_photo` with
-`photoId` for an id listed twice. No precondition: the last order saved
-wins. A photo the saved list leaves out that nothing else uses is deleted a
-week later, so the app sends one order at a time and reads the gallery just
-before each: it keeps a photo someone else added since it last heard from
-the server, and leaves out one someone else took out.
+`photoId` for an id listed twice. A photo the saved list leaves out that
+nothing else uses is deleted a week later, so the app sends one order at a
+time, made from a fresh read: it keeps a photo someone else added since it
+last heard from the server, and leaves out one someone else took out. On a
+conflict it reads and merges again.
 
 ## The admin page
 
@@ -633,16 +655,12 @@ refused (and a preview is not a visit).
 
 ## Open questions
 
-1. **Seconds in `updatedAt`.** `events.updated_at` and `photos.updated_at`
-   are stored in whole seconds, so two changes inside the same second pass
-   the precondition. Accepted as rare for four admins; a `version` counter
-   would close it.
-2. **Crops take effect at once**, also on a published page (see Crops). The
+1. **Crops take effect at once**, also on a published page (see Crops). The
    alternative, crops saved with the event, needs variants of a crop that is
    not yet stored, and the server builds only stored crops.
-3. **Photographer delete.** `Store.DeletePhotographer` exists but the app
+2. **Photographer delete.** `Store.DeletePhotographer` exists but the app
    has no screen for it (the owner asked for no management area), so there is
    no route. A misspelt duplicate is corrected in place instead.
-4. **Gallery alt text is not enforced** by the server (many imported gallery
+3. **Gallery alt text is not enforced** by the server (many imported gallery
    photos have none). The gallery editor marks photos without a description
    instead. Enforce it once the import has been cleaned up?

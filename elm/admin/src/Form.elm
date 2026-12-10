@@ -100,7 +100,7 @@ fromEvent e =
 
 ref : Photo -> PhotoRef
 ref p =
-    { id = p.id, alt = p.alt, caption = p.caption, photographerId = Maybe.map .id p.photographer, updatedAt = p.updatedAt }
+    { id = p.id, alt = p.alt, caption = p.caption, photographerId = Maybe.map .id p.photographer, version = p.version }
 
 
 {-| The form's photos at the versions given, their words kept: what she
@@ -112,7 +112,7 @@ withVersions photos =
         (\r ->
             case List.filter (\p -> p.id == r.id) photos of
                 p :: _ ->
-                    { r | updatedAt = p.updatedAt }
+                    { r | version = p.version }
 
                 [] ->
                     r
@@ -143,9 +143,9 @@ mapRefs f form =
 {-| The request body. A date row left empty is an unused "add a date" click,
 not an invalid date, so it is not sent.
 -}
-toInput : String -> Form -> EventInput
-toInput updatedAt f =
-    { updatedAt = updatedAt
+toInput : Int -> Form -> EventInput
+toInput version f =
+    { version = version
     , slug = f.slug
     , title = f.title
     , summary = f.summary
@@ -269,7 +269,7 @@ afterSave { sent, current, stored } =
                 (\r ->
                     case List.filter (\s -> s.id == r.id) (List.filterMap identity [ stored.mainPhoto, stored.poster ] ++ stored.extraPhotos) of
                         s :: _ ->
-                            { r | updatedAt = s.updatedAt }
+                            { r | version = s.version }
 
                         [] ->
                             r

@@ -75,7 +75,7 @@ func TestAdminPreviewList(t *testing.T) {
 
 	// Published, upcoming: the draft of an edit replaces it in the list.
 	pub := decode[eventJSON](t, a.do(t, "POST", "/admin/api/events", req{body: julemarked(main)}))
-	pub = decode[eventJSON](t, a.do(t, "POST", "/admin/api/events/"+itoa(pub.ID)+"/publish", req{body: map[string]string{"updatedAt": pub.UpdatedAt}}))
+	pub = decode[eventJSON](t, a.do(t, "POST", "/admin/api/events/"+itoa(pub.ID)+"/publish", req{body: map[string]any{"version": pub.Version}}))
 
 	edit := julemarked(main)
 	edit["title"] = "Julemarked med nytt navn"

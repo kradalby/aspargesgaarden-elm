@@ -17,7 +17,7 @@ step msg model =
 
 loaded : Editor.Model
 loaded =
-    Editor.init (Just 4) |> Tuple.first |> step (Loaded (Ok (Fixture.event { id = 4, updatedAt = "1", summary = "Hennes" })))
+    Editor.init (Just 4) |> Tuple.first |> step (Loaded (Ok (Fixture.event { id = 4, version = 1, summary = "Hennes" })))
 
 
 withMain : Int -> Int -> Editor.Model
@@ -28,7 +28,7 @@ withMain width height =
     in
     Editor.init (Just 4)
         |> Tuple.first
-        |> step (Loaded (Ok (Fixture.eventWith (Just { spec | width = width, height = height }) { id = 4, updatedAt = "1", summary = "" })))
+        |> step (Loaded (Ok (Fixture.eventWith (Just { spec | width = width, height = height }) { id = 4, version = 1, summary = "" })))
 
 
 published : Api.Event -> Api.Event
@@ -38,7 +38,7 @@ published e =
 
 mainEvent : Api.Event
 mainEvent =
-    Fixture.eventWith (Just (Fixture.spec 2)) { id = 4, updatedAt = "1", summary = "" }
+    Fixture.eventWith (Just (Fixture.spec 2)) { id = 4, version = 1, summary = "" }
 
 
 changedPhoto : Api.Photo
@@ -47,12 +47,12 @@ changedPhoto =
         p =
             Fixture.photo 2
     in
-    { p | alt = "Deres tekst", updatedAt = "3" }
+    { p | alt = "Deres tekst", version = 3 }
 
 
 theirs : Api.Event
 theirs =
-    Fixture.event { id = 4, updatedAt = "2", summary = "Deres" }
+    Fixture.event { id = 4, version = 2, summary = "Deres" }
 
 
 suite : Test
@@ -63,7 +63,7 @@ suite =
                 \_ ->
                     loaded
                         |> step (Run Publish)
-                        |> step (Done Publish (Err (Api.Conflict theirs [])))
+                        |> step (Done Publish (Err (Api.Conflict (Just theirs) [])))
                         |> step KeepMine
                         |> Editor.nextRequest Publish
                         |> Expect.equal (Update 4)
@@ -71,16 +71,16 @@ suite =
                 \_ ->
                     loaded
                         |> step (Run Publish)
-                        |> step (Done Publish (Err (Api.Conflict theirs [])))
+                        |> step (Done Publish (Err (Api.Conflict (Just theirs) [])))
                         |> step KeepMine
-                        |> (\m -> ( m.event |> Maybe.map .updatedAt, m.form.summary, m.busy ))
-                        |> Expect.equal ( Just "2", "Hennes", Just Publish )
+                        |> (\m -> ( m.event |> Maybe.map .version, m.form.summary, m.busy ))
+                        |> Expect.equal ( Just 2, "Hennes", Just Publish )
             , test "closing the question keeps her text, unsaved" <|
                 \_ ->
                     loaded
                         |> step (Set Editor.Summary "Ny tekst")
                         |> step (Run SaveDraft)
-                        |> step (Saved SaveDraft (Err (Api.Conflict theirs [])))
+                        |> step (Saved SaveDraft (Err (Api.Conflict (Just theirs) [])))
                         |> step CloseConflict
                         |> (\m -> ( m.conflict == Nothing, m.form.summary, Editor.isDirty m ))
                         |> Expect.equal ( True, "Ny tekst", True )
@@ -88,7 +88,7 @@ suite =
                 \_ ->
                     loaded
                         |> step (Run Publish)
-                        |> step (Done Publish (Err (Api.Conflict theirs [])))
+                        |> step (Done Publish (Err (Api.Conflict (Just theirs) [])))
                         |> step TakeTheirs
                         |> (\m -> ( m.form.summary, Editor.isDirty m ))
                         |> Expect.equal ( "Deres", False )
@@ -99,19 +99,19 @@ suite =
                     withMain 1300 900
                         |> step (SetAlt 2 "Min tekst")
                         |> step (Run SaveDraft)
-                        |> step (Saved SaveDraft (Err (Api.Conflict mainEvent [ changedPhoto ])))
+                        |> step (Saved SaveDraft (Err (Api.Conflict (Just mainEvent) [ changedPhoto ])))
                         |> step TakeTheirs
-                        |> (\m -> ( m.form.mainPhoto |> Maybe.map (\r -> ( r.alt, r.updatedAt )), m.busy ))
-                        |> Expect.equal ( Just ( "Deres tekst", "3" ), Just SaveDraft )
+                        |> (\m -> ( m.form.mainPhoto |> Maybe.map (\r -> ( r.alt, r.version )), m.busy ))
+                        |> Expect.equal ( Just ( "Deres tekst", 3 ), Just SaveDraft )
             , test "using hers keeps her words at their version" <|
                 \_ ->
                     withMain 1300 900
                         |> step (SetAlt 2 "Min tekst")
                         |> step (Run SaveDraft)
-                        |> step (Saved SaveDraft (Err (Api.Conflict mainEvent [ changedPhoto ])))
+                        |> step (Saved SaveDraft (Err (Api.Conflict (Just mainEvent) [ changedPhoto ])))
                         |> step KeepMine
-                        |> (\m -> ( m.form.mainPhoto |> Maybe.map (\r -> ( r.alt, r.updatedAt )), Editor.nextRequest SaveDraft m ))
-                        |> Expect.equal ( Just ( "Min tekst", "3" ), Update 4 )
+                        |> (\m -> ( m.form.mainPhoto |> Maybe.map (\r -> ( r.alt, r.version )), Editor.nextRequest SaveDraft m ))
+                        |> Expect.equal ( Just ( "Min tekst", 3 ), Update 4 )
             ]
         , test "the preview is drawn again once its photo is ready" <|
             \_ ->
@@ -122,7 +122,7 @@ suite =
                     before =
                         Editor.init (Just 4)
                             |> Tuple.first
-                            |> step (Loaded (Ok (Fixture.eventWith (Just { spec | state = "preparing" }) { id = 4, updatedAt = "1", summary = "" })))
+                            |> step (Loaded (Ok (Fixture.eventWith (Just { spec | state = "preparing" }) { id = 4, version = 1, summary = "" })))
 
                     after =
                         step (PhotosMsg (Photos.GotStatuses (Ok (Dict.singleton 2 { state = Api.Ready, done = 9, total = 9, previewReady = True })))) before
@@ -144,7 +144,7 @@ suite =
             , test "never saves a published event by itself" <|
                 \_ ->
                     loaded
-                        |> step (Done Publish (Ok (published (Fixture.event { id = 4, updatedAt = "2", summary = "" }))))
+                        |> step (Done Publish (Ok (published (Fixture.event { id = 4, version = 2, summary = "" }))))
                         |> step (Set Editor.Summary "Ny")
                         |> step Hidden
                         |> .busy
@@ -156,9 +156,19 @@ suite =
             , test "opens on the first crop the photo is large enough for" <|
                 -- 500 px high: a 4:5 crop would be 400 wide, under 480.
                 \_ -> withMain 1300 500 |> step OpenCrop |> .crop |> Maybe.map .kind |> Expect.equal (Just "banner")
+            , test "a saved crop leaves the form's photo at the version it loaded" <|
+                -- The answer may carry someone else's description; taking
+                -- its version would let her save over it unseen.
+                \_ ->
+                    withMain 1300 900
+                        |> step (CropSaved (Ok { changedPhoto | version = 5 }))
+                        |> .form
+                        |> .mainPhoto
+                        |> Maybe.map .version
+                        |> Expect.equal (Just 1)
             , test "does not open for a photo too small for every crop" <|
                 \_ -> withMain 600 300 |> step OpenCrop |> .crop |> Expect.equal Nothing
             ]
         , test "the form is what was loaded" <|
-            \_ -> loaded.form |> Expect.equal (Form.fromEvent (Fixture.event { id = 4, updatedAt = "1", summary = "Hennes" }))
+            \_ -> loaded.form |> Expect.equal (Form.fromEvent (Fixture.event { id = 4, version = 1, summary = "Hennes" }))
         ]

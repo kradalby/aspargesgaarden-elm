@@ -57,6 +57,7 @@ type photoJSON struct {
 	Quality      map[string]qualityJSON `json:"quality"`
 	Status       statusJSON             `json:"status"`
 	UpdatedAt    string                 `json:"updatedAt"`
+	Version      int64                  `json:"version"`
 }
 
 // qualityJSON is the sharpness rule of one kind, and how this photo fares.
@@ -100,6 +101,7 @@ func (s *Server) photoJSON(ctx context.Context, p site.Photo) photoJSON {
 		Quality:    quality(p),
 		Status:     s.photoStatus(ctx, p.SHA256),
 		UpdatedAt:  stamp(p.UpdatedAt),
+		Version:    p.Version,
 	}
 
 	if p.Photographer != nil {
@@ -343,6 +345,7 @@ func (s *Server) updatePhoto(w http.ResponseWriter, r *http.Request, p site.Phot
 		// Left out (nil) keeps the stored caption.
 		Caption        *string `json:"caption"`
 		PhotographerID *int64  `json:"photographerId"`
+		Version        int64   `json:"version"`
 	}
 
 	if err := readJSON(w, r, &in); err != nil {
@@ -350,7 +353,7 @@ func (s *Server) updatePhoto(w http.ResponseWriter, r *http.Request, p site.Phot
 		return
 	}
 
-	p.Alt, p.Photographer = in.Alt, nil
+	p.Alt, p.Photographer, p.Version = in.Alt, nil, in.Version
 	if in.Caption != nil {
 		p.Caption = *in.Caption
 	}
@@ -367,7 +370,7 @@ func (s *Server) updatePhoto(w http.ResponseWriter, r *http.Request, p site.Phot
 
 	p, err := s.cfg.Store.UpdatePhoto(r.Context(), p)
 	if err != nil {
-		s.apiFail(w, r, err, nil)
+		s.writeFailed(w, r, err, 0)
 		return
 	}
 
@@ -540,10 +543,11 @@ func (s *Server) writeGallery(w http.ResponseWriter, r *http.Request) {
 }
 
 // setGallery replaces the whole gallery: add, remove and reorder are all
-// this one write.
+// this one write, made from the gallery as the app last read it (seen).
 func (s *Server) setGallery(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		PhotoIDs *[]int64 `json:"photoIds"`
+		Seen     *[]int64 `json:"seen"`
 	}
 
 	if err := readJSON(w, r, &in); err != nil {
@@ -551,9 +555,10 @@ func (s *Server) setGallery(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// A body without the list must not empty the gallery.
-	if in.PhotoIDs == nil {
-		s.apiFail(w, r, fmt.Errorf("%w: no photoIds", errBadRequest), nil)
+	// A body without the list must not empty the gallery, nor one without
+	// what it was made from drop a photo someone else added.
+	if in.PhotoIDs == nil || in.Seen == nil {
+		s.apiFail(w, r, fmt.Errorf("%w: photoIds and seen are required", errBadRequest), nil)
 		return
 	}
 
@@ -574,8 +579,8 @@ func (s *Server) setGallery(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	if err := s.cfg.Store.SetGallery(r.Context(), ids); err != nil {
-		s.apiFail(w, r, err, nil)
+	if err := s.cfg.Store.SetGallery(r.Context(), ids, *in.Seen); err != nil {
+		s.writeFailed(w, r, err, 0)
 		return
 	}
 

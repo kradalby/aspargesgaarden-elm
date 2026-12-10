@@ -82,11 +82,11 @@ type alias Preview =
 
 
 {-| A save refused because someone else saved first: the event as stored
-now, and each photo whose description or credit they changed (none when
-only the event itself was changed).
+now (none while it is new), and each photo whose description or credit they
+changed (none when only the event itself was changed).
 -}
 type alias Conflict =
-    { action : Action, current : Event, photos : List Photo }
+    { action : Action, current : Maybe Event, photos : List Photo }
 
 
 type Out
@@ -312,10 +312,10 @@ update msg model =
             in
             case action of
                 Publish ->
-                    ( m, Api.publish e.id e.updatedAt (Done action), created model e )
+                    ( m, Api.publish e.id e.version (Done action), created model e )
 
                 Unpublish ->
-                    ( m, Api.unpublish e.id e.updatedAt (Done action), created model e )
+                    ( m, Api.unpublish e.id e.version (Done action), created model e )
 
                 _ ->
                     ( finish action m, Cmd.none ) |> schedulePreview |> withOut (created model e)
@@ -336,9 +336,9 @@ update msg model =
                     -- over it before a publish, even if she typed nothing.
                     run c.action
                         { model
-                            | event = Just c.current
-                            , saved = Form.fromEvent c.current
-                            , form = Form.withVersions (c.photos ++ eventPhotos c.current) model.form
+                            | event = orStored c.current model
+                            , saved = savedForm c.current model
+                            , form = Form.withVersions (c.photos ++ (c.current |> Maybe.map eventPhotos |> Maybe.withDefault [])) model.form
                             , conflict = Nothing
                         }
 
@@ -352,20 +352,21 @@ update msg model =
         TakeTheirs ->
             case model.conflict of
                 Just c ->
-                    if List.isEmpty c.photos then
-                        schedulePreview ( load c.current { model | conflict = Nothing, announce = Text.tookTheirs }, Cmd.none ) |> noOut
+                    case ( c.current, c.photos ) of
+                        ( Just current, [] ) ->
+                            schedulePreview ( load current { model | conflict = Nothing, announce = Text.tookTheirs }, Cmd.none ) |> noOut
 
-                    else
-                        -- Only those photos' words are theirs; the rest of
-                        -- what she wrote is saved as she meant to.
-                        run c.action
-                            { model
-                                | event = Just c.current
-                                , saved = Form.fromEvent c.current
-                                , form = Form.takePhotos c.photos model.form
-                                , photos = Photos.add c.photos model.photos
-                                , conflict = Nothing
-                            }
+                        _ ->
+                            -- Only those photos' words are theirs; the rest of
+                            -- what she wrote is saved as she meant to.
+                            run c.action
+                                { model
+                                    | event = orStored c.current model
+                                    , saved = savedForm c.current model
+                                    , form = Form.takePhotos c.photos model.form
+                                    , photos = Photos.add c.photos model.photos
+                                    , conflict = Nothing
+                                }
 
                 Nothing ->
                     ( model, Cmd.none, Nothing )
@@ -411,11 +412,6 @@ update msg model =
                 ( { model
                     | crop = Nothing
                     , photos = Photos.add [ photo ] model.photos
-
-                    -- A crop is a new version of the photo; the event save
-                    -- must not take it for someone else's change.
-                    , form = Form.withVersions [ photo ] model.form
-                    , saved = Form.withVersions [ photo ] model.saved
                     , announce = "Beskjæringen er lagret."
                   }
                 , focus "beskjaer"
@@ -531,7 +527,25 @@ schedulePreview ( model, cmd ) =
 
 requestPreview : Model -> Cmd Msg
 requestPreview model =
-    Api.preview model.preview.view model.id (Form.toInput "" model.form) (GotPreview model.preview.seq)
+    Api.preview model.preview.view model.id (Form.toInput 0 model.form) (GotPreview model.preview.seq)
+
+
+{-| The event a conflict says is stored now, or, when it names none (a new
+event), the one she has.
+-}
+orStored : Maybe Event -> Model -> Maybe Event
+orStored current model =
+    case current of
+        Just _ ->
+            current
+
+        Nothing ->
+            model.event
+
+
+savedForm : Maybe Event -> Model -> Form
+savedForm current model =
+    current |> Maybe.map Form.fromEvent |> Maybe.withDefault model.saved
 
 
 load : Event -> Model -> Model
@@ -604,11 +618,11 @@ nextRequest action model =
 run : Action -> Model -> ( Model, Cmd Msg, Maybe Out )
 run action model =
     let
-        updatedAt =
-            model.event |> Maybe.map .updatedAt |> Maybe.withDefault ""
+        version =
+            model.event |> Maybe.map .version |> Maybe.withDefault 0
 
         input =
-            Form.toInput updatedAt model.form
+            Form.toInput version model.form
 
         busy =
             { model | busy = Just action, sending = model.form, announce = busyText action }
@@ -622,10 +636,10 @@ run action model =
             Api.updateEvent id input (Saved action)
 
         PublishOnly id ->
-            Api.publish id updatedAt (Done action)
+            Api.publish id version (Done action)
 
         UnpublishOnly id ->
-            Api.unpublish id updatedAt (Done action)
+            Api.unpublish id version (Done action)
     , Nothing
     )
 
@@ -696,7 +710,7 @@ applyPhotosOut : Photos.Out -> ( Model, Cmd Msg, Maybe Out ) -> ( Model, Cmd Msg
 applyPhotosOut out ( model, cmd, o ) =
     let
         ref p =
-            { id = p.id, alt = p.alt, caption = p.caption, photographerId = Maybe.map .id p.photographer, updatedAt = p.updatedAt }
+            { id = p.id, alt = p.alt, caption = p.caption, photographerId = Maybe.map .id p.photographer, version = p.version }
 
         ( m, c, _ ) =
             case out of
