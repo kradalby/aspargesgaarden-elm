@@ -234,32 +234,48 @@ func TestIntakeEndsWithTheService(t *testing.T) {
 	require.ErrorIs(t, <-upload, context.Canceled)
 }
 
-// A photo whose original went missing heals when the same file is uploaded
-// again.
-func TestIntakeHealsMissingOriginal(t *testing.T) {
+// A photo whose original went missing, or was left damaged by a restore,
+// heals when the same file is uploaded again.
+func TestIntakeHealsOriginal(t *testing.T) {
 	t.Parallel()
-	cat := newFakeCatalog()
-	s := newTestStore(t, cat)
-	ctx := t.Context()
 
-	p := photoOf(intake(t, s, "upright.jpg"))
-	cat.put(p)
-	require.NoError(t, os.Remove(s.originalPath(p.SHA256, p.MIME)))
-
-	s.Enqueue(p.SHA256)
-	require.True(t, s.step(ctx))
-
-	st, err := s.Status(ctx, p.SHA256)
+	good, err := os.ReadFile(fixture(t, "upright.jpg"))
 	require.NoError(t, err)
-	require.Equal(t, ReasonMissingOriginal, st.Reason)
 
-	intake(t, s, "upright.jpg")
-	s.Enqueue(p.SHA256) // the upload's Changed
-	require.True(t, s.step(ctx))
+	for name, harm := range map[string]func(path string) error{
+		"missing":   os.Remove,
+		"truncated": func(path string) error { return os.WriteFile(path, good[:len(good)/2], 0o600) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			cat := newFakeCatalog()
+			s := newTestStore(t, cat)
+			ctx := t.Context()
 
-	st, err = s.Status(ctx, p.SHA256)
-	require.NoError(t, err)
-	require.Equal(t, StateReady, st.State)
+			p := photoOf(intake(t, s, "upright.jpg"))
+			cat.put(p)
+			require.NoError(t, harm(s.originalPath(p.SHA256, p.MIME)))
+
+			s.Enqueue(p.SHA256)
+			require.True(t, s.step(ctx))
+
+			st, err := s.Status(ctx, p.SHA256)
+			require.NoError(t, err)
+			require.Equal(t, StateFailed, st.State)
+
+			intake(t, s, "upright.jpg")
+			s.Enqueue(p.SHA256) // the upload's Changed
+			require.True(t, s.step(ctx))
+
+			st, err = s.Status(ctx, p.SHA256)
+			require.NoError(t, err)
+			require.Equal(t, StateReady, st.State)
+
+			stored, err := os.ReadFile(s.originalPath(p.SHA256, p.MIME))
+			require.NoError(t, err)
+			require.Equal(t, good, stored)
+		})
+	}
 }
 
 func TestSniff(t *testing.T) {

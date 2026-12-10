@@ -154,31 +154,31 @@ func (s *Store) Intake(ctx context.Context, r io.Reader, record func(Original) e
 	return o, nil
 }
 
-// store moves a checked upload to its content address, unless the same
-// content is there already, and its built files into place. It holds them
-// for the caller, successful or not, until Intake's record has run.
+// store moves a checked upload to its content address and its built files
+// into place. It holds them for the caller, successful or not, until
+// Intake's record has run.
 func (s *Store) store(upload string, o Original, specs []VariantSpec, built func(VariantSpec) string) error {
 	s.files.Lock()
 	defer s.files.Unlock()
 
 	s.held[o.SHA256]++
 
+	// Over a file of that name too: the upload is checked whole, and what
+	// lies there may be a damaged copy a restore left.
 	dst := s.originalPath(o.SHA256, o.MIME)
-	if !exists(dst) {
-		if err := os.MkdirAll(filepath.Dir(dst), dirPerm); err != nil {
-			return fmt.Errorf("originals dir: %w", err)
-		}
+	if err := os.MkdirAll(filepath.Dir(dst), dirPerm); err != nil {
+		return fmt.Errorf("originals dir: %w", err)
+	}
 
-		if err := os.Rename(upload, dst); err != nil {
-			return fmt.Errorf("store original: %w", err)
-		}
+	if err := os.Rename(upload, dst); err != nil {
+		return fmt.Errorf("store original: %w", err)
+	}
 
-		// Originals cannot be rebuilt: make the rename and a new prefix
-		// folder durable before the caller records the photo.
-		for _, d := range []string{filepath.Dir(dst), filepath.Join(s.root, "originals")} {
-			if err := syncDir(d); err != nil {
-				return err
-			}
+	// Originals cannot be rebuilt: make the rename and a new prefix folder
+	// durable before the caller records the photo.
+	for _, d := range []string{filepath.Dir(dst), filepath.Join(s.root, "originals")} {
+		if err := syncDir(d); err != nil {
+			return err
 		}
 	}
 
