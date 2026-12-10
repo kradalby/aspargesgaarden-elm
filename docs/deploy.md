@@ -560,8 +560,9 @@ increase(asparges_calendar_reads_total{result="refused"}[15m]) > 0
       unless asparges_calendar_reads_total{result="refused"} offset 15m)
 # warning: half the taken days gone since yesterday: cancellations, or a fault
 asparges_calendar_taken_dates < 0.5 * max_over_time(asparges_calendar_taken_dates[1d])
-# critical canary, on the host that sets calendarURL
-absent(asparges_calendar_shown)
+# critical canary, one per host that sets calendarURL, by its scrape job:
+# unscoped, another host's gauge would hide this one's missing
+absent(asparges_calendar_shown{job="asparges"})
 ```
 
 A photo that fails before any build (its original missing or unreadable)
