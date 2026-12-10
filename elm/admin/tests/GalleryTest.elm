@@ -148,6 +148,17 @@ suite =
                         |> step (TakeStored 1)
                         |> Gallery.isDirty
                         |> Expect.equal False
+            , test "a photographer saved from a closed dialog is credited to no other photo" <|
+                \_ ->
+                    loaded [ 1, 2 ]
+                        |> step (PhotosMsg (Photos.OpenPhotographer 1 Nothing))
+                        |> step (PhotosMsg (Photos.DialogName "Anita"))
+                        |> step (PhotosMsg Photos.SavePhotographer)
+                        |> step (PhotosMsg Photos.CloseDialog)
+                        |> step (PhotosMsg (Photos.OpenPhotographer 2 Nothing))
+                        |> step (PhotosMsg (Photos.SavedPhotographer 1 (Ok { id = 7, name = "Anita", url = "" })))
+                        |> (\m -> ( Gallery.creditOf 1 m, Gallery.creditOf 2 m, m.photos.dialog /= Nothing ))
+                        |> Expect.equal ( Nothing, Nothing, True )
             , test "a description saved trimmed leaves nothing unsaved" <|
                 \_ ->
                     loaded [ 1 ]

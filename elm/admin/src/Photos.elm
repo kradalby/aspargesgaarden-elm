@@ -235,7 +235,9 @@ type Msg
     | DialogName String
     | DialogUrl String
     | SavePhotographer
-    | SavedPhotographer (Result Api.Error Photographer)
+      -- selectKey when the dialog was opened: a reply to a dialog closed
+      -- since belongs to no photo on screen.
+    | SavedPhotographer Int (Result Api.Error Photographer)
     | UseExisting Photographer
     | CloseDialog
     | Focused
@@ -516,42 +518,53 @@ update msg model =
                     ( mapDialog (\x -> { x | saving = True, error = Nothing }) model
                     , case d.editing of
                         Just id ->
-                            Api.updatePhotographer id body SavedPhotographer
+                            Api.updatePhotographer id body (SavedPhotographer model.selectKey)
 
                         Nothing ->
-                            Api.createPhotographer body SavedPhotographer
+                            Api.createPhotographer body (SavedPhotographer model.selectKey)
                     , []
                     )
 
                 Nothing ->
                     ( model, Cmd.none, [] )
 
-        SavedPhotographer (Ok ph) ->
+        SavedPhotographer key (Ok ph) ->
+            let
+                known =
+                    { model | photographers = merge [ ph ] model.photographers }
+            in
             case model.dialog of
                 Just d ->
-                    ( { model
-                        | dialog = Nothing
-                        , photographers = merge [ ph ] model.photographers
-                        , announce =
-                            if d.editing == Nothing then
-                                ph.name ++ " er lagt til som fotograf."
+                    if key /= model.selectKey then
+                        ( known, Cmd.none, [] )
 
-                            else
-                                ph.name ++ " er lagret. Endringen gjelder alle bildene til denne fotografen."
-                      }
-                    , focusSelect d.forPhoto
-                    , if d.editing == Nothing then
-                        [ Credit d.forPhoto (Just ph.id) ]
+                    else
+                        ( { known
+                            | dialog = Nothing
+                            , announce =
+                                if d.editing == Nothing then
+                                    ph.name ++ " er lagt til som fotograf."
 
-                      else
-                        []
-                    )
+                                else
+                                    ph.name ++ " er lagret. Endringen gjelder alle bildene til denne fotografen."
+                          }
+                        , focusSelect d.forPhoto
+                        , if d.editing == Nothing then
+                            [ Credit d.forPhoto (Just ph.id) ]
+
+                          else
+                            []
+                        )
 
                 Nothing ->
-                    ( model, Cmd.none, [] )
+                    ( known, Cmd.none, [] )
 
-        SavedPhotographer (Err e) ->
-            ( mapDialog (\d -> { d | saving = False, error = Just e }) model, Cmd.none, [] )
+        SavedPhotographer key (Err e) ->
+            if key == model.selectKey then
+                ( mapDialog (\d -> { d | saving = False, error = Just e }) model, Cmd.none, [] )
+
+            else
+                ( model, Cmd.none, [] )
 
         UseExisting ph ->
             case model.dialog of
