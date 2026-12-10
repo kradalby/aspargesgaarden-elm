@@ -273,9 +273,13 @@ func (f *Feed) publish() {
 
 // Run reads the feed at start and every Every until ctx ends, and settles
 // what the site shows after each read and when the last good read turns
-// MaxAge old. A failed read keeps what was there and waits for the next
-// turn: never retried in a burst.
+// MaxAge old, on a timer of its own: a read that hangs must not keep the
+// calendar shown past it. A failed read keeps what was there and waits
+// for the next turn: never retried in a burst.
 func (f *Feed) Run(ctx context.Context) error {
+	expiry := time.AfterFunc(f.left(), f.Settle)
+	defer expiry.Stop()
+
 	t := time.NewTicker(Every)
 	defer t.Stop()
 
@@ -287,30 +291,22 @@ func (f *Feed) Run(ctx context.Context) error {
 		}
 
 		f.Settle()
-
-		f.mu.Lock()
-		expiry := time.Until(f.read.Add(MaxAge))
-		f.mu.Unlock()
-
-		var expired <-chan time.Time
-		if expiry > 0 {
-			expired = time.After(expiry)
-		}
+		expiry.Reset(f.left())
 
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-t.C:
-		case <-expired:
-			f.Settle()
-
-			select {
-			case <-ctx.Done():
-				return nil
-			case <-t.C:
-			}
 		}
 	}
+}
+
+// left is how long until the last good read turns MaxAge old.
+func (f *Feed) left() time.Duration {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	return f.read.Add(MaxAge).Sub(f.cfg.Now())
 }
 
 // Refresh reads the feed once and keeps it if it is whole and certain.

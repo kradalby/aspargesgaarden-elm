@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -164,6 +165,34 @@ func TestSettleBetweenReads(t *testing.T) {
 	tf.Settle()
 	require.False(t, tf.shown())
 	require.Equal(t, 2, tf.changes)
+}
+
+// A read that hangs past the deadline does not hold the calendar shown.
+func TestRunHidesWhileAReadHangs(t *testing.T) {
+	block := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-block }))
+	t.Cleanup(srv.Close)
+	t.Cleanup(func() { close(block) })
+
+	path := filepath.Join(t.TempDir(), FileName)
+	require.NoError(t, writeCopy(path, copyFile{Read: time.Now().Add(200*time.Millisecond - MaxAge), Source: source(srv.URL), Feed: weekend}))
+
+	var changes atomic.Int32
+
+	f := Open(Config{URL: srv.URL, Path: path, Client: &http.Client{}, Changed: func() { changes.Add(1) }})
+	_, ok := f.Shown()
+	require.True(t, ok)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+
+	go func() { _ = f.Run(ctx) }()
+
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		_, ok := f.Shown()
+		assert.False(c, ok)
+		assert.Equal(c, int32(1), changes.Load(), "the site told while the read hangs")
+	}, 5*time.Second, 20*time.Millisecond)
 }
 
 func TestRestartHonoursTheCopysAge(t *testing.T) {
