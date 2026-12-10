@@ -428,6 +428,13 @@ func (s *Store) Status(ctx context.Context, sha string) (Status, error) {
 		return Status{}, fmt.Errorf("status: %w", err)
 	}
 
+	// The worker before the files: a build that ends between the two reads
+	// is then running with its last file maybe missed, never missing files
+	// with nobody on them.
+	s.mu.Lock()
+	running, queued, failed := s.running == sha, slices.Contains(s.queue, sha), s.failed[sha]
+	s.mu.Unlock()
+
 	st := Status{Width: p.Width, Height: p.Height}
 	if pv, ok := previewSpec(p); ok && exists(s.path(pv)) {
 		st.Preview = pv.URL()
@@ -439,10 +446,6 @@ func (s *Store) Status(ctx context.Context, sha string) (Status, error) {
 			st.Ready++
 		}
 	}
-
-	s.mu.Lock()
-	running, queued, failed := s.running == sha, slices.Contains(s.queue, sha), s.failed[sha]
-	s.mu.Unlock()
 
 	switch {
 	case st.Ready == st.Total:
