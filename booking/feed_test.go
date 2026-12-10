@@ -197,6 +197,27 @@ func TestRestartHonoursTheCopysAge(t *testing.T) {
 	assert.Equal(t, time.Date(2026, 11, 11, 12, 0, 0, 0, time.UTC), c.Read.UTC())
 }
 
+// A copy is of one feed, read at a time that has passed: another feed's
+// copy, or one a clock set back would make young for longer, is not shown.
+func TestRestartTrustsOnlyItsOwnCopy(t *testing.T) {
+	tf := newTestFeed(t)
+	tf.read()
+
+	tf.status = http.StatusInternalServerError
+
+	tf.open()
+	require.True(t, tf.shown())
+
+	tf.url += "/another"
+	tf.open()
+	require.False(t, tf.shown(), "the configured feed changed")
+
+	tf.url = strings.TrimSuffix(tf.url, "/another")
+	tf.clock.advance(-time.Minute)
+	tf.open()
+	require.False(t, tf.shown(), "read in the future")
+}
+
 func TestRefusedReadsKeepTheCopyAndCountAsRefused(t *testing.T) {
 	tf := newTestFeed(t)
 	tf.read()

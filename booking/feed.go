@@ -3,6 +3,8 @@ package booking
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -44,10 +46,19 @@ const (
 const FileName = "calendar.json"
 
 // copyFile is FileName's content. The read time is in it, not the file's
-// mtime, which a copy or a restore changes.
+// mtime, which a copy or a restore changes. Source names the feed it is a
+// copy of, so a calendar changed in the configuration is not the old one.
 type copyFile struct {
-	Read time.Time `json:"read"`
-	Feed string    `json:"feed"`
+	Read   time.Time `json:"read"`
+	Source string    `json:"source"`
+	Feed   string    `json:"feed"`
+}
+
+// source names the feed at url without keeping its address, which is a
+// secret of sorts, on disk.
+func source(url string) string {
+	sum := sha256.Sum256([]byte(url))
+	return hex.EncodeToString(sum[:])
 }
 
 // The read results: the feed could not be fetched, or its content was
@@ -180,6 +191,11 @@ func (f *Feed) load() {
 		return
 	}
 
+	if c.Source != source(f.cfg.URL) || c.Read.After(f.cfg.Now()) {
+		f.cfg.Log.Error("calendar: the last copy is of another feed, or read in the future", "path", f.cfg.Path, "read", c.Read)
+		return
+	}
+
 	days, bookings, err := f.parse([]byte(c.Feed))
 	if err != nil {
 		f.cfg.Log.Error("calendar: the last copy is unreadable", "path", f.cfg.Path, "err", err)
@@ -204,7 +220,8 @@ func (f *Feed) Shown() (Days, bool) {
 
 // current is what the site should show now. Call with mu held.
 func (f *Feed) current() shownState {
-	if f.days == nil || f.cfg.Now().Sub(f.read) >= MaxAge {
+	// A read in the future is a clock set back: its age is unknown.
+	if age := f.cfg.Now().Sub(f.read); f.days == nil || age < 0 || age >= MaxAge {
 		return shownState{}
 	}
 
@@ -327,7 +344,7 @@ func (f *Feed) refresh(ctx context.Context) (string, error) {
 
 	now := f.cfg.Now()
 
-	if err := writeCopy(f.cfg.Path, copyFile{Read: now, Feed: string(body)}); err != nil {
+	if err := writeCopy(f.cfg.Path, copyFile{Read: now, Source: source(f.cfg.URL), Feed: string(body)}); err != nil {
 		// The days are good; a restart before the next read loses them.
 		f.cfg.Log.ErrorContext(ctx, "calendar: keeping a copy", "err", err)
 	}
