@@ -376,6 +376,34 @@ test("warns before leaving with unsaved changes", async ({ page, seed }) => {
   await d.dismiss();
 });
 
+test("going back to another event's editor asks first", async ({
+  page,
+  request,
+  seed,
+}) => {
+  const other = await (
+    await request.post("/admin/api/events", { data: draftInput(seed) })
+  ).json();
+
+  await page.goto(`/admin/arrangementer/${other.id}`);
+  await expect(page.getByLabel("Tittel")).toHaveValue("Høstmarked");
+  await page
+    .getByRole("link", { name: "Arrangementer", exact: true })
+    .first()
+    .click();
+  await page.getByRole("link", { name: "Endre Takkebakstkurs" }).click();
+  await page.getByLabel("Tittel").fill("Takkebakstkurs med Anita");
+
+  // Two steps back, as a long press on the back button does.
+  await page.evaluate(() => history.go(-2));
+  await expect(
+    page.getByRole("dialog", { name: "Du har endringer som ikke er lagret" }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Tittel")).toHaveValue(
+    "Takkebakstkurs med Anita",
+  );
+});
+
 test("a server error lands next to its field, in words", async ({ page }) => {
   await page.goto("/admin/arrangementer/ny");
   await page.getByLabel("Lenke til billetter").fill("billetter.no/julemarked");

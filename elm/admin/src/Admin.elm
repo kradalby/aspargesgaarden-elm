@@ -171,29 +171,31 @@ update msg model =
             let
                 route =
                     Route.fromUrl url
+
+                -- The address of a new event after its first save.
+                savedHere =
+                    case ( route, page ) of
+                        ( Just (Route.EditEvent id), Editor m ) ->
+                            Editor.eventId m == Just id
+
+                        _ ->
+                            False
             in
-            case ( route, page ) of
-                ( Just (Route.EditEvent id), Editor m ) ->
-                    if Editor.eventId m == Just id then
-                        -- The address of a new event after its first save.
-                        ( { model | url = url }, Cmd.none )
+            if savedHere then
+                ( { model | url = url }, Cmd.none )
 
-                    else
-                        go url route model
+            else if url.path == model.url.path || model.leave == Just url then
+                -- Nav.forward reports the address it leaves at once,
+                -- before the browser has moved; that is not a new request.
+                ( model, Cmd.none )
 
-                _ ->
-                    if url.path == model.url.path || model.leave == Just url then
-                        -- Nav.forward reports the address it leaves at once,
-                        -- before the browser has moved; that is not a new request.
-                        ( model, Cmd.none )
+            else if isDirty page && not model.leaving then
+                -- The browser's back button: the address has already
+                -- changed, so step forward again and ask first.
+                ( { model | leave = Just url }, Nav.forward model.key 1 )
 
-                    else if isDirty page && not model.leaving then
-                        -- The browser's back button: the address has already
-                        -- changed, so step forward again and ask first.
-                        ( { model | leave = Just url }, Nav.forward model.key 1 )
-
-                    else
-                        go url route model
+            else
+                go url route model
 
         ( GotMe (Ok me), _ ) ->
             ( { model | me = Just me }, Cmd.none )
