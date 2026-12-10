@@ -243,3 +243,39 @@ func TestBuildLeavesNothingOnFailure(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, entries, "work files are removed")
 }
+
+// A file has the same bytes whichever path built it: the upload's preview,
+// or the worker after a restore without variants/.
+func TestBuildSameBytesEveryPath(t *testing.T) {
+	t.Parallel()
+	cat := newFakeCatalog()
+	s := newTestStore(t, cat)
+
+	// Wider than the preview, and detailed, so the master's size shows.
+	path := filepath.Join(t.TempDir(), "noise.jpg")
+	out, err := exec.Command("vips", "gaussnoise", path, "2400", "1600", "--seed", "1").CombinedOutput()
+	require.NoError(t, err, string(out))
+
+	f, err := os.Open(path)
+	require.NoError(t, err)
+	defer f.Close()
+
+	o, err := s.Intake(t.Context(), f, recorded)
+	require.NoError(t, err)
+
+	p := photoOf(o)
+	cat.put(p)
+
+	pv, ok := previewSpec(p)
+	require.True(t, ok)
+
+	upload, err := os.ReadFile(s.path(pv))
+	require.NoError(t, err)
+
+	require.NoError(t, os.RemoveAll(s.photoDir(p.SHA256)))
+	require.NoError(t, s.prepare(t.Context(), p.SHA256))
+
+	rebuilt, err := os.ReadFile(s.path(pv))
+	require.NoError(t, err)
+	require.Equal(t, upload, rebuilt)
+}

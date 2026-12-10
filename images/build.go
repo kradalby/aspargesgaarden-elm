@@ -14,9 +14,13 @@ import (
 // encodes each file from that small master (stage 3). Every file is checked,
 // synced and renamed into place, so a reader never sees a partial file.
 // The caller has run preflight on orig and found it p's size.
+//
+// The master is sized for the whole group, whichever files are missing:
+// an upload's preview, a repair and a full rebuild then write the same
+// bytes under a URL that is cached as immutable.
 func (v *vips) build(ctx context.Context, p Photo, orig string, g group, specs []VariantSpec, dst func(VariantSpec) string) error {
 	wmax := 0
-	for _, s := range specs {
+	for _, s := range g.specs {
 		wmax = max(wmax, s.Width)
 	}
 
