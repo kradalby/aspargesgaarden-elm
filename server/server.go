@@ -123,11 +123,13 @@ func New(cfg Config) *Server {
 // afresh on its next request. Search engines hear of the pages that
 // changed.
 func (s *Server) Changed(photos ...string) {
+	// Pages first: the worker removes an old crop's files, which a kept
+	// page still links.
+	s.pages.Invalidate()
+
 	for _, sha := range photos {
 		s.cfg.Images.Enqueue(sha)
 	}
-
-	s.pages.Invalidate()
 
 	if s.indexNow != nil {
 		s.indexNow.Notify()
