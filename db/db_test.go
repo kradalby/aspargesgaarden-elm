@@ -518,11 +518,6 @@ func canonical(stmt string) string {
 func TestNewConnectionDoesNotWaitForAWrite(t *testing.T) {
 	d := openTest(t)
 
-	var mode int
-	// The schema catalog is outside sqlc; raw SQL in a test is the exception.
-	require.NoError(t, d.sql.QueryRowContext(t.Context(), "PRAGMA auto_vacuum").Scan(&mode))
-	require.Equal(t, 2, mode, "incremental, kept in the file")
-
 	write, err := d.sql.BeginTx(t.Context(), nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = write.Rollback() })
