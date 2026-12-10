@@ -412,8 +412,6 @@ func TestForgetDeletedPhoto(t *testing.T) {
 	}
 }
 
-// The same bytes uploaded again after a delete, before the worker got to
-// the delete: the upload's row is on the way, so nothing is removed.
 // Uploaded and deleted before the worker got to it: still forgotten whole.
 func TestForgetQuickDelete(t *testing.T) {
 	t.Parallel()
@@ -431,6 +429,8 @@ func TestForgetQuickDelete(t *testing.T) {
 	require.NoDirExists(t, s.photoDir(p.SHA256))
 }
 
+// A deleted photo uploaded again, its new row written, before the worker
+// got to the delete: nothing is removed.
 func TestForgetSparesReupload(t *testing.T) {
 	t.Parallel()
 	cat := newFakeCatalog()
@@ -443,17 +443,96 @@ func TestForgetSparesReupload(t *testing.T) {
 
 	cat.remove(p.SHA256)
 	s.Enqueue(p.SHA256)
-	intake(t, s, "upright.jpg")
+	intakeAs(t, s, "upright.jpg", func(Original) error { cat.put(p); return nil })
+	s.Enqueue(p.SHA256)
 	require.True(t, s.step(ctx))
 	require.FileExists(t, s.originalPath(p.SHA256, p.MIME))
 	require.FileExists(t, s.path(Expected(p)[0]))
 
-	// Its row seen once, a later delete removes it as usual.
-	cat.put(p)
-	require.NoError(t, s.prepare(ctx, p.SHA256))
+	// A later delete removes it as usual.
 	cat.remove(p.SHA256)
 	require.NoError(t, s.prepare(ctx, p.SHA256))
 	require.NoFileExists(t, s.originalPath(p.SHA256, p.MIME))
+}
+
+// The worker has found the row gone when the same bytes come back, row and
+// all: it keeps them.
+func TestForgetSparesReuploadAfterLookup(t *testing.T) {
+	t.Parallel()
+	cat := newFakeCatalog()
+	s := newTestStore(t, cat)
+	ctx := t.Context()
+
+	p := photoOf(intake(t, s, "upright.jpg"))
+	cat.put(p)
+	require.NoError(t, s.prepare(ctx, p.SHA256))
+
+	cat.remove(p.SHA256)
+	s.Enqueue(p.SHA256)
+
+	cat.onPhoto = func(string) {
+		intakeAs(t, s, "upright.jpg", func(Original) error { cat.put(p); return nil })
+		s.Enqueue(p.SHA256)
+	}
+
+	require.True(t, s.step(ctx))
+	require.FileExists(t, s.originalPath(p.SHA256, p.MIME))
+	require.FileExists(t, s.path(Expected(p)[0]))
+}
+
+// A delete, from another tab or the sweep, while the same bytes are being
+// uploaded: the upload keeps its files for the row it is writing.
+func TestForgetSparesUploadInFlight(t *testing.T) {
+	t.Parallel()
+	cat := newFakeCatalog()
+	s := newTestStore(t, cat)
+	ctx := t.Context()
+
+	p := photoOf(intake(t, s, "upright.jpg"))
+	cat.put(p)
+	require.NoError(t, s.prepare(ctx, p.SHA256))
+
+	intakeAs(t, s, "upright.jpg", func(Original) error {
+		cat.remove(p.SHA256)
+		s.Enqueue(p.SHA256)
+		require.True(t, s.step(ctx))
+
+		cat.put(p)
+
+		return nil
+	})
+
+	require.FileExists(t, s.originalPath(p.SHA256, p.MIME))
+
+	s.Enqueue(p.SHA256)
+	require.True(t, s.step(ctx))
+
+	st, err := s.Status(ctx, p.SHA256)
+	require.NoError(t, err)
+	require.Equal(t, StateReady, st.State)
+}
+
+// An upload whose row write fails, or is cut off, leaves no files: nothing
+// would ever name them again.
+func TestForgetUploadWithoutRow(t *testing.T) {
+	t.Parallel()
+	cat := newFakeCatalog()
+	s := newTestStore(t, cat)
+
+	f, err := os.Open(fixture(t, "upright.jpg"))
+	require.NoError(t, err)
+	defer f.Close()
+
+	_, err = s.Intake(t.Context(), f, func(Original) error { return context.Canceled })
+	require.ErrorIs(t, err, context.Canceled)
+
+	require.True(t, s.step(t.Context()))
+
+	for _, d := range []string{"originals", "variants/v1"} {
+		entries, err := os.ReadDir(filepath.Join(s.root, d))
+		require.NoError(t, err)
+		require.Empty(t, entries, d)
+	}
 }
 
 // A start with a database that does not know the originals on disk (a bad

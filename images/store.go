@@ -47,7 +47,7 @@ type Store struct {
 
 	// files orders Intake's storing of an original against forget.
 	files sync.Mutex
-	fresh map[string]bool // stored by Intake, not yet enqueued; see forget
+	held  map[string]int // uploads between storing their files and writing their row; see forget
 }
 
 // Option configures a Store.
@@ -69,7 +69,7 @@ func New(root string, cat Catalog, opts ...Option) (*Store, error) {
 		maxUpload: MaxUpload,
 		slots:     make(chan struct{}, jobs),
 		failed:    map[string]error{},
-		fresh:     map[string]bool{},
+		held:      map[string]int{},
 		wake:      make(chan struct{}, 1),
 		stopped:   make(chan struct{}),
 	}

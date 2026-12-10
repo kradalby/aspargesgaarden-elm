@@ -315,14 +315,14 @@ func (im importer) photo(ctx context.Context, op oldPhoto, alt string) (site.Pho
 	}
 	defer f.Close()
 
-	o, err := im.images.Intake(ctx, f)
+	var p site.Photo
+
+	_, err = im.images.Intake(ctx, f, func(o images.Original) (err error) {
+		p, err = im.addPhoto(ctx, op, o, alt)
+		return err
+	})
 	if err != nil {
 		return site.Photo{}, fmt.Errorf("photo %s: %w", op.Path, err)
-	}
-
-	p, err := im.addPhoto(ctx, op, o, alt)
-	if err != nil {
-		return site.Photo{}, err
 	}
 
 	for _, k := range images.CropKinds {

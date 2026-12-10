@@ -203,7 +203,16 @@ func (s *Server) uploadPhoto(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var o images.Original
+	var (
+		p       site.Photo
+		created bool
+		rowErr  error
+	)
+
+	record := func(o images.Original) error {
+		p, created, rowErr = s.cfg.Store.AddPhoto(ctx, site.Photo{SHA256: o.SHA256, MIME: o.MIME, Width: o.Width, Height: o.Height})
+		return rowErr
+	}
 
 	for {
 		part, err := mr.NextPart()
@@ -221,19 +230,18 @@ func (s *Server) uploadPhoto(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 
-		o, err = s.cfg.Admin.Photos.Intake(ctx, part)
+		_, err = s.cfg.Admin.Photos.Intake(ctx, part, record)
+		if rowErr != nil {
+			s.apiFail(w, r, rowErr, nil)
+			return
+		}
+
 		if err != nil {
 			s.uploadFailed(w, r, err)
 			return
 		}
 
 		break
-	}
-
-	p, created, err := s.cfg.Store.AddPhoto(ctx, site.Photo{SHA256: o.SHA256, MIME: o.MIME, Width: o.Width, Height: o.Height})
-	if err != nil {
-		s.apiFail(w, r, err, nil)
-		return
 	}
 
 	s.Changed(p.SHA256)

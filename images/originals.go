@@ -40,8 +40,10 @@ type Original struct {
 // so a broken file is rejected now and not at its first build. The same
 // content twice is one file. Errors map to a Reason with ReasonOf.
 //
-// The caller then writes the photos row and calls Enqueue.
-func (s *Store) Intake(ctx context.Context, r io.Reader) (Original, error) {
+// record writes the photos row. Until it returns, no delete of the same
+// bytes removes the files; when it fails, they go unless a row has them.
+// Once Intake succeeds the caller calls Enqueue.
+func (s *Store) Intake(ctx context.Context, r io.Reader, record func(Original) error) (Original, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
@@ -129,25 +131,37 @@ func (s *Store) Intake(ctx context.Context, r io.Reader) (Original, error) {
 		return Original{}, fmt.Errorf("sync upload: %w", err)
 	}
 
-	if err := s.store(f.Name(), o, specs, built); err != nil {
-		return Original{}, err
+	o.Preview = pv.URL()
+
+	err = s.store(f.Name(), o, specs, built)
+	if err == nil {
+		err = record(o)
 	}
 
-	o.Preview = pv.URL()
+	s.files.Lock()
+	if s.held[o.SHA256]--; s.held[o.SHA256] == 0 {
+		delete(s.held, o.SHA256)
+	}
+	s.files.Unlock()
+
+	if err != nil {
+		// Files stored for no row: the worker removes them, unless a row
+		// of the same bytes has them by then.
+		s.Enqueue(o.SHA256)
+		return Original{}, err
+	}
 
 	return o, nil
 }
 
 // store moves a checked upload to its content address, unless the same
-// content is there already, and its built files into place. The photo is
-// fresh until the caller enqueues it or the worker finds its row: the
-// caller is about to write that row, and a forget queued by an earlier
-// delete of the same bytes must not take the original from under it.
+// content is there already, and its built files into place. It holds them
+// for the caller, successful or not, until Intake's record has run.
 func (s *Store) store(upload string, o Original, specs []VariantSpec, built func(VariantSpec) string) error {
 	s.files.Lock()
 	defer s.files.Unlock()
 
-	s.fresh[o.SHA256] = true
+	s.held[o.SHA256]++
 
 	dst := s.originalPath(o.SHA256, o.MIME)
 	if !exists(dst) {

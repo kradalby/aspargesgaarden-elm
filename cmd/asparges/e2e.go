@@ -250,14 +250,17 @@ func e2ePhoto(ctx context.Context, store *site.Store, imgs *images.Store, path, 
 	}
 	defer f.Close()
 
-	o, err := imgs.Intake(ctx, f)
+	var p site.Photo
+
+	_, err = imgs.Intake(ctx, f, func(o images.Original) (err error) {
+		p, _, err = store.AddPhoto(ctx, site.Photo{SHA256: o.SHA256, MIME: o.MIME, Width: o.Width, Height: o.Height, Alt: alt})
+		return err
+	})
 	if err != nil {
 		return site.Photo{}, fmt.Errorf("e2e fixture %s: %w", path, err)
 	}
 
-	p, _, err := store.AddPhoto(ctx, site.Photo{SHA256: o.SHA256, MIME: o.MIME, Width: o.Width, Height: o.Height, Alt: alt})
-
-	return p, err
+	return p, nil
 }
 
 func mustDate(s string) site.Date {

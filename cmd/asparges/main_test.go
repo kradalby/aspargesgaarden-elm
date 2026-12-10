@@ -248,10 +248,12 @@ func TestSweepUnusedPhotos(t *testing.T) {
 	require.NoError(t, err)
 	defer f.Close()
 
-	o, err := imgs.Intake(t.Context(), f)
-	require.NoError(t, err)
+	var p site.Photo
 
-	p, _, err := store.AddPhoto(t.Context(), site.Photo{SHA256: o.SHA256, MIME: o.MIME, Width: o.Width, Height: o.Height})
+	o, err := imgs.Intake(t.Context(), f, func(o images.Original) (err error) {
+		p, _, err = store.AddPhoto(t.Context(), site.Photo{SHA256: o.SHA256, MIME: o.MIME, Width: o.Width, Height: o.Height})
+		return err
+	})
 	require.NoError(t, err)
 	require.NoError(t, store.SetGallery(t.Context(), []int64{p.ID}))
 	srv.Changed(p.SHA256) // as the upload does

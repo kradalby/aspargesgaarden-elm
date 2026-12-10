@@ -28,7 +28,7 @@ const DevName = "Utvikler"
 
 // Photos is the photo store (images.Store) as the admin uses it.
 type Photos interface {
-	Intake(ctx context.Context, r io.Reader) (images.Original, error)
+	Intake(ctx context.Context, r io.Reader, record func(images.Original) error) (images.Original, error)
 	Status(ctx context.Context, sha256 string) (images.Status, error)
 	Retry(ctx context.Context, sha256 string) error
 }

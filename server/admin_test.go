@@ -98,15 +98,16 @@ type fakePhotos struct {
 	retried []string
 }
 
-func (f *fakePhotos) Intake(_ context.Context, r io.Reader) (images.Original, error) {
+func (f *fakePhotos) Intake(_ context.Context, r io.Reader, record func(images.Original) error) (images.Original, error) {
 	b, err := io.ReadAll(r)
 	if err != nil {
 		return images.Original{}, err
 	}
 
 	sum := sha256.Sum256(b)
+	o := images.Original{SHA256: hex.EncodeToString(sum[:]), MIME: "image/jpeg", Width: 1600, Height: 1200}
 
-	return images.Original{SHA256: hex.EncodeToString(sum[:]), MIME: "image/jpeg", Width: 1600, Height: 1200}, nil
+	return o, record(o)
 }
 
 func (f *fakePhotos) Status(_ context.Context, sha string) (images.Status, error) {

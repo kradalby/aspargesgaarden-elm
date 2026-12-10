@@ -32,15 +32,26 @@ func newTestStore(t *testing.T, cat Catalog, opts ...Option) *Store {
 	return s
 }
 
+// recorded is a row write that succeeds; tests put the catalogue row
+// themselves when they need it.
+func recorded(Original) error { return nil }
+
 // intake stores a fixture through the real upload path.
 func intake(t *testing.T, s *Store, name string) Original {
+	t.Helper()
+
+	return intakeAs(t, s, name, recorded)
+}
+
+// intakeAs is intake with record as the row write.
+func intakeAs(t *testing.T, s *Store, name string, record func(Original) error) Original {
 	t.Helper()
 
 	f, err := os.Open(fixture(t, name))
 	require.NoError(t, err)
 	defer f.Close()
 
-	o, err := s.Intake(context.Background(), f)
+	o, err := s.Intake(context.Background(), f, record)
 	require.NoError(t, err, name)
 
 	return o

@@ -36,12 +36,6 @@ func (s *Store) push(sha string, asked bool) {
 
 	if asked {
 		delete(s.failed, sha)
-
-		// The uploader enqueues once its row is written; from then on the
-		// row, not the mark, keeps the files.
-		s.files.Lock()
-		delete(s.fresh, sha)
-		s.files.Unlock()
 	}
 
 	if i := slices.Index(s.queue, sha); i >= 0 {
@@ -184,16 +178,12 @@ func (s *Store) prepare(ctx context.Context, sha string) error {
 
 	p, err := s.cat.Photo(ctx, sha)
 	if errors.Is(err, ErrNotFound) {
-		return s.forget(sha)
+		return s.forget(ctx, sha)
 	}
 
 	if err != nil {
 		return fmt.Errorf("prepare %s: %w", sha, err)
 	}
-
-	s.files.Lock()
-	delete(s.fresh, sha)
-	s.files.Unlock()
 
 	if err := s.prune(p); err != nil {
 		return err
@@ -302,14 +292,25 @@ func (s *Store) prune(p Photo) error {
 // forget removes every file of a photo the catalogue does not have: its
 // variants and its original. The photo is named only by a delete or the
 // unused-photo sweep, never found by looking at the folders, so a database
-// restored without its photos cannot set off a mass delete. An upload of the
-// same bytes since (see Intake) keeps everything: its row is on the way.
-func (s *Store) forget(sha string) error {
+// restored without its photos cannot set off a mass delete.
+//
+// An upload of the same bytes owns the files from storing them until its row
+// write ends (see Intake), so forget asks the catalogue again under the lock
+// uploads take: an upload still writing keeps everything, and one that has
+// finished has its row in the answer, or asks for this forget once more.
+func (s *Store) forget(ctx context.Context, sha string) error {
 	s.files.Lock()
 	defer s.files.Unlock()
 
-	if s.fresh[sha] {
+	if s.held[sha] > 0 {
 		return nil
+	}
+
+	switch _, err := s.cat.Photo(ctx, sha); {
+	case err == nil:
+		return nil
+	case !errors.Is(err, ErrNotFound):
+		return fmt.Errorf("forget %s: %w", sha, err)
 	}
 
 	dir := filepath.Join(s.root, "originals", sha[:2])

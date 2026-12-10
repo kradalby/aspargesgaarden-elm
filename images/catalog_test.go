@@ -17,8 +17,8 @@ type fakeCatalog struct {
 	mu     sync.Mutex
 	photos map[string]Photo
 	err    error
-	// onPhoto runs once, on the next Photo lookup: what the admin does
-	// while the queue works.
+	// onPhoto runs once, in the next Photo lookup once it has read the
+	// catalogue: what the admin does while the queue works.
 	onPhoto func(sha string)
 }
 
@@ -40,20 +40,18 @@ func (c *fakeCatalog) Photo(_ context.Context, sha string) (Photo, error) {
 	c.mu.Lock()
 	hook := c.onPhoto
 	c.onPhoto = nil
+	p, ok := c.photos[sha]
+	err := c.err
 	c.mu.Unlock()
 
 	if hook != nil {
 		hook(sha)
 	}
 
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.err != nil {
-		return Photo{}, c.err
-	}
-
-	p, ok := c.photos[sha]
-	if !ok {
+	switch {
+	case err != nil:
+		return Photo{}, err
+	case !ok:
 		return Photo{}, fmt.Errorf("photo %s: %w", sha, ErrNotFound)
 	}
 

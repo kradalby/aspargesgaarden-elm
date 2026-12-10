@@ -40,7 +40,7 @@ func TestIntakeAccepts(t *testing.T) {
 			pv := VariantSpec{Photo: want.SHA256, Kind: Full, Crop: Rect{W: 1200, H: 800}.ID(), Width: 1200, Format: JPEG}
 			want.Preview = pv.URL()
 
-			got, err := s.Intake(context.Background(), bytes.NewReader(b))
+			got, err := s.Intake(context.Background(), bytes.NewReader(b), recorded)
 			require.NoError(t, err)
 			require.Equal(t, want, got)
 
@@ -87,7 +87,7 @@ func TestIntakeRejects(t *testing.T) {
 			require.NoError(t, err)
 			defer f.Close()
 
-			_, err = s.Intake(context.Background(), f)
+			_, err = s.Intake(context.Background(), f, recorded)
 			require.ErrorIs(t, err, tt.want)
 			require.Equal(t, tt.reason, ReasonOf(err))
 
@@ -108,11 +108,11 @@ func TestIntakeLimits(t *testing.T) {
 	require.NoError(t, err)
 
 	s.maxUpload = int64(len(b)) - 1
-	_, err = s.Intake(context.Background(), bytes.NewReader(b))
+	_, err = s.Intake(context.Background(), bytes.NewReader(b), recorded)
 	require.ErrorIs(t, err, ErrTooLarge)
 
 	s.maxUpload = int64(len(b))
-	_, err = s.Intake(context.Background(), bytes.NewReader(b))
+	_, err = s.Intake(context.Background(), bytes.NewReader(b), recorded)
 	require.NoError(t, err)
 
 	for _, tt := range []struct {
@@ -130,7 +130,7 @@ func TestIntakeLimits(t *testing.T) {
 		f, err := os.Open(path)
 		require.NoError(t, err)
 
-		_, err = s.Intake(context.Background(), f)
+		_, err = s.Intake(context.Background(), f, recorded)
 		require.ErrorIs(t, err, tt.want, "%sx%s", tt.w, tt.h)
 		require.NoError(t, f.Close())
 	}
@@ -179,13 +179,13 @@ func TestIntakeCutOffKeepsOthersOriginal(t *testing.T) {
 	cut := make(chan error, 1)
 
 	go func() {
-		_, err := s.Intake(ctx, bytes.NewReader(b))
+		_, err := s.Intake(ctx, bytes.NewReader(b), recorded)
 		cut <- err
 	}()
 
 	require.Eventually(t, func() bool { return exists(first) }, time.Minute, 10*time.Millisecond)
 
-	o, err := s.Intake(ctx, bytes.NewReader(b))
+	o, err := s.Intake(ctx, bytes.NewReader(b), recorded)
 	require.NoError(t, err)
 
 	require.NoError(t, os.WriteFile(fifo, []byte("go\n"), 0o600))
@@ -223,7 +223,7 @@ func TestIntakeEndsWithTheService(t *testing.T) {
 	upload := make(chan error, 1)
 
 	go func() {
-		_, err := s.Intake(t.Context(), f)
+		_, err := s.Intake(t.Context(), f, recorded)
 		upload <- err
 	}()
 
