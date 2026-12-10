@@ -20,6 +20,23 @@ func copyFixture(t *testing.T, name, dst string) {
 	require.NoError(t, os.WriteFile(dst, b, 0o600))
 }
 
+// The output is emptied of all the manifest does not name: never of the
+// masters.
+func TestBuildStaticSparesMasters(t *testing.T) {
+	t.Parallel()
+
+	out := t.TempDir()
+	src := filepath.Join(out, "masters")
+	require.NoError(t, os.Mkdir(src, dirPerm))
+	copyFixture(t, "upright.jpg", filepath.Join(src, "forside.jpg"))
+
+	for _, o := range []string{src, out} {
+		_, err := BuildStatic(context.Background(), src, o, "/static/photos/")
+		require.ErrorContains(t, err, "inside the output")
+		require.FileExists(t, filepath.Join(src, "forside.jpg"))
+	}
+}
+
 func TestBuildStatic(t *testing.T) {
 	t.Parallel()
 

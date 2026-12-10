@@ -24,6 +24,10 @@ const ManifestFile = "manifest.json"
 // already in out is current and is not built again; anything else in out is
 // deleted, so out holds exactly what the manifest names.
 func BuildStatic(ctx context.Context, src, out, urlPrefix string) (map[string]Ref, error) {
+	if within(src, out) {
+		return nil, fmt.Errorf("masters %s are inside the output %s, which is emptied of all but the build", src, out)
+	}
+
 	entries, err := os.ReadDir(src)
 	if err != nil {
 		return nil, fmt.Errorf("masters: %w", err)
@@ -165,6 +169,19 @@ func prune(out string, keep map[string]bool) error {
 	}
 
 	return nil
+}
+
+// within reports whether path is dir or below it.
+func within(path, dir string) bool {
+	p, err1 := filepath.Abs(path)
+	d, err2 := filepath.Abs(dir)
+	if err1 != nil || err2 != nil {
+		return true
+	}
+
+	rel, err := filepath.Rel(d, p)
+
+	return err == nil && filepath.IsLocal(rel)
 }
 
 // ParseManifest reads the manifest BuildStatic wrote.
