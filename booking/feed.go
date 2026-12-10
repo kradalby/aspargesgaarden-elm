@@ -165,6 +165,11 @@ func Open(cfg Config) *Feed {
 
 	registerGauges.Do(func() {
 		prometheus.MustRegister(metricLastRead, metricShown, metricEvents, metricTakenDays)
+
+		// At 0 from the start: a result first seen at 1 is no increase.
+		for _, r := range []string{resultOK, resultFetch, resultRefused} {
+			metricReads.WithLabelValues(r)
+		}
 	})
 
 	f := &Feed{cfg: cfg}

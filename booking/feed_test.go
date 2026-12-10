@@ -277,6 +277,13 @@ func TestRefusedReadsKeepTheCopyAndCountAsRefused(t *testing.T) {
 	assert.False(t, tf.shown(), "six refused reads in a row hide it")
 }
 
+// Every result is exported from Open, before any read, so the first of
+// one is an increase.
+func TestEveryResultIsExported(t *testing.T) {
+	newTestFeed(t)
+	assert.Equal(t, 3, testutil.CollectAndCount(metricReads))
+}
+
 func TestFeedRefusesHugeBodies(t *testing.T) {
 	tf := newTestFeed(t)
 	tf.body = feed(strings.Repeat("X-PAD:"+strings.Repeat("x", 1000)+"\n", MaxBody/1000))

@@ -552,8 +552,12 @@ Alerts for the calendar:
 time() - asparges_calendar_last_read_timestamp_seconds > 900
 # critical: the calendar is hidden
 asparges_calendar_shown == 0
-# warning: refused content, not just Google down (the journal says which event)
+# warning: refused content, not just Google down (the journal says which event);
+# every result starts at 0, but a refused first read after a start can be
+# the first sample, at 1
 increase(asparges_calendar_reads_total{result="refused"}[15m]) > 0
+  or (asparges_calendar_reads_total{result="refused"} > 0
+      unless asparges_calendar_reads_total{result="refused"} offset 15m)
 # warning: half the taken days gone since yesterday: cancellations, or a fault
 asparges_calendar_taken_dates < 0.5 * max_over_time(asparges_calendar_taken_dates[1d])
 # critical canary, on the host that sets calendarURL
