@@ -160,6 +160,9 @@ func (c Calendar) WeekendsAhead(months int) []WeekendMonths {
 		byMonth[i].Weekends = append(byMonth[i].Weekends, w)
 	}
 
+	// This month after its last weekend: no weekends, not all of them free.
+	byMonth = slices.DeleteFunc(byMonth, func(m WeekendMonths) bool { return len(m.Weekends) == 0 })
+
 	free := func(m WeekendMonths) bool {
 		return !slices.ContainsFunc(m.Weekends, func(w Weekend) bool { return !w.AllFree() })
 	}

@@ -76,6 +76,16 @@ func TestWeekendsAheadOnTheFirst(t *testing.T) {
 	assert.Equal(t, "August – september 2027", got[0].Name())
 }
 
+// Monday 30 November 2026: November has no weekend left, which is not
+// every one of them free.
+func TestWeekendsAheadAfterTheMonthsLast(t *testing.T) {
+	got := NewCalendar(days("2026-12-05"), noon("2026-11-30"), noon("2026-11-30")).WeekendsAhead(3)
+	require.Len(t, got, 2)
+	assert.Equal(t, "Desember 2026", got[0].Name())
+	assert.False(t, got[0].Folded())
+	assert.Equal(t, "Januar 2027", got[1].Name())
+}
+
 func TestWeekendDates(t *testing.T) {
 	assert.Equal(t, "30. april – 2. mai", Weekend{Friday: day("2027-04-30")}.Dates())
 	assert.Equal(t, "Ledig fredag og søndag", Weekend{Free: [3]bool{true, false, true}}.Status())
