@@ -327,7 +327,8 @@ const unusedPhotoAge = 7 * 24 * time.Hour
 const sweepEvery = 24 * time.Hour
 
 // sweepUnusedPhotos deletes unused photos at start and every sweepEvery.
-// Changed hands their sha256s to the photo store, which removes their files.
+// Changed hands the sha256s of every deleted photo whose files are not yet
+// gone to the photo store, which removes them.
 func sweepUnusedPhotos(ctx context.Context, log *slog.Logger, store *site.Store, srv *server.Server) error {
 	t := time.NewTicker(sweepEvery)
 	defer t.Stop()
@@ -351,7 +352,17 @@ func sweepOnce(ctx context.Context, log *slog.Logger, store *site.Store, srv *se
 		log.ErrorContext(ctx, "delete unused photos", "err", err)
 	case len(gone) > 0:
 		log.InfoContext(ctx, "deleted unused photos", "count", len(gone), "sha256", gone)
-		srv.Changed(gone...)
+	}
+
+	// These and every deleted photo whose files a restart or a failed
+	// removal left behind.
+	pending, err := store.DeletedPhotos(ctx)
+	if err != nil && ctx.Err() == nil {
+		log.ErrorContext(ctx, "list deleted photos", "err", err)
+	}
+
+	if len(pending) > 0 {
+		srv.Changed(pending...)
 	}
 }
 

@@ -447,6 +447,7 @@ func TestForgetDeletedPhoto(t *testing.T) {
 
 	require.NoDirExists(t, s.photoDir(p.SHA256))
 	require.NoFileExists(t, s.originalPath(p.SHA256, p.MIME))
+	require.Equal(t, []string{p.SHA256}, cat.forgotten, "the catalogue hears the files are gone")
 
 	for _, d := range []string{"originals", "variants/v1"} {
 		entries, err := os.ReadDir(filepath.Join(s.root, d))

@@ -331,7 +331,13 @@ func (s *Store) forget(ctx context.Context, sha string) error {
 	_ = os.Remove(filepath.Dir(s.photoDir(sha)))
 	_ = os.Remove(dir)
 
-	return errors.Join(errs...)
+	if err := errors.Join(errs...); err != nil {
+		return err
+	}
+
+	// Still under the lock: no upload can store these bytes again before
+	// the catalogue hears they are gone.
+	return s.cat.Forgotten(ctx, sha)
 }
 
 // previewSpec is the Full JPEG the crop tool shows. JPEG because the

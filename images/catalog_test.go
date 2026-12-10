@@ -19,7 +19,8 @@ type fakeCatalog struct {
 	err    error
 	// onPhoto runs once, in the next Photo lookup once it has read the
 	// catalogue: what the admin does while the queue works.
-	onPhoto func(sha string)
+	onPhoto   func(sha string)
+	forgotten []string
 }
 
 func newFakeCatalog() *fakeCatalog { return &fakeCatalog{photos: map[string]Photo{}} }
@@ -56,6 +57,14 @@ func (c *fakeCatalog) Photo(_ context.Context, sha string) (Photo, error) {
 	}
 
 	return p, nil
+}
+
+func (c *fakeCatalog) Forgotten(_ context.Context, sha string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.forgotten = append(c.forgotten, sha)
+
+	return nil
 }
 
 func (c *fakeCatalog) Photos(context.Context) ([]Photo, error) {

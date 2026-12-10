@@ -59,3 +59,13 @@ func (c catalog) Photos(ctx context.Context) ([]images.Photo, error) {
 
 	return out, nil
 }
+
+// Forgotten tells the catalogue that the files of a deleted photo are gone,
+// so DeletedPhotos stops naming it.
+func (c catalog) Forgotten(ctx context.Context, sha256 string) error {
+	if err := c.s.db.Queries().ForgetDeletedPhoto(ctx, sha256); err != nil {
+		return fmt.Errorf("forgetting deleted photo %s: %w", sha256, err)
+	}
+
+	return nil
+}

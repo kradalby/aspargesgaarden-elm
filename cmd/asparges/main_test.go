@@ -290,6 +290,211 @@ func TestSweepUnusedPhotos(t *testing.T) {
 	require.NoError(t, <-done)
 }
 
+// sweepWorld is a serve's image side over one data folder: the photo store
+// with its worker running, and the server whose Changed feeds it. stop is a
+// restart's first half; a new world over the same folder is its second.
+type sweepWorld struct {
+	store *site.Store
+	imgs  *images.Store
+	srv   *server.Server
+	stop  func()
+}
+
+func newSweepWorld(t *testing.T, dir string, store *site.Store, now func() time.Time) *sweepWorld {
+	t.Helper()
+
+	imgs, err := images.New(dir, store.Catalog())
+	require.NoError(t, err)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+
+	go func() { done <- imgs.Run(ctx) }()
+
+	w := &sweepWorld{
+		store: store,
+		imgs:  imgs,
+		srv:   server.New(server.Config{BaseURL: "http://127.0.0.1:8090", Dev: true, Store: store, Images: imgs, Now: now}),
+	}
+
+	var stopped bool
+
+	w.stop = func() {
+		if stopped {
+			return
+		}
+
+		stopped = true
+
+		cancel()
+		require.NoError(t, <-done)
+		require.NoError(t, imgs.Close())
+	}
+	t.Cleanup(w.stop)
+
+	return w
+}
+
+// upload stores testdata/name as the admin does.
+func (w *sweepWorld) upload(t *testing.T, name string) site.Photo {
+	t.Helper()
+
+	f, err := os.Open(filepath.Join("..", "..", "images", "testdata", name))
+	require.NoError(t, err)
+	defer f.Close()
+
+	var p site.Photo
+
+	_, err = w.imgs.Intake(t.Context(), f, func(o images.Original) (err error) {
+		p, _, err = w.store.AddPhoto(t.Context(), site.Photo{SHA256: o.SHA256, MIME: o.MIME, Width: o.Width, Height: o.Height})
+
+		return err
+	})
+	require.NoError(t, err)
+	w.srv.Changed(p.SHA256)
+
+	return p
+}
+
+// ready waits for the worker to have built p, and so to have done
+// everything asked of it before.
+func (w *sweepWorld) ready(t *testing.T, p site.Photo) {
+	t.Helper()
+
+	require.Eventually(t, func() bool {
+		st, err := w.imgs.Status(t.Context(), p.SHA256)
+		return err == nil && st.State == images.StateReady
+	}, time.Minute, 20*time.Millisecond)
+}
+
+func pending(t *testing.T, store *site.Store) []string {
+	t.Helper()
+
+	shas, err := store.DeletedPhotos(t.Context())
+	require.NoError(t, err)
+
+	return shas
+}
+
+// A deleted photo's files go even when the worker never heard of the
+// delete, a restart having come first: only the delete's own record leads
+// the sweep at start to them. They stay while an upload of the same bytes
+// writes its row, and once that row is back.
+func TestSweepFinishesDeletesCutShort(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		// after the restart, before the sweep
+		then func(t *testing.T, w *sweepWorld) site.Photo
+		gone bool
+	}{
+		{name: "deleted, restarted", gone: true},
+		{
+			name: "deleted, restarted, uploaded again",
+			then: func(t *testing.T, w *sweepWorld) site.Photo {
+				t.Helper()
+				return w.upload(t, "upright.jpg")
+			},
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+
+			d, err := db.Open(t.Context(), filepath.Join(dir, "asparges.db"))
+			require.NoError(t, err)
+			t.Cleanup(func() { _ = d.Close() })
+
+			clock := &e2eClock{}
+			store := site.NewStore(d, clock.now)
+
+			w := newSweepWorld(t, dir, store, clock.now)
+			p := w.upload(t, "upright.jpg")
+			w.ready(t, p)
+
+			_, err = store.RemovePhoto(t.Context(), p.ID) // and no Changed: the restart came first
+			require.NoError(t, err)
+			require.Equal(t, []string{p.SHA256}, pending(t, store))
+			w.stop()
+
+			w = newSweepWorld(t, dir, store, clock.now)
+			if tt.then != nil {
+				p = tt.then(t, w)
+			}
+
+			sweepOnce(t.Context(), slog.New(slog.DiscardHandler), store, w.srv)
+
+			orig := filepath.Join(dir, "originals", p.SHA256[:2], p.SHA256+".jpg")
+			if tt.gone {
+				require.Eventually(t, func() bool {
+					_, err := os.Stat(orig)
+					return errors.Is(err, fs.ErrNotExist) && len(pending(t, store)) == 0
+				}, time.Minute, 20*time.Millisecond, "the files go, and with them the record")
+
+				return
+			}
+
+			w.ready(t, w.upload(t, "p3.jpg")) // the worker is past everything before it
+			require.FileExists(t, orig)
+			require.Empty(t, pending(t, store))
+		})
+	}
+
+	// The sweep runs while an upload of the deleted bytes waits to write its
+	// row: the worker leaves the files to it, and its row ends the record.
+	t.Run("deleted, restarted, swept while uploaded again", func(t *testing.T) {
+		dir := t.TempDir()
+
+		d, err := db.Open(t.Context(), filepath.Join(dir, "asparges.db"))
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = d.Close() })
+
+		clock := &e2eClock{}
+		store := site.NewStore(d, clock.now)
+
+		w := newSweepWorld(t, dir, store, clock.now)
+		p := w.upload(t, "upright.jpg")
+		w.ready(t, p)
+		_, err = store.RemovePhoto(t.Context(), p.ID)
+		require.NoError(t, err)
+		w.stop()
+
+		w = newSweepWorld(t, dir, store, clock.now)
+
+		f, err := os.Open(filepath.Join("..", "..", "images", "testdata", "upright.jpg"))
+		require.NoError(t, err)
+		defer f.Close()
+
+		writing, release := make(chan struct{}), make(chan struct{})
+		uploaded := make(chan error, 1)
+
+		go func() {
+			_, err := w.imgs.Intake(t.Context(), f, func(o images.Original) error {
+				close(writing)
+				<-release
+
+				_, _, err := store.AddPhoto(t.Context(), site.Photo{SHA256: o.SHA256, MIME: o.MIME, Width: o.Width, Height: o.Height})
+
+				return err
+			})
+			uploaded <- err
+		}()
+
+		<-writing
+		sweepOnce(t.Context(), slog.New(slog.DiscardHandler), store, w.srv)
+		w.ready(t, w.upload(t, "p3.jpg"))
+
+		orig := filepath.Join(dir, "originals", p.SHA256[:2], p.SHA256+".jpg")
+		require.FileExists(t, orig, "the upload holds its files")
+		require.Equal(t, []string{p.SHA256}, pending(t, store), "nothing owns them yet")
+
+		close(release)
+		require.NoError(t, <-uploaded)
+		w.srv.Changed(p.SHA256)
+		w.ready(t, p)
+		require.FileExists(t, orig)
+		require.Empty(t, pending(t, store), "the row owns them")
+	})
+}
+
 // Under the unit's UMask=0007 litestream, in the group, can write the
 // database and the -wal and -shm SQLite makes beside it.
 // Whatever the umask, and whatever mode a seeded or restored database

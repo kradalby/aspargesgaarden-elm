@@ -112,6 +112,19 @@ func (s *Store) RemovePhoto(ctx context.Context, id int64) ([]Event, error) {
 	return usedBy, err
 }
 
+// DeletedPhotos names the deleted photos whose files may still be on disk:
+// a delete records its photo in its own transaction, and the photo store
+// clears it once the files are gone (Catalog). Handing these to the photo
+// store again finishes a removal a restart cut short.
+func (s *Store) DeletedPhotos(ctx context.Context) ([]string, error) {
+	shas, err := s.db.Queries().ListDeletedPhotos(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("listing deleted photos: %w", err)
+	}
+
+	return shas, nil
+}
+
 // DeleteUnusedPhotos deletes the photos no event and no gallery uses that
 // nobody uploaded, cropped, described or took out of use for age: uploads
 // for a form that was never saved, and photos an event or the gallery no
