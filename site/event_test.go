@@ -211,6 +211,7 @@ func TestSplitUndatedDraftFirst(t *testing.T) {
 func TestNextDate(t *testing.T) {
 	course := legacyEvents[10].event
 	market := legacyEvents[11].event
+	runAndDay := Event{Start: d("2026-06-04"), End: d("2026-06-06"), ExtraDates: []Date{d("2026-06-13")}}
 
 	tests := []struct {
 		name  string
@@ -224,6 +225,8 @@ func TestNextDate(t *testing.T) {
 		{"last course day", course, oslo("2026-11-29 09:00"), d("2026-11-29")},
 		{"course over", course, oslo("2026-11-30 09:00"), Date{}},
 		{"inside a run of days", market, oslo("2026-11-15 09:00"), d("2026-11-15")},
+		{"inside a run with a day after it", runAndDay, oslo("2026-06-05 09:00"), d("2026-06-05")},
+		{"between the run and its extra day", runAndDay, oslo("2026-06-07 09:00"), d("2026-06-13")},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -326,7 +326,12 @@ func (e Event) NextDate(now time.Time) Date {
 		return Date{}
 	}
 
+	// A run in progress comes before any extra date after it.
 	today := Today(now)
+	if !today.Before(e.Start) && !today.After(e.End) {
+		return today
+	}
+
 	for _, d := range slices.SortedFunc(slices.Values(e.days()), Date.Compare) {
 		if !d.Before(today) {
 			return d

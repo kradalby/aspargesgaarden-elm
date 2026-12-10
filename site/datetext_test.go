@@ -110,9 +110,17 @@ func TestDateLine(t *testing.T) {
 			want: "28. desember 2026, 4. januar og 11. januar 2027 kl. 18.00–20.00 på Aspargesgården",
 		},
 		{
-			name:  "extra days ignore the end day, as the old site did",
+			name:  "a run of days and a day after it",
 			event: Event{Start: d("2026-01-05"), End: d("2026-01-06"), ExtraDates: []Date{d("2026-02-02")}},
-			want:  "5. januar og 2. februar 2026 på Aspargesgården",
+			want:  "5.–6. januar og 2. februar 2026 på Aspargesgården",
+		},
+		{
+			name: "a run across a new year and days after it",
+			event: Event{
+				Start: d("2026-12-30"), End: d("2027-01-02"), ExtraDates: []Date{d("2027-01-09"), d("2028-01-08")},
+				StartTime: "10:00",
+			},
+			want: "30. desember 2026 – 2. januar, 9. januar 2027 og 8. januar 2028 kl. 10.00 på Aspargesgården",
 		},
 	}
 	for _, tt := range tests {
