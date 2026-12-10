@@ -1,6 +1,7 @@
 package site
 
 import (
+	"math"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -25,6 +26,7 @@ func TestCheckCrop(t *testing.T) {
 		{"empty", images.Card, images.Rect{W: 0, H: 10}, images.ErrCropOutside},
 		{"past right edge", images.Share, images.Rect{X: 3000, W: 1001, H: 10}, images.ErrCropOutside},
 		{"past bottom edge", images.Share, images.Rect{Y: 2000, W: 10, H: 1001}, images.ErrCropOutside},
+		{"x wraps past the right edge", images.Card, images.Rect{X: math.MaxInt - 5, W: 10, H: 10}, images.ErrCropOutside},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

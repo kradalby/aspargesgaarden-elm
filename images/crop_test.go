@@ -2,6 +2,7 @@ package images
 
 import (
 	"fmt"
+	"math"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -26,6 +27,8 @@ func TestValidateCrop(t *testing.T) {
 		{"card one past the bottom", Card, Rect{0, 501, 2000, 2500}, ErrCropOutside},
 		{"negative x", Card, Rect{-1, 0, 800, 1000}, ErrCropOutside},
 		{"zero size", Card, Rect{0, 0, 0, 0}, ErrCropOutside},
+		{"x wraps past the right edge", Card, Rect{math.MaxInt - 100, 0, 800, 1000}, ErrCropOutside},
+		{"y wraps past the bottom", Card, Rect{0, math.MaxInt - 100, 800, 1000}, ErrCropOutside},
 		{"card short by the slack at full height", Card, Rect{0, 0, 2424, 3000}, ErrCropOutside},
 		{"card under the minimum", Card, Rect{0, 0, 476, 595}, ErrTooSmall},
 		{"card at the minimum", Card, Rect{0, 0, 480, 600}, nil},

@@ -78,7 +78,7 @@ func ValidateCrop(k Kind, w, h int, r Rect) error {
 		return fmt.Errorf("%w: %q", ErrKind, k)
 	}
 
-	if r.X < 0 || r.Y < 0 || r.W <= 0 || r.H <= 0 || r.X+r.W > w || r.Y+r.H > h {
+	if !r.Within(w, h) {
 		return fmt.Errorf("%w: %+v in %dx%d", ErrCropOutside, r, w, h)
 	}
 

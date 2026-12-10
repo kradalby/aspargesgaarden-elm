@@ -74,7 +74,7 @@ func (p Photo) checkCrop(kind images.Kind, r images.Rect) error {
 		return fmt.Errorf("%w: %q", images.ErrKind, kind)
 	}
 
-	if r.X < 0 || r.Y < 0 || r.W <= 0 || r.H <= 0 || r.X+r.W > p.Width || r.Y+r.H > p.Height {
+	if !r.Within(p.Width, p.Height) {
 		return fmt.Errorf("%w: %+v in %dx%d", images.ErrCropOutside, r, p.Width, p.Height)
 	}
 

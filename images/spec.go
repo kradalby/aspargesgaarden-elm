@@ -105,6 +105,12 @@ type Rect struct {
 	X, Y, W, H int
 }
 
+// Within reports whether r lies inside a w×h photo. No sum: an origin near
+// the int limit must not wrap past the check.
+func (r Rect) Within(w, h int) bool {
+	return r.X >= 0 && r.Y >= 0 && r.W > 0 && r.H > 0 && r.W <= w && r.H <= h && r.X <= w-r.W && r.Y <= h-r.H
+}
+
 // ID names the crop in file names. A new crop gives new names, so a stale
 // picture can never be served under a current URL.
 func (r Rect) ID() string {
