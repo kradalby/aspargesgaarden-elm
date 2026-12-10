@@ -62,6 +62,7 @@ func (s *Server) preview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	st.Preview = true
 	now := s.cfg.Now()
 
 	var page *elem.Element

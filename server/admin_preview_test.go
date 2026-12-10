@@ -39,7 +39,11 @@ func TestAdminPreviewIncompleteDraft(t *testing.T) {
 	half := julemarked(main)
 	half["startTime"], half["end"], half["mainPhoto"] = "1", "2026-11-3", ref(main, "")
 
-	for name, form := range map[string]map[string]any{"empty": empty, "half typed": half} {
+	// Every day from year 1, were the page's structured data built.
+	endOnly := julemarked(main)
+	endOnly["start"], endOnly["end"] = "", "2026-11-15"
+
+	for name, form := range map[string]map[string]any{"empty": empty, "half typed": half, "end only": endOnly} {
 		for _, view := range []string{"page", "list"} {
 			t.Run(name+" "+view, func(t *testing.T) {
 				code, html := a.preview(t, view, form, 0)

@@ -16,6 +16,7 @@ var (
 	ErrSlugTaken         = errors.New("slug is already used that year")
 	ErrSlugFrozen        = errors.New("slug cannot change after first publish")
 	ErrEndBeforeStart    = errors.New("event ends before it starts")
+	ErrRunTooLong        = errors.New("event runs longer than MaxRunDays")
 	ErrExtraDate         = errors.New("extra dates must come after the start date, once each")
 	ErrTicketURL         = errors.New("ticket link must be an http or https address")
 	ErrTitleRequired     = errors.New("title is required")

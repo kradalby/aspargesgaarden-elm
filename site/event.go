@@ -68,6 +68,10 @@ func (e Event) Path() string {
 // SlugFrozen reports whether the address can no longer change.
 func (e Event) SlugFrozen() bool { return !e.PublishedAt.IsZero() }
 
+// MaxRunDays bounds a run of days from Start to End: a market or a course
+// lasts days or weeks, so a year is far beyond either.
+const MaxRunDays = 366
+
 // Revise applies the save rules to next, the edited version of prev (nil for
 // a new event), and returns what is to be stored. Status and publish time only
 // change through Publish and Unpublish. Until first publish the year follows
@@ -137,6 +141,12 @@ func (e Event) Validate() error {
 
 	if !e.End.IsZero() && (e.Start.IsZero() || e.End.Before(e.Start)) {
 		errs = append(errs, fieldErr(FieldEnd, ErrEndBeforeStart))
+	}
+
+	// Each day is a node of the page's structured data: a mistyped year must
+	// not make that hundreds of thousands.
+	if !e.Start.IsZero() && e.End.After(e.Start.AddDays(MaxRunDays)) {
+		errs = append(errs, fieldErr(FieldEnd, fmt.Errorf("%w: %s to %s", ErrRunTooLong, e.Start, e.End)))
 	}
 
 	// The times are each day's hours, so a day cannot end before it starts,

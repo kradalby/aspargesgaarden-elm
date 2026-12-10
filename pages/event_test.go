@@ -85,6 +85,12 @@ func TestEventDraftPreview(t *testing.T) {
 	undescribed := testPhoto('a', "")
 	got := Event(testSite, site.Event{Title: "Kladd", MainPhoto: &undescribed, ExtraPhotos: []site.Photo{undescribed}}, testNow).Render()
 	require.Equal(t, 2, strings.Count(got, `alt="`+fallbackAlt+`"`))
+
+	// An end typed before the start would be a run from year 1: a node a day.
+	preview := testSite
+	preview.Preview = true
+	endOnly := site.Event{Title: "Kladd", End: site.Date{Year: 2026, Month: 11, Day: 15}}
+	require.NotContains(t, Event(preview, endOnly, testNow).Render(), "application/ld+json")
 }
 
 func TestEventCancelled(t *testing.T) {

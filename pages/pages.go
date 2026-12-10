@@ -29,6 +29,9 @@ type Site struct {
 	// Calendar is the contact page's booking calendar; the zero value
 	// shows none.
 	Calendar booking.Calendar
+	// Preview is the admin's preview of a form, which drops every script:
+	// an event page then builds no structured data for it to drop.
+	Preview bool
 }
 
 // photoRef is what ui.Picture needs to show an uploaded photo as kind. A

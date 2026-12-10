@@ -68,6 +68,9 @@ problem p =
         ( "end_before_start", _ ) ->
             "Siste dag kan ikke være før første dag."
 
+        ( "run_too_long", _ ) ->
+            "Sjekk året på siste dag. Et arrangement kan vare i høyst ett år."
+
         ( "extra_date", _ ) ->
             "Ekstra datoer må komme etter første dag, og hver dato bare én gang."
 

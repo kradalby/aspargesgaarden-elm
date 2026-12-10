@@ -70,6 +70,7 @@ Any `4xx`/`5xx` from `/admin/api/` has this body:
 | `slug_taken`                                                               | 422         | `ErrSlugTaken`         | `slug`                               |                                                                                                                                                                              |
 | `slug_frozen`                                                              | 422         | `ErrSlugFrozen`        | `slug`                               |                                                                                                                                                                              |
 | `end_before_start`                                                         | 422         | `ErrEndBeforeStart`    | `end` or `endTime`                   | `end` when the last day is before the first; `endTime` when it is not after `startTime`, since the times are each day's.                                                     |
+| `run_too_long`                                                             | 422         | `ErrRunTooLong`        | `end`                                | The last day is more than a year (366 days, `site.MaxRunDays`) after the first: a mistyped year.                                                                             |
 | `extra_date`                                                               | 422         | `ErrExtraDate`         | `extraDates`                         |                                                                                                                                                                              |
 | `ticket_url`                                                               | 422         | `ErrTicketURL`         | `ticketUrl`                          |                                                                                                                                                                              |
 | `title_required`                                                           | 422         | `ErrTitleRequired`     | `title`                              |                                                                                                                                                                              |
@@ -373,7 +374,8 @@ falling back to the login name). In `--dev` it is `"Utvikler"`. `siteUrl` is
 
 `POST /admin/api/events` with EventInput → `201` Event (a new draft). `422`
 with the rule errors that apply to any stored event (`site.Event.Validate`
-for a draft: bad slug, bad date or time, end before start, bad extra date,
+for a draft: bad slug, bad date or time, end before start or over a year
+after it, bad extra date,
 bad ticket link, duplicate photo). A draft may lack a title, date and photo.
 
 `PUT /admin/api/events/{id}` with EventInput → `200` Event. Same rules; a

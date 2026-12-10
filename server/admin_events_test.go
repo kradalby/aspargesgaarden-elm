@@ -184,6 +184,11 @@ func TestAdminEventRules(t *testing.T) {
 			[]problem{{Code: "end_before_start", Field: "end"}},
 		},
 		{
+			"mistyped end year", func(f map[string]any) { f["end"] = "2206-11-15" },
+			http.StatusUnprocessableEntity,
+			[]problem{{Code: "run_too_long", Field: "end"}},
+		},
+		{
 			"end time before start time", func(f map[string]any) { f["end"], f["endTime"] = "", "11:00" },
 			http.StatusUnprocessableEntity,
 			[]problem{{Code: "end_before_start", Field: "endTime"}},

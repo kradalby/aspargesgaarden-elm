@@ -66,10 +66,12 @@ const descriptionRunes = 160
 // its title, and opens the description with when and where. A cancelled
 // event says so first: search results show these, not the page's notice.
 func eventMeta(s Site, e site.Event, ticketURL string) ui.Meta {
-	m := ui.Meta{
-		Title:  e.Title,
-		Path:   e.Path(),
-		JSONLD: seo.EventNodes(s.BaseURL, seo.EventInput{Event: e, Description: teaser(e), TicketURL: ticketURL}),
+	m := ui.Meta{Title: e.Title, Path: e.Path()}
+
+	// A preview's form is unchecked: its days could run from year 1, one
+	// node each.
+	if !s.Preview {
+		m.JSONLD = seo.EventNodes(s.BaseURL, seo.EventInput{Event: e, Description: teaser(e), TicketURL: ticketURL})
 	}
 
 	description := teaser(e)

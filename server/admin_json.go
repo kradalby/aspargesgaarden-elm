@@ -116,6 +116,7 @@ var codes = []struct {
 	{site.ErrSlugTaken, "slug_taken", http.StatusUnprocessableEntity, "slug"},
 	{site.ErrSlugFrozen, "slug_frozen", http.StatusUnprocessableEntity, "slug"},
 	{site.ErrEndBeforeStart, "end_before_start", http.StatusUnprocessableEntity, ""},
+	{site.ErrRunTooLong, "run_too_long", http.StatusUnprocessableEntity, "end"},
 	{site.ErrExtraDate, "extra_date", http.StatusUnprocessableEntity, "extraDates"},
 	{site.ErrTicketURL, "ticket_url", http.StatusUnprocessableEntity, "ticketUrl"},
 	{site.ErrTitleRequired, "title_required", http.StatusUnprocessableEntity, "title"},
