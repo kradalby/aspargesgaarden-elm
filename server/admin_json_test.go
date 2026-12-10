@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -13,6 +14,39 @@ import (
 	"github.com/kradalby/asparges/images"
 	"github.com/kradalby/asparges/site"
 )
+
+// A body is one JSON object: null would decode as an empty one and clear
+// every field it leaves out, and a second value would be taken unread.
+func TestReadJSON(t *testing.T) {
+	for _, tt := range []struct {
+		body string
+		ok   bool
+	}{
+		{`{"alt": "Låven"}`, true},
+		{" {\"alt\": \"Låven\"}\n", true},
+		{"null", false},
+		{"[]", false},
+		{`"Låven"`, false},
+		{`{"alt": "Låven"} {"alt": ""}`, false},
+		{`{"alt": "Låven"}}`, false},
+		{`{"alt": "Låven"}x`, false},
+	} {
+		r := httptest.NewRequest(http.MethodPut, "/admin/api/photos/1", strings.NewReader(tt.body))
+		r.Header.Set("Content-Type", "application/json")
+
+		var in struct {
+			Alt string `json:"alt"`
+		}
+
+		err := readJSON(httptest.NewRecorder(), r, &in)
+		if tt.ok {
+			require.NoError(t, err, tt.body)
+			require.Equal(t, "Låven", in.Alt)
+		} else {
+			require.ErrorIs(t, err, errBadRequest, tt.body)
+		}
+	}
+}
 
 func TestProblems(t *testing.T) {
 	tests := []struct {

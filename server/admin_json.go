@@ -1,9 +1,11 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"mime"
 	"net/http"
 
@@ -241,9 +243,10 @@ func (s *Server) writeJSON(w http.ResponseWriter, r *http.Request, status int, v
 	_, _ = w.Write(b)
 }
 
-// readJSON decodes a JSON body into v. Only application/json is read: a
-// cross-site form cannot send it without the browser asking first, which
-// backs up the origin check.
+// readJSON decodes a JSON body, one object and nothing after it, into v.
+// Only application/json is read: a cross-site form cannot send it without
+// the browser asking first, which backs up the origin check. null would
+// decode as an empty object, clearing every field it leaves out.
 func readJSON(w http.ResponseWriter, r *http.Request, v any) error {
 	mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mt != "application/json" {
@@ -251,8 +254,22 @@ func readJSON(w http.ResponseWriter, r *http.Request, v any) error {
 	}
 
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxJSONBody))
-	if err := dec.Decode(v); err != nil {
+
+	var raw json.RawMessage
+	if err := dec.Decode(&raw); err != nil {
 		// Text, not a wrap: the decoder's error is no rule of its own.
+		return fmt.Errorf("%w: %s", errBadRequest, err.Error())
+	}
+
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return fmt.Errorf("%w: more after the body", errBadRequest)
+	}
+
+	if !bytes.HasPrefix(raw, []byte("{")) {
+		return fmt.Errorf("%w: not an object", errBadRequest)
+	}
+
+	if err := json.Unmarshal(raw, v); err != nil {
 		return fmt.Errorf("%w: %s", errBadRequest, err.Error())
 	}
 
