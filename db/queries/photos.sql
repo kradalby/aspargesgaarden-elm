@@ -23,7 +23,7 @@ SELECT * FROM photos WHERE id IN (sqlc.slice('ids'));
 
 -- name: UpdatePhotoMeta :execrows
 UPDATE photos
-SET alt = ?, caption = ?, photographer_id = ?, updated_at = ?
+SET alt = ?, caption = ?, photographer_id = ?, updated_at = ?, version = version + 1
 WHERE id = ?;
 
 -- name: TouchPhoto :exec
@@ -97,3 +97,10 @@ WHERE id IN (sqlc.slice('ids'))
 -- name: TouchGallery :exec
 -- A photo gone from the gallery changes its page, though no row left says so.
 UPDATE gallery_photos SET updated_at = ?;
+
+-- name: ListDeletedPhotos :many
+-- Photos deleted whose files the photo store has not removed yet.
+SELECT sha256 FROM deleted_photos ORDER BY sha256;
+
+-- name: ForgetDeletedPhoto :exec
+DELETE FROM deleted_photos WHERE sha256 = ?;

@@ -8,6 +8,10 @@ import (
 	"database/sql"
 )
 
+type DeletedPhoto struct {
+	Sha256 string `db:"sha256"`
+}
+
 type Event struct {
 	ID            int64         `db:"id"`
 	Year          sql.NullInt64 `db:"year"`
@@ -29,6 +33,7 @@ type Event struct {
 	CreatedAt     int64         `db:"created_at"`
 	UpdatedAt     int64         `db:"updated_at"`
 	SlugFromTitle int64         `db:"slug_from_title"`
+	Version       int64         `db:"version"`
 }
 
 type EventDate struct {
@@ -60,6 +65,7 @@ type Photo struct {
 	CreatedAt      int64         `db:"created_at"`
 	UpdatedAt      int64         `db:"updated_at"`
 	Caption        string        `db:"caption"`
+	Version        int64         `db:"version"`
 }
 
 type PhotoCrop struct {

@@ -24,11 +24,15 @@ var dbSchema string
 
 // schema is the squibble migration target. Schema changes append
 // {Source, Target, Apply} rules whose digests chain to the hash of schema.sql.
-// Squibble's digest sees columns only: a rule must also make every changed
-// CHECK, key and index, or production silently keeps the old ones. Each
-// change keeps the schema it replaces as testdata/schema-<digest>.sql, and
-// TestMigratedEqualsFresh fails until a database made from every one of them
-// migrates to exactly what a fresh one holds.
+// Squibble's digest sees columns and the text of indexes and triggers, never
+// a table's own text: a rule must also make every changed CHECK, key and
+// index, or production silently keeps the old ones. A change to a table's
+// text alone (a CHECK, a key, AUTOINCREMENT) leaves the digest as it was, so
+// squibble finds nothing to do and no rule runs: make it with a change the
+// digest sees, a column, an index or a trigger. Each change keeps the schema
+// it replaces as testdata/schema-<digest>.sql, and TestMigratedEqualsFresh
+// fails until a database made from every one of them migrates to exactly
+// what a fresh one holds, rows included.
 //
 // IgnoreTables keeps litestream's bookkeeping tables out of the digest:
 // litestream replicates this database and creates them at runtime, and
@@ -73,6 +77,132 @@ DROP TABLE event_photos_old;
 CREATE UNIQUE INDEX event_photos_one_main ON event_photos (event_id) WHERE role = 'main';
 CREATE UNIQUE INDEX event_photos_one_poster ON event_photos (event_id) WHERE role = 'poster';
 CREATE INDEX event_photos_photo ON event_photos (photo_id);`),
+		},
+		{
+			Source: "2df1c5197beb555486fb86cb626527dbc64db44a4eb3d89b35012ba2ec48fc55",
+			Target: "a4115cf1af46d882b9b43947c40a7723f38408e9aa4a8320eb9dd5329de21771",
+			// AUTOINCREMENT needs a new table. Renaming events and photos
+			// points their children's keys at the old ones, so each child is
+			// rebuilt against the new before the old are dropped: dropping a
+			// parent still referenced would cascade its rows away. Ids
+			// count on from the highest kept: one deleted before this rule,
+			// above it, can be handed out once more.
+			Apply: squibble.Exec(`ALTER TABLE events RENAME TO events_old;
+ALTER TABLE photos RENAME TO photos_old;
+CREATE TABLE events (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    year         INTEGER,
+    slug         TEXT    NOT NULL DEFAULT ''
+        CHECK (slug NOT GLOB '*[^a-z0-9-]*'),
+    title        TEXT    NOT NULL DEFAULT '',
+    summary      TEXT    NOT NULL DEFAULT '',
+    body_md      TEXT    NOT NULL DEFAULT '',
+    start_date   TEXT    NOT NULL DEFAULT ''
+        CHECK (start_date = '' OR date(start_date) IS start_date),
+    start_time   TEXT    NOT NULL DEFAULT ''
+        CHECK (start_time = '' OR (start_time GLOB '[0-2][0-9]:[0-5][0-9]' AND start_time < '24:00')),
+    end_date     TEXT    NOT NULL DEFAULT ''
+        CHECK (end_date = '' OR (date(end_date) IS end_date AND end_date >= start_date)),
+    end_time     TEXT    NOT NULL DEFAULT ''
+        CHECK (end_time = '' OR (end_time GLOB '[0-2][0-9]:[0-5][0-9]' AND end_time < '24:00')),
+    price_text   TEXT    NOT NULL DEFAULT '',
+    ticket_url   TEXT    NOT NULL DEFAULT '',
+    show_in_menu INTEGER NOT NULL DEFAULT 0 CHECK (show_in_menu IN (0, 1)),
+    menu_label   TEXT    NOT NULL DEFAULT '',
+    status       TEXT    NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published')),
+    cancelled    INTEGER NOT NULL DEFAULT 0 CHECK (cancelled IN (0, 1)),
+    published_at INTEGER,
+    created_at   INTEGER NOT NULL,
+    updated_at   INTEGER NOT NULL,
+    slug_from_title INTEGER NOT NULL DEFAULT 0 CHECK (slug_from_title IN (0, 1)),
+    version      INTEGER NOT NULL DEFAULT 1 CHECK (version > 0),
+    CHECK (status = 'draft' OR (
+        published_at IS NOT NULL AND year IS NOT NULL
+        AND slug <> '' AND trim(title) <> '' AND start_date <> ''
+    ))
+);
+INSERT INTO events (id, year, slug, title, summary, body_md, start_date, start_time, end_date, end_time,
+        price_text, ticket_url, show_in_menu, menu_label, status, cancelled, published_at, created_at,
+        updated_at, slug_from_title)
+    SELECT id, year, slug, title, summary, body_md, start_date, start_time, end_date, end_time,
+        price_text, ticket_url, show_in_menu, menu_label, status, cancelled, published_at, created_at,
+        updated_at, slug_from_title
+    FROM events_old;
+CREATE TABLE photos (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    sha256          TEXT    NOT NULL UNIQUE
+        CHECK (length(sha256) = 64 AND sha256 NOT GLOB '*[^0-9a-f]*'),
+    mime            TEXT    NOT NULL CHECK (mime <> ''),
+    width           INTEGER NOT NULL CHECK (width > 0),
+    height          INTEGER NOT NULL CHECK (height > 0),
+    alt             TEXT    NOT NULL DEFAULT '',
+    photographer_id INTEGER REFERENCES photographers (id),
+    created_at      INTEGER NOT NULL,
+    updated_at      INTEGER NOT NULL,
+    caption         TEXT    NOT NULL DEFAULT '',
+    version         INTEGER NOT NULL DEFAULT 1 CHECK (version > 0)
+);
+INSERT INTO photos (id, sha256, mime, width, height, alt, photographer_id, created_at, updated_at, caption)
+    SELECT id, sha256, mime, width, height, alt, photographer_id, created_at, updated_at, caption
+    FROM photos_old;
+ALTER TABLE event_dates RENAME TO event_dates_old;
+CREATE TABLE event_dates (
+    event_id INTEGER NOT NULL REFERENCES events (id) ON DELETE CASCADE,
+    date     TEXT    NOT NULL CHECK (date(date) IS date),
+    PRIMARY KEY (event_id, date)
+) WITHOUT ROWID;
+INSERT INTO event_dates (event_id, date) SELECT event_id, date FROM event_dates_old;
+DROP TABLE event_dates_old;
+ALTER TABLE photo_crops RENAME TO photo_crops_old;
+CREATE TABLE photo_crops (
+    photo_id INTEGER NOT NULL REFERENCES photos (id) ON DELETE CASCADE,
+    kind     TEXT    NOT NULL CHECK (kind IN ('card', 'banner', 'share')),
+    x        INTEGER NOT NULL CHECK (x >= 0),
+    y        INTEGER NOT NULL CHECK (y >= 0),
+    w        INTEGER NOT NULL CHECK (w > 0),
+    h        INTEGER NOT NULL CHECK (h > 0),
+    PRIMARY KEY (photo_id, kind)
+) WITHOUT ROWID;
+INSERT INTO photo_crops (photo_id, kind, x, y, w, h) SELECT photo_id, kind, x, y, w, h FROM photo_crops_old;
+DROP TABLE photo_crops_old;
+ALTER TABLE event_photos RENAME TO event_photos_old;
+CREATE TABLE event_photos (
+    event_id INTEGER NOT NULL REFERENCES events (id) ON DELETE CASCADE,
+    photo_id INTEGER NOT NULL REFERENCES photos (id),
+    role     TEXT    NOT NULL CHECK (role IN ('main', 'extra', 'poster')),
+    position INTEGER NOT NULL CHECK (position >= 0),
+    PRIMARY KEY (event_id, photo_id),
+    UNIQUE (event_id, position)
+) WITHOUT ROWID;
+INSERT INTO event_photos (event_id, photo_id, role, position)
+    SELECT event_id, photo_id, role, position FROM event_photos_old;
+DROP TABLE event_photos_old;
+ALTER TABLE gallery_photos RENAME TO gallery_photos_old;
+CREATE TABLE gallery_photos (
+    photo_id   INTEGER PRIMARY KEY REFERENCES photos (id),
+    position   INTEGER NOT NULL UNIQUE CHECK (position >= 0),
+    updated_at INTEGER NOT NULL
+);
+INSERT INTO gallery_photos (photo_id, position, updated_at)
+    SELECT photo_id, position, updated_at FROM gallery_photos_old;
+DROP TABLE gallery_photos_old;
+DROP TABLE events_old;
+DROP TABLE photos_old;
+CREATE UNIQUE INDEX events_year_slug ON events (year, slug) WHERE slug <> '';
+CREATE INDEX events_slug ON events (slug, start_date);
+CREATE INDEX photos_photographer ON photos (photographer_id);
+CREATE UNIQUE INDEX event_photos_one_main ON event_photos (event_id) WHERE role = 'main';
+CREATE UNIQUE INDEX event_photos_one_poster ON event_photos (event_id) WHERE role = 'poster';
+CREATE INDEX event_photos_photo ON event_photos (photo_id);
+CREATE TABLE deleted_photos (
+    sha256 TEXT PRIMARY KEY
+) WITHOUT ROWID;
+CREATE TRIGGER photos_deleted AFTER DELETE ON photos BEGIN
+    INSERT OR IGNORE INTO deleted_photos (sha256) VALUES (old.sha256);
+END;
+CREATE TRIGGER photos_restored AFTER INSERT ON photos BEGIN
+    DELETE FROM deleted_photos WHERE sha256 = new.sha256;
+END;`),
 		},
 	},
 }

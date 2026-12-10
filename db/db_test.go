@@ -307,6 +307,74 @@ func TestPhotographers(t *testing.T) {
 	require.EqualValues(t, 1, n)
 }
 
+// A stale screen that names a deleted row must not reach a newer one.
+func TestIDsAreNotReused(t *testing.T) {
+	q := openTest(t).Queries()
+	ctx := t.Context()
+
+	e, err := q.CreateEvent(ctx, draft(0, ""))
+	require.NoError(t, err)
+	_, err = q.DeleteEvent(ctx, e)
+	require.NoError(t, err)
+	again, err := q.CreateEvent(ctx, draft(0, ""))
+	require.NoError(t, err)
+	require.Greater(t, again, e)
+
+	p, err := q.CreatePhoto(ctx, photo(1))
+	require.NoError(t, err)
+	_, err = q.DeletePhoto(ctx, p)
+	require.NoError(t, err)
+	p2, err := q.CreatePhoto(ctx, photo(2))
+	require.NoError(t, err)
+	require.Greater(t, p2, p)
+}
+
+// Every way a photo row goes records it, in the same transaction, until
+// the photo store has removed its files; uploaded again, it is no longer
+// deleted.
+func TestDeletedPhotosAreRecorded(t *testing.T) {
+	d := openTest(t)
+	q := d.Queries()
+	ctx := t.Context()
+
+	removed, err := q.CreatePhoto(ctx, photo(1))
+	require.NoError(t, err)
+	inGallery, err := q.CreatePhoto(ctx, photo(2))
+	require.NoError(t, err)
+	require.NoError(t, q.InsertGalleryPhoto(ctx, dbsqlc.InsertGalleryPhotoParams{PhotoID: inGallery}))
+	_, err = q.CreatePhoto(ctx, photo(3))
+	require.NoError(t, err)
+
+	_, err = q.DeletePhoto(ctx, removed)
+	require.NoError(t, err)
+
+	gone, err := q.DeleteUnusedPhotos(ctx, 1)
+	require.NoError(t, err)
+	require.Equal(t, []string{photo(3).Sha256}, gone)
+
+	deleted, err := q.ListDeletedPhotos(ctx)
+	require.NoError(t, err)
+	require.Equal(t, []string{photo(1).Sha256, photo(3).Sha256}, deleted)
+
+	// A delete that rolls back records nothing.
+	boom := errors.New("boom")
+	require.ErrorIs(t, d.InTx(ctx, func(q *dbsqlc.Queries) error {
+		_, err := q.DeleteGalleryPhoto(ctx, inGallery)
+		require.NoError(t, err)
+		_, err = q.DeletePhoto(ctx, inGallery)
+		require.NoError(t, err)
+		return boom
+	}), boom)
+
+	_, err = q.CreatePhoto(ctx, photo(1))
+	require.NoError(t, err)
+	require.NoError(t, q.ForgetDeletedPhoto(ctx, photo(3).Sha256))
+
+	deleted, err = q.ListDeletedPhotos(ctx)
+	require.NoError(t, err)
+	require.Empty(t, deleted)
+}
+
 func TestInTxRollsBack(t *testing.T) {
 	d := openTest(t)
 	boom := errors.New("boom")
@@ -367,6 +435,13 @@ func TestMigratedEqualsFresh(t *testing.T) {
 			defer rows.Close()
 			require.False(t, rows.Next(), "a migrated row points at a missing one")
 			require.NoError(t, rows.Err())
+
+			// Ids continue after the largest carried across.
+			_, err = d.Queries().DeleteEvent(t.Context(), 9)
+			require.NoError(t, err)
+			id, err := d.Queries().CreateEvent(t.Context(), draft(0, ""))
+			require.NoError(t, err)
+			require.EqualValues(t, 10, id)
 		})
 	}
 }
@@ -402,18 +477,18 @@ var seeded = tableRows{
 		{
 			ID: 7, Year: sql.NullInt64{Int64: 2026, Valid: true}, Slug: "julemarked", Title: "Julemarked",
 			StartDate: "2026-11-14", Status: "published", PublishedAt: sql.NullInt64{Int64: 100, Valid: true},
-			CreatedAt: 50, UpdatedAt: 100,
+			CreatedAt: 50, UpdatedAt: 100, Version: 1,
 		},
-		{ID: 9, CreatedAt: 60, UpdatedAt: 61, Status: "draft"},
+		{ID: 9, CreatedAt: 60, UpdatedAt: 61, Status: "draft", Version: 1},
 	},
 	Dates:         []dbsqlc.EventDate{{EventID: 7, Date: "2026-11-21"}},
 	Photographers: []dbsqlc.Photographer{{ID: 3, Name: "Ola", NameKey: "ola", Url: "https://ola.example"}},
 	Photos: []dbsqlc.Photo{
 		{
 			ID: 12, Sha256: strings.Repeat("1", 64), Mime: "image/jpeg", Width: 4000, Height: 3000, Alt: "Låven",
-			PhotographerID: sql.NullInt64{Int64: 3, Valid: true}, CreatedAt: 10, UpdatedAt: 20,
+			PhotographerID: sql.NullInt64{Int64: 3, Valid: true}, CreatedAt: 10, UpdatedAt: 20, Version: 1,
 		},
-		{ID: 13, Sha256: strings.Repeat("2", 64), Mime: "image/png", Width: 800, Height: 600, CreatedAt: 11, UpdatedAt: 21},
+		{ID: 13, Sha256: strings.Repeat("2", 64), Mime: "image/png", Width: 800, Height: 600, CreatedAt: 11, UpdatedAt: 21, Version: 1},
 	},
 	Crops: []dbsqlc.PhotoCrop{{PhotoID: 12, Kind: "card", X: 1, Y: 2, W: 2400, H: 3000}},
 	EventPhotos: []dbsqlc.EventPhoto{

@@ -106,7 +106,7 @@ func (q *Queries) DeleteEventPhotos(ctx context.Context, eventID int64) error {
 }
 
 const getEvent = `-- name: GetEvent :one
-SELECT id, year, slug, title, summary, body_md, start_date, start_time, end_date, end_time, price_text, ticket_url, show_in_menu, menu_label, status, cancelled, published_at, created_at, updated_at, slug_from_title FROM events WHERE id = ?
+SELECT id, year, slug, title, summary, body_md, start_date, start_time, end_date, end_time, price_text, ticket_url, show_in_menu, menu_label, status, cancelled, published_at, created_at, updated_at, slug_from_title, version FROM events WHERE id = ?
 `
 
 func (q *Queries) GetEvent(ctx context.Context, id int64) (Event, error) {
@@ -133,12 +133,13 @@ func (q *Queries) GetEvent(ctx context.Context, id int64) (Event, error) {
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.SlugFromTitle,
+		&i.Version,
 	)
 	return i, err
 }
 
 const getNewestPublishedEventBySlug = `-- name: GetNewestPublishedEventBySlug :one
-SELECT id, year, slug, title, summary, body_md, start_date, start_time, end_date, end_time, price_text, ticket_url, show_in_menu, menu_label, status, cancelled, published_at, created_at, updated_at, slug_from_title FROM events
+SELECT id, year, slug, title, summary, body_md, start_date, start_time, end_date, end_time, price_text, ticket_url, show_in_menu, menu_label, status, cancelled, published_at, created_at, updated_at, slug_from_title, version FROM events
 WHERE status = 'published' AND slug = ?
 ORDER BY start_date DESC, id DESC
 LIMIT 1
@@ -169,12 +170,13 @@ func (q *Queries) GetNewestPublishedEventBySlug(ctx context.Context, slug string
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.SlugFromTitle,
+		&i.Version,
 	)
 	return i, err
 }
 
 const getPublishedEventByYearSlug = `-- name: GetPublishedEventByYearSlug :one
-SELECT id, year, slug, title, summary, body_md, start_date, start_time, end_date, end_time, price_text, ticket_url, show_in_menu, menu_label, status, cancelled, published_at, created_at, updated_at, slug_from_title FROM events
+SELECT id, year, slug, title, summary, body_md, start_date, start_time, end_date, end_time, price_text, ticket_url, show_in_menu, menu_label, status, cancelled, published_at, created_at, updated_at, slug_from_title, version FROM events
 WHERE status = 'published' AND year = ? AND slug = ?
 `
 
@@ -207,6 +209,7 @@ func (q *Queries) GetPublishedEventByYearSlug(ctx context.Context, arg GetPublis
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.SlugFromTitle,
+		&i.Version,
 	)
 	return i, err
 }
@@ -357,7 +360,7 @@ func (q *Queries) ListEventPhotos(ctx context.Context, eventIds []int64) ([]Even
 }
 
 const listEvents = `-- name: ListEvents :many
-SELECT id, year, slug, title, summary, body_md, start_date, start_time, end_date, end_time, price_text, ticket_url, show_in_menu, menu_label, status, cancelled, published_at, created_at, updated_at, slug_from_title FROM events ORDER BY start_date DESC, id DESC
+SELECT id, year, slug, title, summary, body_md, start_date, start_time, end_date, end_time, price_text, ticket_url, show_in_menu, menu_label, status, cancelled, published_at, created_at, updated_at, slug_from_title, version FROM events ORDER BY start_date DESC, id DESC
 `
 
 // Every event, drafts included, for the admin overview.
@@ -391,6 +394,7 @@ func (q *Queries) ListEvents(ctx context.Context) ([]Event, error) {
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.SlugFromTitle,
+			&i.Version,
 		); err != nil {
 			return nil, err
 		}
@@ -406,7 +410,7 @@ func (q *Queries) ListEvents(ctx context.Context) ([]Event, error) {
 }
 
 const listPublishedEvents = `-- name: ListPublishedEvents :many
-SELECT id, year, slug, title, summary, body_md, start_date, start_time, end_date, end_time, price_text, ticket_url, show_in_menu, menu_label, status, cancelled, published_at, created_at, updated_at, slug_from_title FROM events WHERE status = 'published' ORDER BY start_date, id
+SELECT id, year, slug, title, summary, body_md, start_date, start_time, end_date, end_time, price_text, ticket_url, show_in_menu, menu_label, status, cancelled, published_at, created_at, updated_at, slug_from_title, version FROM events WHERE status = 'published' ORDER BY start_date, id
 `
 
 // Upcoming vs past depends on the clock and on the extra dates, so the split
@@ -441,6 +445,7 @@ func (q *Queries) ListPublishedEvents(ctx context.Context) ([]Event, error) {
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.SlugFromTitle,
+			&i.Version,
 		); err != nil {
 			return nil, err
 		}
@@ -456,7 +461,7 @@ func (q *Queries) ListPublishedEvents(ctx context.Context) ([]Event, error) {
 }
 
 const listPublishedMenuEvents = `-- name: ListPublishedMenuEvents :many
-SELECT id, year, slug, title, summary, body_md, start_date, start_time, end_date, end_time, price_text, ticket_url, show_in_menu, menu_label, status, cancelled, published_at, created_at, updated_at, slug_from_title FROM events
+SELECT id, year, slug, title, summary, body_md, start_date, start_time, end_date, end_time, price_text, ticket_url, show_in_menu, menu_label, status, cancelled, published_at, created_at, updated_at, slug_from_title, version FROM events
 WHERE status = 'published' AND show_in_menu = 1
 ORDER BY start_date, id
 `
@@ -491,6 +496,7 @@ func (q *Queries) ListPublishedMenuEvents(ctx context.Context) ([]Event, error) 
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.SlugFromTitle,
+			&i.Version,
 		); err != nil {
 			return nil, err
 		}
@@ -511,7 +517,7 @@ UPDATE events SET
     start_date = ?, start_time = ?, end_date = ?, end_time = ?,
     price_text = ?, ticket_url = ?, show_in_menu = ?, menu_label = ?,
     status = ?, cancelled = ?, published_at = ?, updated_at = ?,
-    slug_from_title = ?
+    slug_from_title = ?, version = version + 1
 WHERE id = ?
 `
 

@@ -119,6 +119,15 @@ func (q *Queries) DeleteUnusedPhotos(ctx context.Context, updatedAt int64) ([]st
 	return items, nil
 }
 
+const forgetDeletedPhoto = `-- name: ForgetDeletedPhoto :exec
+DELETE FROM deleted_photos WHERE sha256 = ?
+`
+
+func (q *Queries) ForgetDeletedPhoto(ctx context.Context, sha256 string) error {
+	_, err := q.db.ExecContext(ctx, forgetDeletedPhoto, sha256)
+	return err
+}
+
 const galleryUpdatedAt = `-- name: GalleryUpdatedAt :one
 SELECT CAST(coalesce(max(max(gallery_photos.updated_at), max(photos.updated_at)), 0) AS INTEGER)
 FROM gallery_photos
@@ -134,7 +143,7 @@ func (q *Queries) GalleryUpdatedAt(ctx context.Context) (int64, error) {
 }
 
 const getPhoto = `-- name: GetPhoto :one
-SELECT id, sha256, mime, width, height, alt, photographer_id, created_at, updated_at, caption FROM photos WHERE id = ?
+SELECT id, sha256, mime, width, height, alt, photographer_id, created_at, updated_at, caption, version FROM photos WHERE id = ?
 `
 
 func (q *Queries) GetPhoto(ctx context.Context, id int64) (Photo, error) {
@@ -151,6 +160,7 @@ func (q *Queries) GetPhoto(ctx context.Context, id int64) (Photo, error) {
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Caption,
+		&i.Version,
 	)
 	return i, err
 }
@@ -206,6 +216,34 @@ func (q *Queries) ListAllPhotoCrops(ctx context.Context) ([]PhotoCrop, error) {
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDeletedPhotos = `-- name: ListDeletedPhotos :many
+SELECT sha256 FROM deleted_photos ORDER BY sha256
+`
+
+// Photos deleted whose files the photo store has not removed yet.
+func (q *Queries) ListDeletedPhotos(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listDeletedPhotos)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var sha256 string
+		if err := rows.Scan(&sha256); err != nil {
+			return nil, err
+		}
+		items = append(items, sha256)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -359,7 +397,7 @@ func (q *Queries) ListPhotoEvents(ctx context.Context, photoID int64) ([]ListPho
 }
 
 const listPhotos = `-- name: ListPhotos :many
-SELECT id, sha256, mime, width, height, alt, photographer_id, created_at, updated_at, caption FROM photos ORDER BY id
+SELECT id, sha256, mime, width, height, alt, photographer_id, created_at, updated_at, caption, version FROM photos ORDER BY id
 `
 
 func (q *Queries) ListPhotos(ctx context.Context) ([]Photo, error) {
@@ -382,6 +420,7 @@ func (q *Queries) ListPhotos(ctx context.Context) ([]Photo, error) {
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Caption,
+			&i.Version,
 		); err != nil {
 			return nil, err
 		}
@@ -397,7 +436,7 @@ func (q *Queries) ListPhotos(ctx context.Context) ([]Photo, error) {
 }
 
 const listPhotosByID = `-- name: ListPhotosByID :many
-SELECT id, sha256, mime, width, height, alt, photographer_id, created_at, updated_at, caption FROM photos WHERE id IN (/*SLICE:ids*/?)
+SELECT id, sha256, mime, width, height, alt, photographer_id, created_at, updated_at, caption, version FROM photos WHERE id IN (/*SLICE:ids*/?)
 `
 
 func (q *Queries) ListPhotosByID(ctx context.Context, ids []int64) ([]Photo, error) {
@@ -430,6 +469,7 @@ func (q *Queries) ListPhotosByID(ctx context.Context, ids []int64) ([]Photo, err
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Caption,
+			&i.Version,
 		); err != nil {
 			return nil, err
 		}
@@ -515,7 +555,7 @@ func (q *Queries) TouchPhotographerPhotos(ctx context.Context, arg TouchPhotogra
 
 const updatePhotoMeta = `-- name: UpdatePhotoMeta :execrows
 UPDATE photos
-SET alt = ?, caption = ?, photographer_id = ?, updated_at = ?
+SET alt = ?, caption = ?, photographer_id = ?, updated_at = ?, version = version + 1
 WHERE id = ?
 `
 

@@ -1,7 +1,8 @@
 -- asparges schema: what a fresh database is made from. An existing one is
 -- changed only by the update rules in db.go, and squibble checks the result
--- against this file by its tables' columns alone; a changed CHECK, key or
--- index needs a rule of its own, which TestMigratedEqualsFresh holds to.
+-- against this file by its tables' columns and the text of its indexes and
+-- triggers, never a table's own text; a changed CHECK, key or index needs a
+-- rule of its own (see db.go), which TestMigratedEqualsFresh holds to.
 -- Rules that need more than one row live in site/; the checks here are the
 -- ones a bad write must never get past, whatever code path it comes from.
 --
@@ -16,8 +17,13 @@
 -- slug_from_title is 1 while the slug is made from the title and follows it
 -- until first publish; 0 once someone chose the slug (typed, or kept by a
 -- copy).
+--
+-- Ids of events and photos are never reused (AUTOINCREMENT): a request an
+-- admin sends from an old screen names a deleted row, never a newer one.
+-- version counts the saves an editor can collide on; a write names the
+-- version it was made from and is refused if it is not the stored one.
 CREATE TABLE events (
-    id           INTEGER PRIMARY KEY,
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
     year         INTEGER,
     slug         TEXT    NOT NULL DEFAULT ''
         CHECK (slug NOT GLOB '*[^a-z0-9-]*'),
@@ -42,6 +48,7 @@ CREATE TABLE events (
     created_at   INTEGER NOT NULL,
     updated_at   INTEGER NOT NULL,
     slug_from_title INTEGER NOT NULL DEFAULT 0 CHECK (slug_from_title IN (0, 1)),
+    version      INTEGER NOT NULL DEFAULT 1 CHECK (version > 0),
     CHECK (status = 'draft' OR (
         published_at IS NOT NULL AND year IS NOT NULL
         AND slug <> '' AND trim(title) <> '' AND start_date <> ''
@@ -75,9 +82,12 @@ CREATE TABLE photographers (
 -- photos is one uploaded original, named by the sha256 of its content; the
 -- file itself lives in originals/ and is never referenced by any other key.
 -- alt describes the photo for screen readers and search; caption is optional
--- text shown under it in the lightbox.
+-- text shown under it in the lightbox. version counts changes to alt,
+-- caption and credit, what an editor writes back; a crop, the same upload
+-- again or a photographer's new name leave it, so none of them makes an open
+-- form's save a conflict.
 CREATE TABLE photos (
-    id              INTEGER PRIMARY KEY,
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
     sha256          TEXT    NOT NULL UNIQUE
         CHECK (length(sha256) = 64 AND sha256 NOT GLOB '*[^0-9a-f]*'),
     mime            TEXT    NOT NULL CHECK (mime <> ''),
@@ -87,11 +97,28 @@ CREATE TABLE photos (
     photographer_id INTEGER REFERENCES photographers (id),
     created_at      INTEGER NOT NULL,
     updated_at      INTEGER NOT NULL,
-    caption         TEXT    NOT NULL DEFAULT ''
+    caption         TEXT    NOT NULL DEFAULT '',
+    version         INTEGER NOT NULL DEFAULT 1 CHECK (version > 0)
 );
 
 -- Without ON DELETE: a photographer credited on a photo cannot be deleted.
 CREATE INDEX photos_photographer ON photos (photographer_id);
+
+-- deleted_photos names each photo whose row is gone and whose files may not
+-- be yet. The trigger writes it in the delete's own transaction, whatever
+-- path deletes, so a restart cannot lose it; the photo store takes it out
+-- once the files are gone. The same photo uploaded again is not deleted.
+CREATE TABLE deleted_photos (
+    sha256 TEXT PRIMARY KEY
+) WITHOUT ROWID;
+
+CREATE TRIGGER photos_deleted AFTER DELETE ON photos BEGIN
+    INSERT OR IGNORE INTO deleted_photos (sha256) VALUES (old.sha256);
+END;
+
+CREATE TRIGGER photos_restored AFTER INSERT ON photos BEGIN
+    DELETE FROM deleted_photos WHERE sha256 = new.sha256;
+END;
 
 -- photo_crops holds one rectangle per crop kind, in source pixels. A photo
 -- without a crop of a kind is shown whole where that kind would be.

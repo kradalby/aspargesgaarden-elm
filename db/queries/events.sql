@@ -18,7 +18,7 @@ UPDATE events SET
     start_date = ?, start_time = ?, end_date = ?, end_time = ?,
     price_text = ?, ticket_url = ?, show_in_menu = ?, menu_label = ?,
     status = ?, cancelled = ?, published_at = ?, updated_at = ?,
-    slug_from_title = ?
+    slug_from_title = ?, version = version + 1
 WHERE id = ?;
 
 -- name: DeleteEvent :execrows
