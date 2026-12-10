@@ -344,6 +344,9 @@ func TestMigratedEqualsFresh(t *testing.T) {
 			raw, err := sql.Open("sqlite", path)
 			require.NoError(t, err)
 			require.NoError(t, (&squibble.Schema{Current: string(src)}).Apply(t.Context(), raw))
+			// The old schema is outside sqlc, which knows only today's.
+			_, err = raw.ExecContext(t.Context(), seedSQL)
+			require.NoError(t, err)
 			require.NoError(t, raw.Close())
 
 			d, err := Open(t.Context(), path)
@@ -353,8 +356,99 @@ func TestMigratedEqualsFresh(t *testing.T) {
 			if diff := cmp.Diff(fresh, schemaOf(t, d.sql)); diff != "" {
 				t.Errorf("migrated schema differs from a fresh one (-fresh +migrated):\n%s", diff)
 			}
+
+			if diff := cmp.Diff(seeded, rowsOf(t, d)); diff != "" {
+				t.Errorf("migration changed rows (-seeded +migrated):\n%s", diff)
+			}
+
+			// The schema catalog is outside sqlc; raw SQL in a test is the exception.
+			rows, err := d.sql.QueryContext(t.Context(), "PRAGMA foreign_key_check")
+			require.NoError(t, err)
+			defer rows.Close()
+			require.False(t, rows.Next(), "a migrated row points at a missing one")
+			require.NoError(t, rows.Err())
 		})
 	}
+}
+
+// seedSQL is rows linked as the site links them, in the columns every
+// schema in testdata has; a migration must carry each across.
+const seedSQL = `
+INSERT INTO events (id, year, slug, title, start_date, status, published_at, created_at, updated_at) VALUES
+    (7, 2026, 'julemarked', 'Julemarked', '2026-11-14', 'published', 100, 50, 100),
+    (9, NULL, '', '', '', 'draft', NULL, 60, 61);
+INSERT INTO event_dates (event_id, date) VALUES (7, '2026-11-21');
+INSERT INTO photographers (id, name, name_key, url) VALUES (3, 'Ola', 'ola', 'https://ola.example');
+INSERT INTO photos (id, sha256, mime, width, height, alt, photographer_id, created_at, updated_at) VALUES
+    (12, '1111111111111111111111111111111111111111111111111111111111111111', 'image/jpeg', 4000, 3000, 'Låven', 3, 10, 20),
+    (13, '2222222222222222222222222222222222222222222222222222222222222222', 'image/png', 800, 600, '', NULL, 11, 21);
+INSERT INTO photo_crops (photo_id, kind, x, y, w, h) VALUES (12, 'card', 1, 2, 2400, 3000);
+INSERT INTO event_photos (event_id, photo_id, role, position) VALUES (7, 12, 'main', 0), (7, 13, 'extra', 1);
+INSERT INTO gallery_photos (photo_id, position, updated_at) VALUES (13, 0, 30);`
+
+type tableRows struct {
+	Events        []dbsqlc.Event
+	Dates         []dbsqlc.EventDate
+	Photographers []dbsqlc.Photographer
+	Photos        []dbsqlc.Photo
+	Crops         []dbsqlc.PhotoCrop
+	EventPhotos   []dbsqlc.EventPhoto
+	Gallery       []int64
+}
+
+// seeded is seedSQL as today's schema holds it, new columns at their defaults.
+var seeded = tableRows{
+	Events: []dbsqlc.Event{
+		{
+			ID: 7, Year: sql.NullInt64{Int64: 2026, Valid: true}, Slug: "julemarked", Title: "Julemarked",
+			StartDate: "2026-11-14", Status: "published", PublishedAt: sql.NullInt64{Int64: 100, Valid: true},
+			CreatedAt: 50, UpdatedAt: 100,
+		},
+		{ID: 9, CreatedAt: 60, UpdatedAt: 61, Status: "draft"},
+	},
+	Dates:         []dbsqlc.EventDate{{EventID: 7, Date: "2026-11-21"}},
+	Photographers: []dbsqlc.Photographer{{ID: 3, Name: "Ola", NameKey: "ola", Url: "https://ola.example"}},
+	Photos: []dbsqlc.Photo{
+		{
+			ID: 12, Sha256: strings.Repeat("1", 64), Mime: "image/jpeg", Width: 4000, Height: 3000, Alt: "Låven",
+			PhotographerID: sql.NullInt64{Int64: 3, Valid: true}, CreatedAt: 10, UpdatedAt: 20,
+		},
+		{ID: 13, Sha256: strings.Repeat("2", 64), Mime: "image/png", Width: 800, Height: 600, CreatedAt: 11, UpdatedAt: 21},
+	},
+	Crops: []dbsqlc.PhotoCrop{{PhotoID: 12, Kind: "card", X: 1, Y: 2, W: 2400, H: 3000}},
+	EventPhotos: []dbsqlc.EventPhoto{
+		{EventID: 7, PhotoID: 12, Role: "main", Position: 0},
+		{EventID: 7, PhotoID: 13, Role: "extra", Position: 1},
+	},
+	Gallery: []int64{13},
+}
+
+func rowsOf(t *testing.T, d *DB) tableRows {
+	t.Helper()
+
+	ctx, q := t.Context(), d.Queries()
+
+	var (
+		out tableRows
+		err error
+	)
+
+	out.Events, err = q.ListEvents(ctx)
+	require.NoError(t, err)
+	out.Dates, err = q.ListEventDates(ctx, []int64{7, 9})
+	require.NoError(t, err)
+	out.Photographers, err = q.ListPhotographers(ctx)
+	require.NoError(t, err)
+	out.Photos, err = q.ListPhotos(ctx)
+	require.NoError(t, err)
+	out.Crops, err = q.ListAllPhotoCrops(ctx)
+	require.NoError(t, err)
+	out.EventPhotos, err = q.ListEventPhotos(ctx, []int64{7, 9})
+	require.NoError(t, err)
+	out.Gallery, err = q.ListGalleryPhotoIDs(ctx)
+	require.NoError(t, err)
+
+	return out
 }
 
 // schemaOf is every table and index in sqlite_schema with its statement in
