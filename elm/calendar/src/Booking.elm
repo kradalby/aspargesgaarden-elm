@@ -68,22 +68,25 @@ startAt cal d =
     clampStart cal (Day.monthStart d)
 
 
-{-| When the tab was loaded and how long its bookings may be shown, by the
-browser's clock (ms) and the server's limit (s).
+{-| When the tab was loaded (the browser's clock, ms), and how long the
+page's bookings count: until expires, the feed's read plus the server's
+limit (the server's clock, ms), and left, the ms from the page's rendering
+to then.
 -}
 type alias Age =
     { loaded : Float
-    , maxAge : Int
+    , left : Float
+    , expires : Float
     }
 
 
-{-| The page's bookings were current when it was served; past maxAge in an
-open tab they may not be. Only the browser's clock is compared with
-itself, so a clock that is simply wrong ages a tab like a right one.
+{-| The bookings count until the feed's deadline. A browser clock behind the
+server's would see that late; left, counted on the browser's own clock
+from loading, holds it to the time the page waited in the server's cache.
 -}
 expired : Age -> Float -> Bool
 expired age now =
-    now - age.loaded > toFloat age.maxAge * 1000
+    now >= age.expires || now - age.loaded >= age.left
 
 
 type Answer

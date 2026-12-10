@@ -79,9 +79,13 @@ the feed every 5 minutes and keeps the last whole read, with its time, in
 in a row), `/kontakt` shows the calendar and `/llms.txt` the free weekends;
 older, or never read, `/kontakt` says "Kalenderen er ikke tilgjengelig
 akkurat nå. Ring … for å spørre om en dato." and `/llms.txt` leaves them
-out. Both change the moment the limit is crossed, either way; a restart
-judges the copy by the read time inside it. A tab left open shows the
-same sentence once the page is 30 minutes old by the browser's own clock.
+out. Both change the moment the limit is crossed, either way, even while
+a read hangs; a restart judges the copy by the read time inside it, and
+takes it only if it is of the configured feed and not read in the
+future. Every good read renders the pages again, so the page carries the
+read's own deadline: a tab, open or restored, shows the same sentence
+once it passes by the browser's clock, or once the page's time left has
+run out since loading, whichever comes first.
 
 A read either takes the whole feed or fails; nothing is guessed:
 

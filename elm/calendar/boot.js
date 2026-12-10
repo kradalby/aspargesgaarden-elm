@@ -28,10 +28,15 @@ document.querySelectorAll("[data-calendar]").forEach((node) => {
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) tick();
   });
+  // A page brought back from the browser's cache keeps its old data.
+  window.addEventListener("pageshow", tick);
 
   // The weekend list is the server's: too old for the calendar, too old
   // for it.
   app.ports.expired.subscribe(() => list?.remove());
+
+  // A page loaded past its deadline (a restored tab) stops at once.
+  tick();
 
   // After Elm has drawn the answer.
   app.ports.answered.subscribe(() =>

@@ -53,7 +53,7 @@ func rendered(t *testing.T, s Site) map[string]string {
 	}
 
 	withCalendar := s
-	withCalendar.Calendar = booking.NewCalendar(booking.Days{site.Today(testNow).AddDays(3): true}, site.Today(testNow))
+	withCalendar.Calendar = booking.NewCalendar(booking.Days{site.Today(testNow).AddDays(3): true}, testNow, testNow)
 	out["/kontakt (calendar)"] = Kontakt(withCalendar).Render()
 
 	return out

@@ -37,6 +37,29 @@ def parse(text):
     return datetime.date(int(year), MONTHS.index(month) + 1, int(day.rstrip(".")))
 
 
+def oslo(*args):
+    return datetime.datetime(*args, tzinfo=datetime.timezone(datetime.timedelta(hours=1)))
+
+
+# Where run.sh's server clock starts (--e2e-clock); it reads the feed then.
+SERVER_START = oslo(2026, 11, 10, 10, 0)
+
+
+@pytest.fixture(autouse=True)
+def server_day(browser, monkeypatch):
+    """Every browser's clock starts where the server's did: the app shows the
+    bookings only until the feed's read plus 30 minutes, by the browser's
+    clock too."""
+    new_context = browser.new_context
+
+    def on_server_day(**opts):
+        ctx = new_context(**opts)
+        ctx.clock.install(time=SERVER_START)
+        return ctx
+
+    monkeypatch.setattr(browser, "new_context", on_server_day)
+
+
 def captions(page):
     return page.locator("#kalender caption").all_inner_texts()
 
@@ -173,37 +196,38 @@ def test_screenshots(browser, width, height):
     c.close()
 
 
-def oslo(*args):
-    return datetime.datetime(*args, tzinfo=datetime.timezone(datetime.timedelta(hours=1)))
-
-
-def test_the_open_tab(desktop):
-    """The browser's clock comes in every minute and when the tab is shown
-    again. A day before the server's is ignored, a later one moves today on;
-    past the server's limit since the page loaded, the tab stops showing
-    bookings at all."""
-    page = desktop.ctx.new_page()
-    desktop.pages.append(page)
-    page.clock.install(time=oslo(2026, 11, 10, 23, 50))
-    page.goto(BASE + "/kontakt")
-    today = page.locator("#kalender td[aria-current=date]")
-    expect(today).to_have_text(re.compile(r"^10"))
-
-    def shown_again(at):
-        page.clock.set_system_time(at)
-        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
-
-    shown_again(oslo(2026, 11, 1, 12))
-    expect(today).to_have_text(re.compile(r"^10"))
-    shown_again(oslo(2026, 11, 11, 0, 5))
-    expect(today).to_have_text(re.compile(r"^11"))
-
-    # Past 30 minutes since loading, by the minute's tick alone.
-    page.clock.fast_forward("27:00")
+def unavailable(page):
     line = page.locator("#kalender").get_by_text("Kalenderen er ikke tilgjengelig akkurat nå.")
     expect(line).to_be_visible()
     expect(line.get_by_role("link", name="+47 90 91 98 12")).to_be_visible()
     assert page.locator("#kalender table, #kalender input, #kalender details").count() == 0
+
+
+def test_the_open_tab(desktop):
+    """The browser's clock comes in every minute and when the tab is shown
+    again. A day before the server's is ignored; 30 minutes after the feed
+    was read, the tab stops showing bookings at all."""
+    page = desktop.page("/kontakt")
+    today = page.locator("#kalender td[aria-current=date]")
+    expect(today).to_have_text(re.compile(r"^10"))
+
+    page.clock.set_system_time(oslo(2026, 11, 1, 12))
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    expect(today).to_have_text(re.compile(r"^10"))
+    page.clock.set_system_time(SERVER_START)
+
+    # By the minute's tick alone.
+    page.clock.fast_forward("31:00")
+    unavailable(page)
+
+
+def test_a_page_past_its_deadline(browser):
+    """A page loaded long after the feed was read, as a tab the browser
+    restores from its cache, shows no bookings at all."""
+    c = Checked(browser, viewport={"width": 1280, "height": 800})
+    c.ctx.clock.set_system_time(SERVER_START + datetime.timedelta(hours=3))
+    unavailable(c.page("/kontakt"))
+    c.close()
 
 
 def test_answer_in_view_on_a_phone(phone):

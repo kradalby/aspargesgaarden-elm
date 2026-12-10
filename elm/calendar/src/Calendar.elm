@@ -89,7 +89,7 @@ decoder =
                                 Decode.fail ("not a date: " ++ s)
                     )
 
-        model t l taken phone tel maxAge loaded =
+        model t l taken phone tel expires left loaded =
             { cal = { today = t, last = l, taken = Set.fromList taken }
             , phone = phone
             , tel = tel
@@ -97,17 +97,18 @@ decoder =
             , input = ""
             , asked = Nothing
             , chosen = Nothing
-            , age = { loaded = loaded, maxAge = maxAge }
+            , age = { loaded = loaded, left = left, expires = expires }
             , stale = False
             }
     in
-    Decode.map7 model
+    Decode.map8 model
         (Decode.field "today" day)
         (Decode.field "last" day)
         (Decode.field "taken" (Decode.list day))
         (Decode.field "phone" Decode.string)
         (Decode.field "tel" Decode.string)
-        (Decode.field "maxAge" Decode.int)
+        (Decode.field "expires" Decode.float)
+        (Decode.field "left" Decode.float)
         (Decode.field "loaded" Decode.float)
 
 

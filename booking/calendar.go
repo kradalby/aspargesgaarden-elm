@@ -28,14 +28,22 @@ type Calendar struct {
 	// past the last booking nothing says the farm is taking any, so the
 	// calendar does not call those days free.
 	Last site.Date
+
+	// Read is when the feed was read; Expires says until when that counts.
+	Read time.Time
+	// Left is the time from now, when the calendar was made, to Expires:
+	// for a clock that cannot be compared with the server's.
+	Left time.Duration
 }
 
-// NewCalendar is the calendar of taken on today; nil taken is no calendar.
-func NewCalendar(taken Days, today site.Date) Calendar {
+// NewCalendar is the calendar of taken, read from the feed at read, as it
+// is at now; nil taken is no calendar.
+func NewCalendar(taken Days, read, now time.Time) Calendar {
 	if taken == nil {
 		return Calendar{}
 	}
 
+	today := site.Today(now)
 	last := today.MonthStart(MinMonths).AddDays(-1)
 	for d := range taken {
 		if end := d.MonthStart(1).AddDays(-1); end.After(last) {
@@ -43,8 +51,11 @@ func NewCalendar(taken Days, today site.Date) Calendar {
 		}
 	}
 
-	return Calendar{Taken: taken, Today: today, Last: last}
+	return Calendar{Taken: taken, Today: today, Last: last, Read: read, Left: read.Add(MaxAge).Sub(now)}
 }
+
+// Expires is when the taken days stop being current: MaxAge after Read.
+func (c Calendar) Expires() time.Time { return c.Read.Add(MaxAge) }
 
 // On reports whether there is a calendar to show.
 func (c Calendar) On() bool { return c.Taken != nil && !c.Unavailable }

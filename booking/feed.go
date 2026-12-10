@@ -118,7 +118,8 @@ type Config struct {
 	// when nil.
 	Now func() time.Time
 	// Changed is called when what the site shows changes: the taken days,
-	// or the calendar hidden or shown again.
+	// the calendar hidden or shown again, or a good read, which moves the
+	// deadline its pages carry.
 	Changed func()
 	Log     *slog.Logger
 }
@@ -140,6 +141,7 @@ type Feed struct {
 type shownState struct {
 	on   bool
 	days Days
+	read time.Time
 }
 
 // Open returns a Feed with the days of the last good copy, if there is one
@@ -206,16 +208,16 @@ func (f *Feed) load() {
 	metricEvents.Set(float64(bookings))
 }
 
-// Shown are the taken days the site may show, and whether it may: false
-// when the calendar was never read whole or not for MaxAge. The map is
-// never changed after it is returned.
-func (f *Feed) Shown() (Days, bool) {
+// Shown are the taken days the site may show, when they were read, and
+// whether it may: false when the calendar was never read whole or not for
+// MaxAge. The map is never changed after it is returned.
+func (f *Feed) Shown() (Days, time.Time, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
 	s := f.current()
 
-	return s.days, s.on
+	return s.days, s.read, s.on
 }
 
 // current is what the site should show now. Call with mu held.
@@ -225,30 +227,30 @@ func (f *Feed) current() shownState {
 		return shownState{}
 	}
 
-	return shownState{on: true, days: f.days}
+	return shownState{on: true, days: f.days, read: f.read}
 }
 
 // Settle tells the site when what it should show has changed since it was
-// last told: new taken days, or the calendar crossing MaxAge either way.
-// Run calls it after every read and at the moment the calendar would
-// cross MaxAge.
+// last told: new taken days, a new read of the same days, or the calendar
+// crossing MaxAge either way. Run calls it after every read and at the
+// moment the calendar would cross MaxAge.
 func (f *Feed) Settle() {
 	f.mu.Lock()
 	cur := f.current()
 	changed := cur.on != f.shown.on || cur.on && !maps.Equal(cur.days, f.shown.days)
+	reread := cur.on && !cur.read.Equal(f.shown.read)
 	f.shown = cur
 	f.mu.Unlock()
 
 	f.publish()
 
-	if !changed {
-		return
-	}
-
-	if cur.on {
+	switch {
+	case changed && cur.on:
 		f.cfg.Log.Info("calendar: showing", "taken_days", len(cur.days))
-	} else {
+	case changed:
 		f.cfg.Log.Error("calendar: hidden, no good read for too long", "max_age", MaxAge)
+	case !reread:
+		return
 	}
 
 	f.cfg.Changed()

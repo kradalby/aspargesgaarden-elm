@@ -2,6 +2,7 @@ package booking
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -18,17 +19,20 @@ func days(ds ...string) Days {
 	return out
 }
 
+// noon is midday of s in Oslo.
+func noon(s string) time.Time { return midnight(day(s), 0).Add(12 * time.Hour) }
+
 func TestCalendarRange(t *testing.T) {
-	assert.False(t, NewCalendar(nil, day("2026-11-11")).On())
+	assert.False(t, NewCalendar(nil, noon("2026-11-11"), noon("2026-11-11")).On())
 
 	// Nothing booked: a year, this month included.
-	c := NewCalendar(Days{}, day("2026-11-11"))
+	c := NewCalendar(Days{}, noon("2026-11-11"), noon("2026-11-11"))
 	require.True(t, c.On())
 	assert.Equal(t, day("2026-11-01"), c.First())
 	assert.Equal(t, day("2027-10-31"), c.Last)
 
 	// To the end of the month of the last booking.
-	c = NewCalendar(days("2026-09-12", "2026-11-14", "2028-09-02"), day("2026-11-11"))
+	c = NewCalendar(days("2026-09-12", "2026-11-14", "2028-09-02"), noon("2026-11-11"), noon("2026-11-11"))
 	assert.Equal(t, day("2028-09-30"), c.Last)
 	assert.Equal(t, []string{"2026-11-14", "2028-09-02"}, isos(c.Upcoming()))
 }
@@ -43,7 +47,7 @@ func isos(ds []site.Date) []string {
 }
 
 func TestWeekendsAhead(t *testing.T) {
-	c := NewCalendar(days("2026-11-13", "2026-11-14", "2026-11-15", "2026-11-28", "2026-11-29", "2027-04-30"), day("2026-11-14"))
+	c := NewCalendar(days("2026-11-13", "2026-11-14", "2026-11-15", "2026-11-28", "2026-11-29", "2027-04-30"), noon("2026-11-14"), noon("2026-11-14"))
 	got := c.WeekendsAhead(MinMonths)
 
 	// The weekend under way comes first; a month whose weekends are all
@@ -67,7 +71,7 @@ func TestWeekendsAhead(t *testing.T) {
 
 func TestWeekendsAheadOnTheFirst(t *testing.T) {
 	// Sunday 1 August 2027: the weekend under way has its Saturday in July.
-	got := NewCalendar(Days{}, day("2027-08-01")).WeekendsAhead(2)
+	got := NewCalendar(Days{}, noon("2027-08-01"), noon("2027-08-01")).WeekendsAhead(2)
 	require.Len(t, got, 1)
 	assert.Equal(t, "August – september 2027", got[0].Name())
 }

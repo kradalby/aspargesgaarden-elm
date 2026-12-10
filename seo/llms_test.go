@@ -99,7 +99,8 @@ func TestLLMsFreeWeekends(t *testing.T) {
 	require.NotContains(t, LLMs(testBase, Pages{}, booking.Calendar{Unavailable: true}), "Ledige helger")
 	require.NotContains(t, LLMs(testBase, Pages{}, booking.Calendar{}), "Ledige helger")
 
-	got := LLMs(testBase, Pages{}, booking.NewCalendar(taken, date("2026-11-11")))
+	read := time.Date(2026, 11, 11, 14, 5, 0, 0, site.Oslo)
+	got := LLMs(testBase, Pages{}, booking.NewCalendar(taken, read, read))
 
 	require.Contains(t, got, `## Ledige helger
 

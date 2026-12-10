@@ -21,7 +21,7 @@ func TestBookingCalendar(t *testing.T) {
 		Edge:   "Kalenderen går til september 2028. Spør oss om datoer etter det.",
 		Data: BookingData{
 			Today: "2026-11-03", Last: "2028-09-30", Taken: []string{"2026-11-01", "2026-11-06"},
-			Phone: "+47 90 91 98 12", Tel: "tel:+4790919812", MaxAge: 1800,
+			Phone: "+47 90 91 98 12", Tel: "tel:+4790919812", Expires: 1794410700000, Left: 1200000,
 		},
 		Weekends:  []BookingWeekendMonth{{Name: "November 2026", Weekends: []BookingWeekend{{Dates: "6.–8. november", Status: "Ledig søndag"}}}},
 		ListLabel: "Helgene det neste året",

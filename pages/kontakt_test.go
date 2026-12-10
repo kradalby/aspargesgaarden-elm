@@ -1,14 +1,17 @@
 package pages
 
 import (
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
 	"github.com/kradalby/kra/golden"
 
 	"github.com/kradalby/asparges/booking"
+	"github.com/kradalby/asparges/site"
 )
 
 // Without the calendar (not configured, or never read) the page has no
@@ -35,12 +38,15 @@ func TestKontaktCalendarUnavailable(t *testing.T) {
 	require.NotContains(t, got, "Helgene det neste året")
 }
 
+// calendarRead is when TestKontaktCalendar's feed was read.
+var calendarRead = time.Date(2026, 11, 11, 14, 5, 0, 0, site.Oslo)
+
 func TestKontaktCalendar(t *testing.T) {
 	s := testSite
 	s.Calendar = booking.NewCalendar(booking.Days{
 		date("2026-11-13"): true, date("2026-11-14"): true, date("2026-11-15"): true,
 		date("2026-12-05"): true, date("2027-06-12"): true,
-	}, date("2026-11-11"))
+	}, calendarRead, calendarRead.Add(10*time.Minute))
 
 	got := Kontakt(s).Render()
 	golden.HTML(t, "kontakt-calendar", got)
@@ -50,4 +56,8 @@ func TestKontaktCalendar(t *testing.T) {
 	require.Equal(t, 3, strings.Count(got, "<table"))
 	require.Contains(t, got, "13.–15. november")
 	require.Contains(t, got, "/static/calendar.js")
+
+	// The app's deadline is the read's, on both clocks.
+	require.Contains(t, got, fmt.Sprintf(`&quot;expires&quot;:%d,&quot;left&quot;:%d`,
+		calendarRead.Add(booking.MaxAge).UnixMilli(), (booking.MaxAge-10*time.Minute).Milliseconds()))
 }

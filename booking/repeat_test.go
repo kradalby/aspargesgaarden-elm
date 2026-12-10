@@ -284,7 +284,7 @@ func TestUnsupportedRepeatKeepsTheCopyAndSaysWhy(t *testing.T) {
 	body = strings.Replace(weekend, "DTSTART:", "RRULE:FREQ=MONTHLY;BYSETPOS=2;BYDAY=SA\r\nDTSTART:", 1)
 	f.Refresh(context.Background())
 
-	days, ok := f.Shown()
+	days, _, ok := f.Shown()
 	assert.True(t, ok)
 	assert.Len(t, days, 3)
 	assert.Contains(t, log.String(), "event 1: RRULE:FREQ=MONTHLY;BYSETPOS=2;BYDAY=SA")

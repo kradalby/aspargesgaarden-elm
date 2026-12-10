@@ -100,7 +100,7 @@ func (tf *testFeed) read() {
 }
 
 func (tf *testFeed) shown() bool {
-	_, ok := tf.Shown()
+	_, _, ok := tf.Shown()
 	return ok
 }
 
@@ -115,10 +115,14 @@ func TestFeedHidesAnOldCalendarAndShowsItAgain(t *testing.T) {
 	require.InDelta(t, 1, testutil.ToFloat64(metricShown), 0)
 	require.InDelta(t, 3, testutil.ToFloat64(metricTakenDays), 0)
 
-	// The same days again change nothing.
+	// The same days again: the site told, for the later deadline its
+	// pages carry.
 	tf.clock.advance(Every)
 	tf.read()
-	require.Equal(t, 1, tf.changes)
+	require.Equal(t, 2, tf.changes)
+
+	_, read, _ := tf.Shown()
+	require.Equal(t, tf.clock.now(), read)
 
 	// Google down: shown through five failed reads, hidden at the sixth,
 	// MaxAge after the last good one, and the site told once.
@@ -131,25 +135,25 @@ func TestFeedHidesAnOldCalendarAndShowsItAgain(t *testing.T) {
 		require.True(t, tf.shown())
 	}
 
-	require.Equal(t, 1, tf.changes)
+	require.Equal(t, 2, tf.changes)
 
 	tf.clock.advance(Every)
 	tf.read()
 	require.False(t, tf.shown())
-	require.Equal(t, 2, tf.changes)
+	require.Equal(t, 3, tf.changes)
 	require.InDelta(t, 0, testutil.ToFloat64(metricShown), 0)
 	require.InDelta(t, fetchFailed+6, testutil.ToFloat64(metricReads.WithLabelValues(resultFetch)), 0)
 
 	tf.clock.advance(Every)
 	tf.read()
-	require.Equal(t, 2, tf.changes, "hidden stays hidden without telling the site again")
+	require.Equal(t, 3, tf.changes, "hidden stays hidden without telling the site again")
 
 	// Back: shown at once, the site told once.
 	tf.status = 0
 	tf.clock.advance(Every)
 	tf.read()
 	require.True(t, tf.shown())
-	require.Equal(t, 3, tf.changes)
+	require.Equal(t, 4, tf.changes)
 }
 
 // Run hides the calendar at the moment it turns MaxAge old, between reads.
@@ -180,7 +184,7 @@ func TestRunHidesWhileAReadHangs(t *testing.T) {
 	var changes atomic.Int32
 
 	f := Open(Config{URL: srv.URL, Path: path, Client: &http.Client{}, Changed: func() { changes.Add(1) }})
-	_, ok := f.Shown()
+	_, _, ok := f.Shown()
 	require.True(t, ok)
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -189,7 +193,7 @@ func TestRunHidesWhileAReadHangs(t *testing.T) {
 	go func() { _ = f.Run(ctx) }()
 
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		_, ok := f.Shown()
+		_, _, ok := f.Shown()
 		assert.False(c, ok)
 		assert.Equal(c, int32(1), changes.Load(), "the site told while the read hangs")
 	}, 5*time.Second, 20*time.Millisecond)
@@ -284,7 +288,7 @@ func TestFeedIgnoresAnUnreadableCopy(t *testing.T) {
 	path := filepath.Join(t.TempDir(), FileName)
 	require.NoError(t, os.WriteFile(path, []byte("garbage"), 0o600))
 
-	_, ok := Open(Config{URL: "http://127.0.0.1:1/", Path: path}).Shown()
+	_, _, ok := Open(Config{URL: "http://127.0.0.1:1/", Path: path}).Shown()
 	assert.False(t, ok)
 }
 

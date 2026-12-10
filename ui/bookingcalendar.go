@@ -35,9 +35,12 @@ type BookingData struct {
 	// Phone and Tel are the number to call and its tel: link.
 	Phone string `json:"phone"`
 	Tel   string `json:"tel"`
-	// MaxAge is how many seconds the page's bookings may be shown in an
-	// open tab: the server's own limit (booking.MaxAge).
-	MaxAge int `json:"maxAge"`
+	// Expires is when the bookings stop being current, in Unix
+	// milliseconds: the feed's read plus booking.MaxAge. Left is the
+	// milliseconds from the rendering to then; the tab stops at the first
+	// of the two, so a browser clock behind the server's is held to Left.
+	Expires int64 `json:"expires"`
+	Left    int64 `json:"left"`
 }
 
 // BookingCalendarProps configures BookingCalendar.
