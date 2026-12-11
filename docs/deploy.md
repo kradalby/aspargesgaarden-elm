@@ -599,24 +599,32 @@ Go runtime's:
 | `asparges_calendar_taken_dates`                     | Taken days in the calendar in use.                              |
 
 The `asparges_calendar_*` gauges exist only where `calendarURL` is set.
-Alerts for the calendar:
+Alerts for the calendar, with the `for:` each needs; `$job` is the
+host's scrape job, which `dotfiles` names after the module's `hostname`
+(the tsnet node, `asparges-beta` on the beta):
 
 ```promql
-# warning: no good read for 15 minutes (three in a row failed)
-time() - asparges_calendar_last_read_timestamp_seconds > 900
-# critical: the calendar is hidden
+# critical, for 5m (rides out a restart's first read): the calendar is
+# hidden, or never read since start
 asparges_calendar_shown == 0
-# warning: refused content, not just Google down (the journal says which event);
-# every result starts at 0, but a refused first read after a start can be
-# the first sample, at 1
+# warning, for 2m: no good read for 15 minutes (three in a row failed);
+# 0 is never read, the case above
+time() - asparges_calendar_last_read_timestamp_seconds > 900
+  and asparges_calendar_last_read_timestamp_seconds > 0
+# warning: refused content, not just Google down (the journal says which
+# event); every result starts at 0, but a refused first read after a start
+# can be the first sample, at 1, and a series new at 0 is no refusal
 increase(asparges_calendar_reads_total{result="refused"}[15m]) > 0
   or (asparges_calendar_reads_total{result="refused"} > 0
       unless asparges_calendar_reads_total{result="refused"} offset 15m)
-# warning: half the taken days gone since yesterday: cancellations, or a fault
+# warning, for 15m: half the taken days gone within a day, while shown
+# (hidden already pages): cancellations, or a fault
 asparges_calendar_taken_dates < 0.5 * max_over_time(asparges_calendar_taken_dates[1d])
-# critical canary, one per host that sets calendarURL, by its scrape job:
-# unscoped, another host's gauge would hide this one's missing
-absent(asparges_calendar_shown{job="asparges"})
+  and asparges_calendar_shown == 1
+# critical, for 15m: the host is up and its calendar metrics are gone, so
+# the alerts above are blind; scoped to the job, or another host's gauge
+# would hide it
+absent(asparges_calendar_shown{job="$job"}) and on() up{job="$job"} == 1
 ```
 
 A photo that fails before any build (its original missing or unreadable)
