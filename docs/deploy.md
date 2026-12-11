@@ -336,21 +336,29 @@ service ever starts:
   database and `tsnet/`, and the single-use key would be spent.
 
 The seed directory is the one last refreshed with the binary being
-deployed.
-The copy leaves `-wal` and `-shm` behind, so fold the WAL into the database
-first, then check it:
+deployed. Stop whatever has it open (`serve`, a `sqlite3` shell): an edit
+after the snapshot below is not in it. Take the database as one file with
+the whole WAL folded in, whatever a reader holds (a checkpoint can stop
+short of the end, and the copy would lose those rows while the source's
+`integrity_check` still says `ok`), check that file alone, and check that
+every photo it names has its original, byte for byte:
 
 ```bash
 S=<the seed directory>
-nix shell nixpkgs#sqlite -c sqlite3 $S/asparges.db 'PRAGMA wal_checkpoint(TRUNCATE)'
-nix shell nixpkgs#sqlite -c sqlite3 $S/asparges.db 'PRAGMA integrity_check'   # ok
+T=$(mktemp -d)
+nix shell nixpkgs#sqlite -c sqlite3 $S/asparges.db "VACUUM INTO '$T/asparges.db'"
+nix shell nixpkgs#sqlite -c sqlite3 $T/asparges.db 'PRAGMA integrity_check'   # ok
+(cd $S && nix shell nixpkgs#sqlite -c sqlite3 -readonly -noheader -list $T/asparges.db \
+  "SELECT sha256 || '  originals/' || substr(sha256, 1, 2) || '/' || sha256 || '.' || replace(substr(mime, 7), 'jpeg', 'jpg') FROM photos" \
+  | sha256sum -c --quiet)   # prints nothing
 ssh root@core-oracldn 'id asparges; ls -d /var/lib/asparges'   # both missing; otherwise stop
 ```
 
 ```bash
 rsync -a --chown=root:root --chmod=D2770,F0660 \
-  --exclude '*-wal' --exclude '*-shm' --exclude 'tmp/' --exclude 'tsnet/' --exclude README.md \
+  --exclude '/asparges.db*' --exclude 'tmp/' --exclude 'tsnet/' --exclude README.md \
   $S/ root@core-oracldn:/var/lib/asparges/
+rsync -a --chown=root:root --chmod=F0660 $T/asparges.db root@core-oracldn:/var/lib/asparges/
 ssh root@core-oracldn 'find /var/lib/asparges -type f | wc -l'
 find $S -type f ! -name '*-wal' ! -name '*-shm' ! -name README.md ! -path "$S/tmp/*" ! -path "$S/tsnet/*" | wc -l
 ```
@@ -484,8 +492,11 @@ least of all.
    Stopping litestream pauses replication of every database on the host;
    keep it short.
 
-2. The database, one of:
-   - From litestream, the newest. The credentials are only in the unit's
+2. The database, from where the photos it names are. Only `originals/`
+   brings a photo back (its sizes are rebuilt from it), so the database
+   must not be newer than the originals beside it:
+   - Only the database is lost, `originals/` is on the host: the newest
+     database from litestream. The credentials are only in the unit's
      environment file:
 
      ```bash
@@ -493,25 +504,44 @@ least of all.
      litestream restore -config /etc/litestream.yml -integrity-check full /var/lib/asparges/asparges.db
      ```
 
-   - From a `sqlite-backup` archive, a known-good hour:
+     Or a `sqlite-backup` archive, a known-good hour:
 
      ```bash
      ls -t /var/backup/sqlite/asparges.db_backup_*.db.xz | head
      xz -dc /var/backup/sqlite/asparges.db_backup_<time>.db.xz > /var/lib/asparges/asparges.db
      ```
 
-3. Photos and the node identity, only if lost, from restic (`restic-tjoda`,
-   `restic-ldn` or `restic-jotta`):
+   - The files are lost too: everything from one restic snapshot
+     (`restic-tjoda`, `restic-ldn` or `restic-jotta`), the database from the
+     newest `sqlite-backup` archive in it. The litestream copy is newer than
+     the snapshot and names photos whose originals are in no backup.
+
+     ```bash
+     restic-tjoda snapshots --path /var/lib/asparges
+     restic-tjoda restore <id> --target /root/asparges-restore \
+       --include /var/lib/asparges/originals --include /var/lib/asparges/variants \
+       --include /var/lib/asparges/tsnet --include /var/backup/sqlite
+     rsync -a /root/asparges-restore/var/lib/asparges/ /var/lib/asparges/
+     ls -t /root/asparges-restore/var/backup/sqlite/asparges.db_backup_*.db.xz | head -1
+     xz -dc <that archive> > /var/lib/asparges/asparges.db
+     ```
+
+     Without `tsnet/` the node needs a new auth key (step 4 of the runbook).
+
+3. Check that every photo in the database has its original, byte for byte:
 
    ```bash
-   restic-tjoda snapshots --path /var/lib/asparges
-   restic-tjoda restore <id> --target /root/asparges-restore \
-     --include /var/lib/asparges/originals --include /var/lib/asparges/variants \
-     --include /var/lib/asparges/tsnet
-   rsync -a /root/asparges-restore/var/lib/asparges/ /var/lib/asparges/
+   cd /var/lib/asparges
+   nix shell nixpkgs#sqlite -c sqlite3 -readonly -noheader -list asparges.db \
+     "SELECT sha256 || '  originals/' || substr(sha256, 1, 2) || '/' || sha256 || '.' || replace(substr(mime, 7), 'jpeg', 'jpg') FROM photos" \
+     | sha256sum -c --quiet   # prints nothing
    ```
 
-   Without `tsnet/` the node needs a new auth key (step 4 of the runbook).
+   Each line it prints is a photo whose original is missing or not what was
+   uploaded; nothing at start notices one whose sizes are there. Take an
+   older database or the files of a later snapshot, and check again. A photo
+   whose original is in no backup is lost: start, delete it in the admin,
+   and upload it again if a copy exists.
 
 4. Ownership and mode, then start. Files a root shell made are root's and
    `0644`; litestream, in the group, needs `0660` to replicate. The service
