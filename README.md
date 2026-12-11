@@ -30,7 +30,7 @@ Open work is in [TODO.md](TODO.md). Rules for changing the code are in
 | `cmd/asparges`             | The binary: `serve`, `import`. Flags also read `ASPARGES_*` environment variables.                                                                   |
 | `cmd/imagesbuild`          | Builds the embedded photos' variants at build time, with the same `images` code.                                                                     |
 | `cmd/dashboard`            | Prints the Grafana dashboard JSON (`nix build .#grafanaDashboards`).                                                                                 |
-| `cmd/vendorhash`           | Keeps `flakehashes.json` in step with `go.mod`.                                                                                                      |
+| `cmd/vendorhash`           | Keeps `flakehashes.json` in step with the vendored modules.                                                                                          |
 | `ui/`                      | The component kit: one file per component, typed props, golden tests.                                                                                |
 | `pages/`                   | Pages composed from `ui/`, and the admin's HTML document.                                                                                            |
 | `markdown/`                | Event text (Markdown) to elem-go nodes. Raw HTML is off.                                                                                             |
@@ -85,7 +85,8 @@ without it the site starts empty and the admin fills it.
 - Changed `db/schema.sql` or `db/queries/`: `sqlc generate`. A schema change
   also needs an update rule in `db/db.go` and the replaced schema in
   `db/testdata/` (see AGENTS.md).
-- Changed `go.mod`: `go run ./cmd/vendorhash update`.
+- Changed `go.mod`, or imported a package of a required module for the
+  first time: `go run ./cmd/vendorhash update`.
 - Changed an Elm app's `elm.json`: `cd elm/<app> && elm2nix convert > elm-srcs.nix && elm2nix snapshot`.
 - Changed `elm/admin/yarn.lock`: put the new hash under `yarn.admin` in
   `flakehashes.json` (the build's error prints it).

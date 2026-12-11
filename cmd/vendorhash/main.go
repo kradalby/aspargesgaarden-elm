@@ -1,4 +1,5 @@
-// Package main implements vendorhash: keeps flakehashes.json in sync with go.mod/go.sum.
+// Package main implements vendorhash: keeps flakehashes.json in sync with the
+// vendored Go modules.
 //
 // Usage:
 //
@@ -8,8 +9,6 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -30,8 +29,7 @@ type flakeHashes struct {
 }
 
 type vendorBlock struct {
-	GoModSum string `json:"goModSum,omitempty"`
-	SRI      string `json:"sri"`
+	SRI string `json:"sri"`
 }
 
 func main() {
@@ -56,24 +54,6 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-}
-
-func goModFingerprint() (string, error) {
-	mod, err := os.ReadFile("go.mod")
-	if err != nil {
-		return "", fmt.Errorf("read go.mod: %w", err)
-	}
-
-	sum, err := os.ReadFile("go.sum")
-	if err != nil {
-		return "", fmt.Errorf("read go.sum: %w", err)
-	}
-
-	h := sha256.New()
-	h.Write(mod)
-	h.Write(sum)
-
-	return base64.StdEncoding.EncodeToString(h.Sum(nil)), nil
 }
 
 // computeVendorSRI runs `go mod vendor` into a temporary directory and
@@ -142,19 +122,12 @@ func writeHashes(h *flakeHashes) error {
 	return nil
 }
 
+// cmdCheck always vendors: a new import from a module already required
+// changes the vendor tree without touching go.mod or go.sum.
 func cmdCheck() error {
-	fp, err := goModFingerprint()
-	if err != nil {
-		return err
-	}
-
 	h, err := readHashes()
 	if err != nil {
 		return err
-	}
-
-	if h.Vendor.GoModSum == fp && h.Vendor.SRI != "" {
-		return nil // fast path: fingerprint matches, hash is current
 	}
 
 	sri, err := computeVendorSRI()
@@ -170,11 +143,6 @@ func cmdCheck() error {
 }
 
 func cmdUpdate() error {
-	fp, err := goModFingerprint()
-	if err != nil {
-		return err
-	}
-
 	sri, err := computeVendorSRI()
 	if err != nil {
 		return err
@@ -185,7 +153,7 @@ func cmdUpdate() error {
 		return err
 	}
 
-	h.Vendor = vendorBlock{GoModSum: fp, SRI: sri}
+	h.Vendor = vendorBlock{SRI: sri}
 
 	err = writeHashes(h)
 	if err != nil {

@@ -43,8 +43,9 @@ conventions (Go, Nix, Elm, git, services, secrets) are in
   rollback across a schema change needs the database from before it.
 - **Generated files stay in step.** `sqlc generate` after `db/` changes (the
   `generate` check catches drift), `go run ./cmd/vendorhash update` after
-  `go.mod`, `elm2nix` after an `elm.json`, the `yarn.<app>` hash in
-  `flakehashes.json` after a `yarn.lock`.
+  `go.mod` or a first import of a package from a required module, `elm2nix`
+  after an `elm.json`, the `yarn.<app>` hash in `flakehashes.json` after a
+  `yarn.lock`.
 - **The admin API is a contract.** `docs/admin-api.md` describes it; change
   both together. `TestEveryCodeAndFieldIsDocumented` fails when the server
   can send a code or field the document does not name. Its first JSON

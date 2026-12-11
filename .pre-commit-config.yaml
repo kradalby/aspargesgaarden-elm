@@ -47,5 +47,6 @@ repos:
         name: vendorhash check
         entry: go run ./cmd/vendorhash check
         language: system
-        files: ^(go\.mod|go\.sum|flakehashes\.json)$
+        # A new import can change what is vendored without touching go.mod.
+        files: ^(go\.mod|go\.sum|flakehashes\.json)$|\.go$
         pass_filenames: false
