@@ -37,9 +37,11 @@ func mustLoad(fsys fs.FS) *assets.Set {
 // by Photo, not served.
 func load(fsys fs.FS) (*assets.Set, error) {
 	return assets.New(fsys, assets.Config{
-		Prefix:   Prefix,
-		Roots:    []string{"files", "dist"},
-		Required: []string{"site.css"},
+		Prefix: Prefix,
+		Roots:  []string{"files", "dist"},
+		// Every built file a page links: a stale dist/ fails at start, not at
+		// the first page that wants the missing one.
+		Required: []string{"site.css", "admin.css", "admin.js", "gallery.js", "calendar.js"},
 		Missing:  "run go generate ./static",
 		Skip:     func(name string) bool { return name == photoManifest },
 	})

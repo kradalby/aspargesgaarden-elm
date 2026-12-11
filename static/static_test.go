@@ -152,3 +152,15 @@ func TestLoadWithoutDist(t *testing.T) {
 	_, err := load(fstest.MapFS{"files/a.png": {}})
 	require.ErrorContains(t, err, "go generate ./static")
 }
+
+// A dist/ built before an app existed fails at start, naming the file.
+func TestLoadStaleDist(t *testing.T) {
+	_, err := load(fstest.MapFS{
+		"files/a.png":     {},
+		"dist/site.css":   {},
+		"dist/admin.css":  {},
+		"dist/admin.js":   {},
+		"dist/gallery.js": {},
+	})
+	require.ErrorContains(t, err, "calendar.js missing: run go generate ./static")
+}

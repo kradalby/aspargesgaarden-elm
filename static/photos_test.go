@@ -18,6 +18,10 @@ func TestIndexPhotos(t *testing.T) {
 	fsys := fstest.MapFS{
 		"dist/" + photoManifest:            {Data: []byte(testManifest)},
 		"dist/site.css":                    {},
+		"dist/admin.css":                   {},
+		"dist/admin.js":                    {},
+		"dist/gallery.js":                  {},
+		"dist/calendar.js":                 {},
 		"files/favicon.svg":                {},
 		"dist/photos/v1/s/full-c-480.avif": {Data: []byte("a4")},
 		"dist/photos/v1/s/full-c-800.jpg":  {Data: []byte("j8")},
