@@ -388,7 +388,8 @@ changes, then publishes with the `version` from that save.
 
 `POST /admin/api/events/{id}/unpublish` with `{ "version": 4 }` → `200`
 Event (now `draft`; the address stays frozen). `409 conflict` on a stale
-`version`.
+`version`. With unsaved changes the app hides first, then saves them to the
+draft, so they never show on the live page.
 
 `POST /admin/api/events/{id}/copy` (no body) → `201` Event: the new draft
 made by `site.Event.Copy`: everything but the dates, the same address

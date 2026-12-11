@@ -136,6 +136,32 @@ suite =
             , test "a new one is created" <|
                 \_ -> Editor.init Nothing |> Tuple.first |> Editor.nextRequest SaveDraft |> Expect.equal Create
             ]
+        , describe "moving a published event to drafts"
+            [ test "hides it first, so unsaved edits never go live" <|
+                \_ ->
+                    loaded
+                        |> step (Done Publish (Ok (published (Fixture.event { id = 4, version = 2, summary = "Hennes" }))))
+                        |> step (Set Editor.Summary "Ny")
+                        |> Editor.nextRequest Unpublish
+                        |> Expect.equal (UnpublishOnly 4)
+            , test "then saves the edits to the draft" <|
+                \_ ->
+                    loaded
+                        |> step (Done Publish (Ok (published (Fixture.event { id = 4, version = 2, summary = "Hennes" }))))
+                        |> step (Set Editor.Summary "Ny")
+                        |> step (Run Unpublish)
+                        |> step (Done Unpublish (Ok (Fixture.event { id = 4, version = 3, summary = "Hennes" })))
+                        |> (\m -> ( m.busy, m.form.summary, Editor.nextRequest SaveDraft m ))
+                        |> Expect.equal ( Just SaveDraft, "Ny", Update 4 )
+            , test "without edits it only hides" <|
+                \_ ->
+                    loaded
+                        |> step (Done Publish (Ok (published (Fixture.event { id = 4, version = 2, summary = "Hennes" }))))
+                        |> step (Run Unpublish)
+                        |> step (Done Unpublish (Ok (Fixture.event { id = 4, version = 3, summary = "Hennes" })))
+                        |> (\m -> ( m.busy, m.result ))
+                        |> Expect.equal ( Nothing, Just Unpublish )
+            ]
         , describe "a hidden tab"
             [ test "saves a draft with changes" <|
                 \_ -> loaded |> step (Set Editor.Summary "Ny") |> step Hidden |> .busy |> Expect.equal (Just SaveDraft)

@@ -310,21 +310,27 @@ update msg model =
                 m =
                     afterSave e model
             in
-            case action of
-                Publish ->
-                    ( m, Api.publish e.id e.version (Done action), created model e )
+            if action == Publish then
+                ( m, Api.publish e.id e.version (Done action), created model e )
 
-                Unpublish ->
-                    ( m, Api.unpublish e.id e.version (Done action), created model e )
-
-                _ ->
-                    ( finish action m, Cmd.none ) |> schedulePreview |> withOut (created model e)
+            else
+                ( finish action m, Cmd.none ) |> schedulePreview |> withOut (created model e)
 
         Saved action (Err e) ->
             failed action e model
 
         Done action (Ok e) ->
-            ( finish action (afterSave e model), Cmd.none ) |> schedulePreview |> noOut
+            let
+                m =
+                    afterSave e model
+            in
+            if action == Unpublish && m.form /= m.saved then
+                -- Hidden first, so her edits are saved to a draft and never
+                -- shown on the live page on the way.
+                run SaveDraft m
+
+            else
+                ( finish action m, Cmd.none ) |> schedulePreview |> noOut
 
         Done action (Err e) ->
             failed action e model
@@ -589,8 +595,9 @@ afterSave e model =
     }
 
 
-{-| The first request of an action: a save when there is anything to save
-(a publish or hide follows it), else the publish or hide itself.
+{-| The first request of an action: for a publish, a save when there is
+anything to save, then the publish. A hide goes first, so edits waiting to
+be saved go to the draft (see Done) and never to the live page.
 -}
 type Request
     = Create
@@ -608,7 +615,7 @@ nextRequest action model =
         ( Just id, Publish, True ) ->
             PublishOnly id
 
-        ( Just id, Unpublish, True ) ->
+        ( Just id, Unpublish, _ ) ->
             UnpublishOnly id
 
         ( Just id, _, _ ) ->
@@ -624,24 +631,21 @@ run action model =
         input =
             Form.toInput version model.form
 
-        busy =
-            { model | busy = Just action, sending = model.form, announce = busyText action }
+        busy sending =
+            { model | busy = Just action, sending = sending, announce = busyText action }
     in
-    ( busy
-    , case nextRequest action model of
+    case nextRequest action model of
         Create ->
-            Api.createEvent input (Saved action)
+            ( busy model.form, Api.createEvent input (Saved action), Nothing )
 
         Update id ->
-            Api.updateEvent id input (Saved action)
+            ( busy model.form, Api.updateEvent id input (Saved action), Nothing )
 
         PublishOnly id ->
-            Api.publish id version (Done action)
+            ( busy model.saved, Api.publish id version (Done action), Nothing )
 
         UnpublishOnly id ->
-            Api.unpublish id version (Done action)
-    , Nothing
-    )
+            ( busy model.saved, Api.unpublish id version (Done action), Nothing )
 
 
 busyText : Action -> String
