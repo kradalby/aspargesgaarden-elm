@@ -437,6 +437,50 @@ func TestSweepFinishesDeletesCutShort(t *testing.T) {
 		})
 	}
 
+	// A crash between storing an upload's files and writing its row: the
+	// record written before the files leads the next start to them.
+	t.Run("stored, crashed before its row", func(t *testing.T) {
+		dir := t.TempDir()
+
+		d, err := db.Open(t.Context(), filepath.Join(dir, "asparges.db"))
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = d.Close() })
+
+		clock := &e2eClock{}
+		store := site.NewStore(d, clock.now)
+
+		// No worker: the failed row write's own cleanup never runs.
+		imgs, err := images.New(dir, store.Catalog())
+		require.NoError(t, err)
+
+		f, err := os.Open(filepath.Join("..", "..", "images", "testdata", "upright.jpg"))
+		require.NoError(t, err)
+		defer f.Close()
+
+		crash := errors.New("crash")
+
+		var o images.Original
+
+		_, err = imgs.Intake(t.Context(), f, func(stored images.Original) error {
+			o = stored
+			return crash
+		})
+		require.ErrorIs(t, err, crash)
+		require.NoError(t, imgs.Close())
+
+		orig := filepath.Join(dir, "originals", o.SHA256[:2], o.SHA256+".jpg")
+		require.FileExists(t, orig)
+		require.Equal(t, []string{o.SHA256}, pending(t, store))
+
+		w := newSweepWorld(t, dir, store, clock.now)
+		sweepOnce(t.Context(), slog.New(slog.DiscardHandler), store, w.srv)
+
+		require.Eventually(t, func() bool {
+			_, err := os.Stat(orig)
+			return errors.Is(err, fs.ErrNotExist) && len(pending(t, store)) == 0
+		}, time.Minute, 20*time.Millisecond, "the files go, and with them the record")
+	})
+
 	// The sweep runs while an upload of the deleted bytes waits to write its
 	// row: the worker leaves the files to it, and its row ends the record.
 	t.Run("deleted, restarted, swept while uploaded again", func(t *testing.T) {

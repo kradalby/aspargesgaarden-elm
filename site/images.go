@@ -60,6 +60,16 @@ func (c catalog) Photos(ctx context.Context) ([]images.Photo, error) {
 	return out, nil
 }
 
+// Storing is told before an upload's files go into place, so a crash
+// before its row is written still leads the next start's sweep to them.
+func (c catalog) Storing(ctx context.Context, sha256 string) error {
+	if err := c.s.db.Queries().RecordStoringPhoto(ctx, sha256); err != nil {
+		return fmt.Errorf("recording upload %s: %w", sha256, err)
+	}
+
+	return nil
+}
+
 // Forgotten tells the catalogue that the files of a deleted photo are gone,
 // so DeletedPhotos stops naming it.
 func (c catalog) Forgotten(ctx context.Context, sha256 string) error {

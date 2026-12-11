@@ -373,6 +373,20 @@ func TestDeletedPhotosAreRecorded(t *testing.T) {
 	deleted, err = q.ListDeletedPhotos(ctx)
 	require.NoError(t, err)
 	require.Empty(t, deleted)
+
+	// An upload about to store its files is recorded, unless a row owns
+	// them already, until its row is written.
+	require.NoError(t, q.RecordStoringPhoto(ctx, photo(1).Sha256))
+	require.NoError(t, q.RecordStoringPhoto(ctx, photo(4).Sha256))
+	deleted, err = q.ListDeletedPhotos(ctx)
+	require.NoError(t, err)
+	require.Equal(t, []string{photo(4).Sha256}, deleted)
+
+	_, err = q.CreatePhoto(ctx, photo(4))
+	require.NoError(t, err)
+	deleted, err = q.ListDeletedPhotos(ctx)
+	require.NoError(t, err)
+	require.Empty(t, deleted)
 }
 
 func TestInTxRollsBack(t *testing.T) {

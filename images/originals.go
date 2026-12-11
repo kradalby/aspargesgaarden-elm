@@ -133,6 +133,10 @@ func (s *Store) Intake(ctx context.Context, r io.Reader, record func(Original) e
 
 	o.Preview = pv.URL()
 
+	if err := s.cat.Storing(ctx, o.SHA256); err != nil {
+		return Original{}, err
+	}
+
 	err = s.store(f.Name(), o, specs, built)
 	if err == nil {
 		err = record(o)

@@ -484,6 +484,18 @@ func (q *Queries) ListPhotosByID(ctx context.Context, ids []int64) ([]Photo, err
 	return items, nil
 }
 
+const recordStoringPhoto = `-- name: RecordStoringPhoto :exec
+INSERT INTO deleted_photos (sha256)
+SELECT ?1 WHERE NOT EXISTS (SELECT 1 FROM photos WHERE photos.sha256 = ?1)
+ON CONFLICT (sha256) DO NOTHING
+`
+
+// An upload about to store its files, unless a row owns them already.
+func (q *Queries) RecordStoringPhoto(ctx context.Context, sha256 string) error {
+	_, err := q.db.ExecContext(ctx, recordStoringPhoto, sha256)
+	return err
+}
+
 const releasePhotos = `-- name: ReleasePhotos :exec
 UPDATE photos SET updated_at = ?
 WHERE id IN (/*SLICE:ids*/?)

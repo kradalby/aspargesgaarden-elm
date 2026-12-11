@@ -102,5 +102,11 @@ UPDATE gallery_photos SET updated_at = ?;
 -- Photos deleted whose files the photo store has not removed yet.
 SELECT sha256 FROM deleted_photos ORDER BY sha256;
 
+-- name: RecordStoringPhoto :exec
+-- An upload about to store its files, unless a row owns them already.
+INSERT INTO deleted_photos (sha256)
+SELECT sqlc.arg(sha256) WHERE NOT EXISTS (SELECT 1 FROM photos WHERE photos.sha256 = sqlc.arg(sha256))
+ON CONFLICT (sha256) DO NOTHING;
+
 -- name: ForgetDeletedPhoto :exec
 DELETE FROM deleted_photos WHERE sha256 = ?;

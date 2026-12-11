@@ -112,10 +112,11 @@ func (s *Store) RemovePhoto(ctx context.Context, id int64) ([]Event, error) {
 	return usedBy, err
 }
 
-// DeletedPhotos names the deleted photos whose files may still be on disk:
-// a delete records its photo in its own transaction, and the photo store
-// clears it once the files are gone (Catalog). Handing these to the photo
-// store again finishes a removal a restart cut short.
+// DeletedPhotos names the photos whose files may be on disk with no row to
+// own them: deleted ones, and uploads whose row a crash kept from being
+// written (Catalog.Storing). The photo store clears each once the files are
+// gone (Catalog.Forgotten). Handing these to the photo store again finishes
+// a removal a restart cut short.
 func (s *Store) DeletedPhotos(ctx context.Context) ([]string, error) {
 	shas, err := s.db.Queries().ListDeletedPhotos(ctx)
 	if err != nil {

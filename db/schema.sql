@@ -104,10 +104,12 @@ CREATE TABLE photos (
 -- Without ON DELETE: a photographer credited on a photo cannot be deleted.
 CREATE INDEX photos_photographer ON photos (photographer_id);
 
--- deleted_photos names each photo whose row is gone and whose files may not
--- be yet. The trigger writes it in the delete's own transaction, whatever
--- path deletes, so a restart cannot lose it; the photo store takes it out
--- once the files are gone. The same photo uploaded again is not deleted.
+-- deleted_photos names each photo whose files may be on disk with no row to
+-- own them: its row deleted, or an upload's row not written yet. The trigger
+-- writes a delete in the delete's own transaction, whatever path deletes,
+-- and an upload is written before its files go into place, so a restart
+-- cannot lose either; the photo store takes it out once the files are gone,
+-- and the photo's row does when it is written.
 CREATE TABLE deleted_photos (
     sha256 TEXT PRIMARY KEY
 ) WITHOUT ROWID;

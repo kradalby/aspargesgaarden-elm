@@ -59,6 +59,8 @@ func (c *fakeCatalog) Photo(_ context.Context, sha string) (Photo, error) {
 	return p, nil
 }
 
+func (c *fakeCatalog) Storing(context.Context, string) error { return nil }
+
 func (c *fakeCatalog) Forgotten(_ context.Context, sha string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()

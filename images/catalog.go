@@ -32,6 +32,9 @@ type Catalog interface {
 	Photo(ctx context.Context, sha256 string) (Photo, error)
 	// Photos returns every photo; Run builds what they miss at start.
 	Photos(ctx context.Context) ([]Photo, error)
+	// Storing is told before an upload's files go into place, so that a
+	// crash before its row is written leaves a record (see Forgotten).
+	Storing(ctx context.Context, sha256 string) error
 	// Forgotten is told that a photo it does not have has lost its files,
 	// so it need not name that photo again.
 	Forgotten(ctx context.Context, sha256 string) error
