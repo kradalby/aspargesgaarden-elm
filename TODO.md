@@ -68,9 +68,11 @@ yet.
       every caller in `server/` already has it, once per photo on
       `GET /admin/api/events`. Pass the photo in (`Status(images.Photo)`).
 - [ ] Crops are not redaction. Every built size of every stored photo, the
-      uncropped one included, is public at its unguessable `/img/` address,
-      drafts and unused photos too. A photo that must not be seen has to be
-      deleted, not cropped.
+      uncropped one included, is public, drafts and unused photos too, and
+      the uncropped one's `/img/` address follows from any crop's: every
+      address holds the photo's sha256, and the crop id hashes only the
+      rectangle, `0,0,W,H` for the whole photo. A photo that must not be
+      seen has to be deleted, not cropped.
 - [ ] On iPad, unsaved edits to a published event are lost when the tab is
       closed; a draft is saved when the tab is hidden, a published event is
       not (saving would put the edit live). Keep the unsaved form in the
