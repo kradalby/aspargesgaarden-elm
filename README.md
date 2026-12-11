@@ -107,7 +107,7 @@ checks (whitespace, large files, private keys).
 | `--listen-addr`             | `listenAddr`       | `127.0.0.1:8090`             | Public site; nginx proxies to it.                                               |
 | `--base-url`                | `baseURL`          | `https://aspargesgaarden.no` | Origin for canonical and absolute links.                                        |
 | `--hostname`                | `hostname`         | `asparges`                   | The admin's tsnet node name.                                                    |
-| `--tailscale-auth-key-path` | `tailscaleKeyPath` | none                         | Auth key file for the first start; `TS_AUTHKEY` also works.                     |
+| `--tailscale-auth-key-path` | `tailscaleKeyPath` | none                         | Auth key file, used to join; must exist while set. `TS_AUTHKEY` also works.     |
 | `--noindex`                 | `noindex`          | off                          | Beta: `X-Robots-Tag: noindex`, `robots.txt` disallows all, no IndexNow.         |
 | `--umami-site-id`           | `umamiSiteId`      | none                         | Umami site on umami.kradalby.no. Unset: no tracker, no Umami origin in the CSP. |
 | `--calendar-url`            | `calendarURL`      | none                         | Public iCal feed of the booking calendar. Unset: no calendar on `/kontakt`.     |

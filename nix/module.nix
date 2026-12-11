@@ -112,8 +112,10 @@ in
       default = null;
       description = ''
         File holding the Tailscale auth key, read through LoadCredential so it
-        need not be readable by the service user. Alternatively set TS_AUTHKEY
-        in environmentFile.
+        need not be readable by the service user. The key joins the node only
+        while dataDir/tsnet is empty, but the file must exist while this is
+        set: systemd will not start the unit without it. Alternatively set
+        TS_AUTHKEY in environmentFile.
       '';
     };
 

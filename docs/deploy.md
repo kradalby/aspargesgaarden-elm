@@ -65,7 +65,7 @@ Every `asparges serve` flag is an option (a test fails otherwise):
 | `listenAddr`       | `127.0.0.1:8090`             | Public site; the vhost proxies here.                                                                                   |
 | `baseURL`          | `https://aspargesgaarden.no` | Canonical links, sitemap, share images. No trailing slash.                                                             |
 | `hostname`         | `asparges`                   | tsnet node name.                                                                                                       |
-| `tailscaleKeyPath` | `null`                       | Auth key file, read through `LoadCredential` (no owner needed). Used only while `tsnet/` is empty.                     |
+| `tailscaleKeyPath` | `null`                       | Auth key file, read through `LoadCredential` (no owner needed). Joins while `tsnet/` is empty; must exist while set.   |
 | `environmentFile`  | `null`                       | Alternative: `TS_AUTHKEY=…` in an env file.                                                                            |
 | `noindex`          | `false`                      | `X-Robots-Tag: noindex`, `robots.txt` disallows all, IndexNow off.                                                     |
 | `umamiSiteId`      | `null`                       | Unset: no tracker and no Umami origin in the CSP.                                                                      |
@@ -313,9 +313,13 @@ git commit -m "secrets: add asparges-tskey"
 git push
 ```
 
-The key is single-use and read only while `/var/lib/asparges/tsnet/` is
-empty; once the node has joined, the key file no longer matters. A failed
-first start that left `tsnet/` empty needs no new key. A lost `tsnet/` does:
+The key is single-use and joins the node only while
+`/var/lib/asparges/tsnet/` is empty; once the node has joined, a spent or
+expired key does no harm. The file itself must stay while `tailscaleKeyPath`
+is set: systemd refuses to start the unit when a credential's file is
+missing, and `serve` reads it at every start. To retire it, unset
+`tailscaleKeyPath` and drop the secret in the same deploy. A failed first
+start that left `tsnet/` empty needs no new key. A lost `tsnet/` does:
 `tofu -chdir=tailscale apply -replace=tailscale_tailnet_key.asparges`, then
 this step again.
 
