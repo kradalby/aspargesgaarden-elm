@@ -171,6 +171,26 @@ def test_phone_on_its_side_uses_the_height(browser):
     c.close()
 
 
+def test_phone_on_its_side_scrolls_to_a_long_caption(browser):
+    """On its side the frame is taller than the window: a finger drawn up
+    scrolls to the caption, and does not count as a swipe."""
+    if browser.browser_type.name != "chromium":
+        pytest.skip("only Chromium takes real touch input (CDP); touch-action is the browser's")
+    c = Checked(browser, viewport={"width": 667, "height": 375}, has_touch=True)
+    page = c.page("/galleri")
+    photos = galleries(page)[0]
+    i = max(range(len(photos)), key=lambda i: len(photos[i].get("caption", "")))
+    link(page, i).tap()
+    dialog = page.locator(DIALOG)
+    tall, window = dialog.evaluate("d => [d.scrollHeight, d.clientHeight]")
+    assert tall > window + 50, (tall, window, photos[i].get("caption"))
+    swipe(page, "chromium", 0, -200, y=300)
+    # Scrolled to the bottom: the whole caption in view.
+    page.wait_for_function("() => { const d = document.querySelector('[role=dialog]'); return d.scrollTop + d.clientHeight >= d.scrollHeight - 1 }", timeout=5000)
+    expect(dialog).to_have_attribute("aria-label", f"Bilde {i + 1} av {PHOTOS}")
+    c.close()
+
+
 def credited(page):
     """The first photo whose credit is a link, and that link's bar."""
     i = next(i for i, p in enumerate(galleries(page)[0]) if p.get("link"))
@@ -407,8 +427,7 @@ def test_a_picture_not_built_yet_keeps_its_box(browser):
         assert abs(h - w * ah / aw) <= 1, (failed, w, h, aw, ah)
 
 
-def swipe(page, browser_name, dx, dy=0):
-    x, y = 200, 420
+def swipe(page, browser_name, dx, dy=0, x=200, y=420):
     if browser_name == "chromium":
         # Real touch input, through the browser's touch-action handling.
         cdp = page.context.new_cdp_session(page)
