@@ -67,6 +67,14 @@ func (c *fakeCatalog) Forgotten(_ context.Context, sha string) error {
 	return nil
 }
 
+// statusOf is s.Status of the photo the catalogue has as sha.
+func statusOf(t require.TestingT, s *Store, sha string) Status {
+	p, err := s.cat.Photo(context.Background(), sha)
+	require.NoError(t, err)
+
+	return s.Status(p)
+}
+
 func (c *fakeCatalog) Photos(context.Context) ([]Photo, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()

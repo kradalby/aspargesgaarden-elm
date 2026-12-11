@@ -297,16 +297,14 @@ func TestIntakeHealsOriginal(t *testing.T) {
 			s.Enqueue(p.SHA256)
 			require.True(t, s.step(ctx))
 
-			st, err := s.Status(ctx, p.SHA256)
-			require.NoError(t, err)
+			st := statusOf(t, s, p.SHA256)
 			require.Equal(t, StateFailed, st.State)
 
 			intake(t, s, "upright.jpg")
 			s.Enqueue(p.SHA256) // the upload's Changed
 			require.True(t, s.step(ctx))
 
-			st, err = s.Status(ctx, p.SHA256)
-			require.NoError(t, err)
+			st = statusOf(t, s, p.SHA256)
 			require.Equal(t, StateReady, st.State)
 
 			stored, err := os.ReadFile(s.originalPath(p.SHA256, p.MIME))

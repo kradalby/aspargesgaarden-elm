@@ -78,15 +78,13 @@ func TestCropChangeOvertakesBacklog(t *testing.T) {
 	}
 
 	state := func(sha string) State {
-		st, err := s.Status(ctx, sha)
-		require.NoError(t, err)
+		st := statusOf(t, s, sha)
 
 		return st.State
 	}
 
 	built := func(sha string) int {
-		st, err := s.Status(ctx, sha)
-		require.NoError(t, err)
+		st := statusOf(t, s, sha)
 
 		return st.Ready
 	}
@@ -120,8 +118,7 @@ func TestStatus(t *testing.T) {
 	cat.put(p)
 	s.Enqueue(p.SHA256)
 
-	st, err := s.Status(ctx, p.SHA256)
-	require.NoError(t, err)
+	st := statusOf(t, s, p.SHA256)
 	require.Equal(t, Status{
 		State: StateQueued, Ready: 2, Total: len(Expected(p)),
 		Preview: o.Preview, Width: 1200, Height: 800,
@@ -129,15 +126,13 @@ func TestStatus(t *testing.T) {
 
 	// The worker's view while it builds.
 	cat.onPhoto = func(string) {
-		st, err := s.Status(ctx, p.SHA256)
-		require.NoError(t, err)
+		st := statusOf(t, s, p.SHA256)
 		require.Equal(t, StatePreparing, st.State)
 	}
 
 	require.True(t, s.step(ctx))
 
-	st, err = s.Status(ctx, p.SHA256)
-	require.NoError(t, err)
+	st = statusOf(t, s, p.SHA256)
 	require.Equal(t, StateReady, st.State)
 	require.Equal(t, st.Total, st.Ready)
 
@@ -146,8 +141,7 @@ func TestStatus(t *testing.T) {
 	cat.put(p)
 	s.Enqueue(p.SHA256)
 
-	st, err = s.Status(ctx, p.SHA256)
-	require.NoError(t, err)
+	st = statusOf(t, s, p.SHA256)
 	require.Equal(t, StateQueued, st.State)
 	require.Equal(t, st.Total-3, st.Ready)
 
@@ -175,8 +169,7 @@ func TestStatusFailed(t *testing.T) {
 	cat.put(p)
 
 	status := func() Status {
-		st, err := s.Status(ctx, p.SHA256)
-		require.NoError(t, err)
+		st := statusOf(t, s, p.SHA256)
 
 		return st
 	}
@@ -220,8 +213,7 @@ func TestStatusMissingIsFailed(t *testing.T) {
 	p := photoOf(intake(t, s, "upright.jpg"))
 	cat.put(p)
 
-	st, err := s.Status(t.Context(), p.SHA256)
-	require.NoError(t, err)
+	st := statusOf(t, s, p.SHA256)
 	require.Equal(t, StateFailed, st.State)
 	require.Equal(t, ReasonInternal, st.Reason)
 }
@@ -245,15 +237,13 @@ func TestPanicFailsOnlyItsPhoto(t *testing.T) {
 	s.Enqueue(good.SHA256)
 	require.True(t, s.step(ctx))
 
-	st, err := s.Status(ctx, bad.SHA256)
-	require.NoError(t, err)
+	st := statusOf(t, s, bad.SHA256)
 	require.Equal(t, StateFailed, st.State)
 	require.Equal(t, ReasonInternal, st.Reason)
 
 	require.True(t, s.step(ctx))
 
-	st, err = s.Status(ctx, good.SHA256)
-	require.NoError(t, err)
+	st = statusOf(t, s, good.SHA256)
 	require.Equal(t, StateReady, st.State)
 }
 
@@ -276,8 +266,7 @@ func TestStoppedIsNoFailure(t *testing.T) {
 	s.Enqueue(p.SHA256)
 	require.True(t, s.step(t.Context()))
 
-	st, err := s.Status(t.Context(), p.SHA256)
-	require.NoError(t, err)
+	st := statusOf(t, s, p.SHA256)
 	require.Equal(t, StateReady, st.State)
 }
 
@@ -343,8 +332,7 @@ func TestRun(t *testing.T) {
 
 	for _, sha := range []string{p.SHA256, old.SHA256} {
 		require.EventuallyWithT(t, func(c *assert.CollectT) {
-			st, err := s.Status(ctx, sha)
-			require.NoError(c, err)
+			st := statusOf(c, s, sha)
 			assert.Equal(c, StateReady, st.State)
 		}, time.Minute, 50*time.Millisecond)
 	}
@@ -369,8 +357,7 @@ func TestRunRetriesTheCatalogue(t *testing.T) {
 	go func() { done <- s.Run(ctx) }()
 
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		st, err := s.Status(ctx, p.SHA256)
-		require.NoError(c, err)
+		st := statusOf(c, s, p.SHA256)
 		assert.Equal(c, StateReady, st.State)
 	}, time.Minute, 50*time.Millisecond)
 
@@ -551,8 +538,7 @@ func TestForgetSparesUploadInFlight(t *testing.T) {
 	s.Enqueue(p.SHA256)
 	require.True(t, s.step(ctx))
 
-	st, err := s.Status(ctx, p.SHA256)
-	require.NoError(t, err)
+	st := statusOf(t, s, p.SHA256)
 	require.Equal(t, StateReady, st.State)
 }
 
@@ -596,8 +582,7 @@ func TestRunLeavesUnknownOriginals(t *testing.T) {
 	go func() { done <- s.Run(ctx) }()
 
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		st, err := s.Status(ctx, known.SHA256)
-		require.NoError(c, err)
+		st := statusOf(c, s, known.SHA256)
 		assert.Equal(c, StateReady, st.State)
 	}, time.Minute, 50*time.Millisecond)
 

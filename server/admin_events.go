@@ -19,7 +19,7 @@ func (s *Server) adminAPI(mux *http.ServeMux) {
 	mux.HandleFunc("GET /admin/api/events", s.listEvents)
 	mux.HandleFunc("POST /admin/api/events", s.createEvent)
 	mux.HandleFunc("GET /admin/api/events/{id}", s.withEvent(func(w http.ResponseWriter, r *http.Request, e site.Event) {
-		s.writeJSON(w, r, http.StatusOK, s.eventJSON(r.Context(), e))
+		s.writeJSON(w, r, http.StatusOK, s.eventJSON(e))
 	}))
 	mux.HandleFunc("PUT /admin/api/events/{id}", s.withEvent(s.updateEvent))
 	mux.HandleFunc("POST /admin/api/events/{id}/publish", s.withEvent(s.publishEvent))
@@ -71,7 +71,7 @@ type eventJSON struct {
 
 func stamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 
-func (s *Server) eventJSON(ctx context.Context, e site.Event) eventJSON {
+func (s *Server) eventJSON(e site.Event) eventJSON {
 	out := eventJSON{
 		ID: e.ID, Status: string(e.Status), Slug: e.Slug, SlugFrozen: e.SlugFrozen(), SlugFromTitle: e.SlugFromTitle, Year: e.Year,
 		DateText: e.DateLine(), IsOver: !e.Start.IsZero() && e.IsOver(s.cfg.Now()),
@@ -94,15 +94,15 @@ func (s *Server) eventJSON(ctx context.Context, e site.Event) eventJSON {
 	}
 
 	if e.MainPhoto != nil {
-		out.MainPhoto = new(s.photoJSON(ctx, *e.MainPhoto))
+		out.MainPhoto = new(s.photoJSON(*e.MainPhoto))
 	}
 
 	for _, p := range e.ExtraPhotos {
-		out.ExtraPhotos = append(out.ExtraPhotos, s.photoJSON(ctx, p))
+		out.ExtraPhotos = append(out.ExtraPhotos, s.photoJSON(p))
 	}
 
 	if e.Poster != nil {
-		out.Poster = new(s.photoJSON(ctx, *e.Poster))
+		out.Poster = new(s.photoJSON(*e.Poster))
 	}
 
 	if !e.PublishedAt.IsZero() {
@@ -270,16 +270,15 @@ func (s *Server) listEvents(w http.ResponseWriter, r *http.Request) {
 
 	upcoming, past := site.Split(published, s.cfg.Now())
 
-	ctx := r.Context()
 	s.writeJSON(w, r, http.StatusOK, map[string][]eventJSON{
-		"upcoming": s.eventsJSON(ctx, upcoming), "drafts": s.eventsJSON(ctx, drafts), "past": s.eventsJSON(ctx, past),
+		"upcoming": s.eventsJSON(upcoming), "drafts": s.eventsJSON(drafts), "past": s.eventsJSON(past),
 	})
 }
 
-func (s *Server) eventsJSON(ctx context.Context, events []site.Event) []eventJSON {
+func (s *Server) eventsJSON(events []site.Event) []eventJSON {
 	out := make([]eventJSON, len(events))
 	for i, e := range events {
-		out[i] = s.eventJSON(ctx, e)
+		out[i] = s.eventJSON(e)
 	}
 
 	return out
@@ -304,7 +303,7 @@ func (s *Server) createEvent(w http.ResponseWriter, r *http.Request) {
 
 	s.Changed()
 	s.audit(r, "event created", "event", e.ID, "title", e.Title)
-	s.writeJSON(w, r, http.StatusCreated, s.eventJSON(r.Context(), e))
+	s.writeJSON(w, r, http.StatusCreated, s.eventJSON(e))
 }
 
 func (s *Server) updateEvent(w http.ResponseWriter, r *http.Request, prev site.Event) {
@@ -376,7 +375,7 @@ func (s *Server) writeFailed(w http.ResponseWriter, r *http.Request, err error, 
 			return
 		}
 
-		current = new(s.eventJSON(r.Context(), e))
+		current = new(s.eventJSON(e))
 	}
 
 	s.apiFail(w, r, err, map[string]any{"current": current, "photos": s.stalePhotos(r.Context(), err)})
@@ -402,7 +401,7 @@ func (s *Server) eventWritten(w http.ResponseWriter, r *http.Request, e site.Eve
 
 	s.Changed(shas...)
 	s.audit(r, action, "event", e.ID, "title", e.Title, "status", e.Status)
-	s.writeJSON(w, r, http.StatusOK, s.eventJSON(r.Context(), e))
+	s.writeJSON(w, r, http.StatusOK, s.eventJSON(e))
 }
 
 // stalePhotos is each photo a conflict names, as stored now: the form's
@@ -418,7 +417,7 @@ func (s *Server) stalePhotos(ctx context.Context, err error) []photoJSON {
 		}
 
 		if p, err := s.cfg.Store.Photo(ctx, fe.PhotoID); err == nil {
-			out = append(out, s.photoJSON(ctx, p))
+			out = append(out, s.photoJSON(p))
 		}
 	}
 
@@ -434,7 +433,7 @@ func (s *Server) copyEvent(w http.ResponseWriter, r *http.Request, src site.Even
 
 	s.Changed()
 	s.audit(r, "event copied", "event", e.ID, "from", src.ID)
-	s.writeJSON(w, r, http.StatusCreated, s.eventJSON(r.Context(), e))
+	s.writeJSON(w, r, http.StatusCreated, s.eventJSON(e))
 }
 
 func (s *Server) deleteEvent(w http.ResponseWriter, r *http.Request, e site.Event) {

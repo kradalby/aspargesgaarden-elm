@@ -64,9 +64,6 @@ yet.
       poster strip) is refused as `unsupported_type`: WebP and AVIF stop at
       16383 px a side, and even its 480 px wide size is taller. Give it a
       reason code and a text of its own if it ever happens.
-- [ ] `images.Store.Status` loads its photo from the database again, though
-      every caller in `server/` already has it, once per photo on
-      `GET /admin/api/events`. Pass the photo in (`Status(images.Photo)`).
 - [ ] Crops are not redaction. Every built size of every stored photo, the
       uncropped one included, is public, drafts and unused photos too, and
       the uncropped one's `/img/` address follows from any crop's: every

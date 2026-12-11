@@ -110,15 +110,15 @@ func (f *fakePhotos) Intake(_ context.Context, r io.Reader, record func(images.O
 	return o, record(o)
 }
 
-func (f *fakePhotos) Status(_ context.Context, sha string) (images.Status, error) {
+func (f *fakePhotos) Status(p images.Photo) images.Status {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
-	if st, ok := f.status[sha]; ok {
-		return st, nil
+	if st, ok := f.status[p.SHA256]; ok {
+		return st
 	}
 
-	return images.Status{State: images.StateReady, Ready: 40, Total: 40, Preview: "/img/x"}, nil
+	return images.Status{State: images.StateReady, Ready: 40, Total: 40, Preview: "/img/x"}
 }
 
 func (f *fakePhotos) Enqueue(sha string) {

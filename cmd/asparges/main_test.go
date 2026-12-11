@@ -362,8 +362,7 @@ func (w *sweepWorld) ready(t *testing.T, p site.Photo) {
 	t.Helper()
 
 	require.Eventually(t, func() bool {
-		st, err := w.imgs.Status(t.Context(), p.SHA256)
-		return err == nil && st.State == images.StateReady
+		return w.imgs.Status(p.Image()).State == images.StateReady
 	}, time.Minute, 20*time.Millisecond)
 }
 

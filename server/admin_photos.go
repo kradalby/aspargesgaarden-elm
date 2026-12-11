@@ -2,7 +2,6 @@ package server
 
 import (
 	"cmp"
-	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -91,7 +90,7 @@ func toPhotographerJSON(p site.Photographer) photographerJSON {
 	return photographerJSON{ID: p.ID, Name: p.Name, URL: p.URL}
 }
 
-func (s *Server) photoJSON(ctx context.Context, p site.Photo) photoJSON {
+func (s *Server) photoJSON(p site.Photo) photoJSON {
 	img := p.Image()
 	out := photoJSON{
 		ID: p.ID, Width: p.Width, Height: p.Height, Alt: p.Alt, Caption: p.Caption,
@@ -99,7 +98,7 @@ func (s *Server) photoJSON(ctx context.Context, p site.Photo) photoJSON {
 		ThumbURL:   images.ThumbURL(img),
 		Crops:      map[string]rectJSON{},
 		Quality:    quality(p),
-		Status:     s.photoStatus(ctx, p.SHA256),
+		Status:     s.photoStatus(p),
 		UpdatedAt:  stamp(p.UpdatedAt),
 		Version:    p.Version,
 	}
@@ -122,13 +121,8 @@ func (s *Server) photoJSON(ctx context.Context, p site.Photo) photoJSON {
 	return out
 }
 
-func (s *Server) photoStatus(ctx context.Context, sha string) statusJSON {
-	st, err := s.cfg.Admin.Photos.Status(ctx, sha)
-	if err != nil {
-		// Not in the photo store's view yet: it is a moment behind a write.
-		return statusJSON{State: statePreparing}
-	}
-
+func (s *Server) photoStatus(p site.Photo) statusJSON {
+	st := s.cfg.Admin.Photos.Status(p.Image())
 	out := statusJSON{Done: st.Ready, Total: st.Total, PreviewReady: st.Preview != ""}
 
 	switch st.State {
@@ -147,7 +141,7 @@ func (s *Server) photoRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /admin/api/photos", s.uploadPhoto)
 	mux.HandleFunc("GET /admin/api/photos/status", s.photoStatuses)
 	mux.HandleFunc("GET /admin/api/photos/{id}", s.withPhoto(func(w http.ResponseWriter, r *http.Request, p site.Photo) {
-		s.writeJSON(w, r, http.StatusOK, s.photoJSON(r.Context(), p))
+		s.writeJSON(w, r, http.StatusOK, s.photoJSON(p))
 	}))
 	mux.HandleFunc("PUT /admin/api/photos/{id}", s.withPhoto(s.updatePhoto))
 	mux.HandleFunc("PUT /admin/api/photos/{id}/crops", s.withPhoto(s.setCrops))
@@ -254,7 +248,7 @@ func (s *Server) uploadPhoto(w http.ResponseWriter, r *http.Request) {
 		status = http.StatusCreated
 	}
 
-	s.writeJSON(w, r, status, s.photoJSON(ctx, p))
+	s.writeJSON(w, r, status, s.photoJSON(p))
 }
 
 // uploadFailed answers a refused upload with the codes docs/admin-api.md
@@ -321,19 +315,19 @@ func (s *Server) photoStatuses(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		out[strconv.FormatInt(id, 10)] = s.photoStatus(r.Context(), p.SHA256)
+		out[strconv.FormatInt(id, 10)] = s.photoStatus(p)
 	}
 
 	s.writeJSON(w, r, http.StatusOK, map[string]any{"statuses": out})
 }
 
 func (s *Server) preparePhoto(w http.ResponseWriter, r *http.Request, p site.Photo) {
-	st := s.photoStatus(r.Context(), p.SHA256)
+	st := s.photoStatus(p)
 
 	if st.State == stateFailed {
 		s.cfg.Admin.Photos.Enqueue(p.SHA256)
 		s.audit(r, "photo retried", "photo", p.ID)
-		st = s.photoStatus(r.Context(), p.SHA256)
+		st = s.photoStatus(p)
 	}
 
 	s.writeJSON(w, r, http.StatusAccepted, st)
@@ -376,7 +370,7 @@ func (s *Server) updatePhoto(w http.ResponseWriter, r *http.Request, p site.Phot
 
 	s.Changed()
 	s.audit(r, "photo described", "photo", p.ID)
-	s.writeJSON(w, r, http.StatusOK, s.photoJSON(r.Context(), p))
+	s.writeJSON(w, r, http.StatusOK, s.photoJSON(p))
 }
 
 // setCrops checks every crop in the body against the photo and the kind's
@@ -436,7 +430,7 @@ func (s *Server) setCrops(w http.ResponseWriter, r *http.Request, p site.Photo) 
 
 	s.Changed(p.SHA256)
 	s.audit(r, "photo cropped", "photo", p.ID, "kinds", slices.Sorted(maps.Keys(crops)))
-	s.writeJSON(w, r, http.StatusOK, s.photoJSON(r.Context(), p))
+	s.writeJSON(w, r, http.StatusOK, s.photoJSON(p))
 }
 
 func (s *Server) deletePhoto(w http.ResponseWriter, r *http.Request, p site.Photo) {
@@ -536,7 +530,7 @@ func (s *Server) writeGallery(w http.ResponseWriter, r *http.Request) {
 
 	out := make([]photoJSON, len(ps))
 	for i, p := range ps {
-		out[i] = s.photoJSON(r.Context(), p)
+		out[i] = s.photoJSON(p)
 	}
 
 	s.writeJSON(w, r, http.StatusOK, map[string]any{"photos": out})

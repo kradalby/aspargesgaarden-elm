@@ -420,13 +420,10 @@ type Status struct {
 	Width, Height int
 }
 
-// Status reports how far a photo's variants are, from one catalogue lookup,
-// file metadata and memory, so it is cheap to poll.
-func (s *Store) Status(ctx context.Context, sha string) (Status, error) {
-	p, err := s.cat.Photo(ctx, sha)
-	if err != nil {
-		return Status{}, fmt.Errorf("status: %w", err)
-	}
+// Status reports how far p's variants are, from file metadata and memory,
+// so it is cheap to poll. The caller has p from the catalogue already.
+func (s *Store) Status(p Photo) Status {
+	sha := p.SHA256
 
 	// The worker before the files: a build that ends between the two reads
 	// is then running with its last file maybe missed, never missing files
@@ -463,5 +460,5 @@ func (s *Store) Status(ctx context.Context, sha string) (Status, error) {
 		}
 	}
 
-	return st, nil
+	return st
 }
