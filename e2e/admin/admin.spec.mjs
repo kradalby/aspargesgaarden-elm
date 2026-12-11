@@ -1154,6 +1154,7 @@ test("a photo the server cannot prepare says why", async ({
   request,
   seed,
 }) => {
+  test.slow();
   // broken's original is missing, so every attempt fails, and trying
   // again cannot help: she is told to upload it again.
   const draft = await (
@@ -1168,13 +1169,18 @@ test("a photo the server cannot prepare says why", async ({
     })
   ).json();
   await request.post(`/admin/api/photos/${seed.broken}/prepare`);
+  // It waits in the worker's queue behind the seed photos' first builds,
+  // which take as long as the machine makes them.
   await expect
-    .poll(async () => {
-      const res = await request.get(
-        `/admin/api/photos/status?ids=${seed.broken}`,
-      );
-      return (await res.json()).statuses[seed.broken].state;
-    })
+    .poll(
+      async () => {
+        const res = await request.get(
+          `/admin/api/photos/status?ids=${seed.broken}`,
+        );
+        return (await res.json()).statuses[seed.broken].state;
+      },
+      { timeout: 120_000 },
+    )
     .toBe("failed");
 
   await page.goto(`/admin/arrangementer/${draft.id}`);
