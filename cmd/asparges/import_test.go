@@ -34,6 +34,7 @@ func runImport(t *testing.T, root, data string) *site.Store {
 
 	im := importer{store: store, images: imgs, root: root, log: slog.New(slog.DiscardHandler)}
 	require.NoError(t, im.run(t.Context()))
+	require.NoError(t, imgs.Close())
 
 	return store
 }

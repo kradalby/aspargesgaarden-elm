@@ -2,12 +2,14 @@ package images
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 )
 
@@ -35,6 +37,7 @@ type Store struct {
 	// stopped closes when Run returns: an upload's vips must not outlive
 	// the service, whatever its request does.
 	stopped chan struct{}
+	tmp     *os.File // locked until Close or exit; see claim
 
 	mu      sync.Mutex
 	queue   []string // photos for the worker, next first; see Enqueue
@@ -80,6 +83,13 @@ func New(root string, cat Catalog, opts ...Option) (*Store, error) {
 		}
 	}
 
+	tmp, err := claim(root)
+	if err != nil {
+		return nil, err
+	}
+
+	s.tmp = tmp
+
 	if err := clean(root); err != nil {
 		return nil, err
 	}
@@ -92,6 +102,41 @@ func New(root string, cat Catalog, opts ...Option) (*Store, error) {
 	s.vips = v
 
 	return s, nil
+}
+
+// Close gives the folders up to another process; a command that ends
+// before its process does, as import, calls it.
+func (s *Store) Close() error { return s.tmp.Close() }
+
+// ErrInUse means another process has the image folders, which New would
+// clean from under it.
+var ErrInUse = errors.New("another asparges uses the image folders; stop it first")
+
+// claim locks tmp/ for this Store: clean must not empty a running serve's
+// tmp/ of its uploads.
+func claim(root string) (*os.File, error) {
+	dir := filepath.Join(root, "tmp")
+	if err := os.MkdirAll(dir, dirPerm); err != nil {
+		return nil, fmt.Errorf("create image folder: %w", err)
+	}
+
+	f, err := os.Open(dir) //nolint:gosec // our own folder
+	if err != nil {
+		return nil, fmt.Errorf("lock image folders: %w", err)
+	}
+
+	err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+	if err == nil {
+		return f, nil
+	}
+
+	_ = f.Close()
+
+	if errors.Is(err, syscall.EWOULDBLOCK) {
+		return nil, fmt.Errorf("%w: %s", ErrInUse, root)
+	}
+
+	return nil, fmt.Errorf("lock image folders: %w", err)
 }
 
 // clean creates the folders and empties what no running process can own

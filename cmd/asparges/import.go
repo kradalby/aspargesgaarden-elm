@@ -53,6 +53,7 @@ func newImportCmd(a *app, parent *ff.FlagSet) *ff.Command {
 			if err != nil {
 				return fmt.Errorf("photo store: %w", err)
 			}
+			defer imgs.Close()
 
 			return importer{store: store, images: imgs, root: args[0], log: a.log}.run(ctx)
 		},
