@@ -169,6 +169,10 @@ in
         # vips children count against this: two builds of a large photo plus
         # the server, with room left for the rest of the host.
         MemoryMax = lib.mkDefault "2G";
+        # A vips child the kernel kills at that cap fails only its photo, as
+        # the worker records it. systemd's default, stop, would take the site
+        # down, and the restart would queue the same photo again.
+        OOMPolicy = "continue";
 
         ExecStart = lib.escapeShellArgs (
           [

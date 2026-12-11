@@ -1,7 +1,8 @@
 # The service as a deployer runs it, through the module and its hardening:
 # public pages, old addresses, the import, photos built by vips inside the
-# unit, noindex, a restore from database and originals alone, and a clean
-# stop. Tailscale is the tsnet test's business.
+# unit, noindex, a restore from database and originals alone, a clean stop,
+# and a child killed at the memory cap. Tailscale is the tsnet test's
+# business.
 {
   pkgs,
   vips,
@@ -95,6 +96,9 @@ in
       imports = [ (node false) ];
       # More than the unit's MemoryMax, so the cap is what limits vips.
       virtualisation.memorySize = 3072;
+      # The test driver panics on any OOM, the unit's own cap included; the
+      # last subtest wants the kernel to kill one process of the unit.
+      boot.kernel.sysctl."vm.panic_on_oom" = 0;
     };
     beta = node true;
   };
@@ -280,5 +284,23 @@ in
         assert after == before, (before, after)
         assert variants(site, "/galleri") == gallery
         no_errors(site)
+
+    with subtest("a child killed at the memory cap leaves the site up"):
+        unit = "asparges.service"
+        pid = site.succeed(f"systemctl show -P MainPID {unit}").strip()
+        cgroup = site.succeed(f"systemctl show -P ControlGroup {unit}").strip()
+        # In the unit, a process that only grows until the cap: a vips child
+        # on a photo too large, without waiting minutes for one. Its
+        # oom_score_adj makes it the one the kernel picks; the lower cap,
+        # still above what the builds need, makes it quick.
+        site.succeed(f"systemctl set-property --runtime {unit} MemoryMax=512M")
+        site.execute(
+            f"sh -c 'echo $$ > /sys/fs/cgroup{cgroup}/cgroup.procs"
+            " && echo 1000 > /proc/$$/oom_score_adj && exec tail /dev/zero'"
+        )
+        site.wait_until_succeeds(f"journalctl -u {unit} | grep -q 'OOM killer killed'", timeout=30)
+        assert site.succeed(f"systemctl show -P MainPID {unit}").strip() == pid
+        site.succeed(f"systemctl is-active {unit}")
+        page(site, "/arrangementer/2030/julemarked", "Julemarked")
   '';
 }

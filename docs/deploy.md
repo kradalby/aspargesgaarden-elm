@@ -27,7 +27,8 @@ state: /var/lib/asparges/{asparges.db, originals/, variants/, tmp/, tsnet/, cale
   it), so litestream (in the group) can replicate the database; the
   module's `z` tmpfiles rules put `0660 asparges:asparges` back on all
   three at boot and on every deploy. `MemoryMax=2G` covers the server and two
-  vips children.
+  vips children; a child the kernel kills at the cap fails its photo
+  (`OOMPolicy=continue`), not the site.
 - The public listener is plain HTTP on loopback; nginx terminates TLS.
   Uploads go over the tailnet, never through nginx, so the vhost needs no
   body-size setting.

@@ -103,6 +103,9 @@ assert check (
   custom.EnvironmentFile == "/run/agenix/asparges-env"
 ) "custom EnvironmentFile not set";
 assert check (default.MemoryMax == "2G") "default MemoryMax is ${default.MemoryMax}";
+assert check (
+  default.OOMPolicy == "continue"
+) "a vips child killed at MemoryMax must not stop the unit: OOMPolicy is ${default.OOMPolicy}";
 assert check (lib.all (f: lib.elem "z /var/lib/asparges/${f} 0660 asparges asparges -" tmpfiles) [
   "asparges.db"
   "asparges.db-wal"
