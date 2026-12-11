@@ -26,12 +26,6 @@ const previewWidth = 1200
 // failure is forgotten: asking again is the retry.
 func (s *Store) Enqueue(sha string) { s.push(sha, true) }
 
-// Retry is Enqueue, for the admin's "Prøv igjen" on StateFailed.
-func (s *Store) Retry(_ context.Context, sha string) error {
-	s.Enqueue(sha)
-	return nil
-}
-
 func (s *Store) push(sha string, asked bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -408,7 +402,7 @@ const (
 
 // Status is what the admin polls while a photo is prepared. It shows
 // "Klargjør bildet …" until State is StateReady, and on StateFailed turns
-// Reason into a sentence and offers Retry. Publishing need not wait: a size
+// Reason into a sentence and offers Enqueue as a retry. Publishing need not wait: a size
 // not built yet is missing on the page until the worker gets to it.
 type Status struct {
 	State        State

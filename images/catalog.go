@@ -123,7 +123,7 @@ func Expected(p Photo) []VariantSpec {
 }
 
 // RefFor builds the Ref a page uses to show photo p as kind k. It needs no
-// files: names are derived, and the handler builds what is missing.
+// files: names are derived, and the worker builds what is missing.
 func RefFor(p Photo, k Kind) (Ref, error) {
 	return refFor(p, k, VariantSpec.URL)
 }

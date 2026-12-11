@@ -121,14 +121,12 @@ func (f *fakePhotos) Status(_ context.Context, sha string) (images.Status, error
 	return images.Status{State: images.StateReady, Ready: 40, Total: 40, Preview: "/img/x"}, nil
 }
 
-func (f *fakePhotos) Retry(_ context.Context, sha string) error {
+func (f *fakePhotos) Enqueue(sha string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
 	f.retried = append(f.retried, sha)
 	delete(f.status, sha)
-
-	return nil
 }
 
 type adminFixture struct {

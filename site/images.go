@@ -44,8 +44,8 @@ func (c catalog) Photo(ctx context.Context, sha256 string) (images.Photo, error)
 	})
 }
 
-// Photos fails rather than return a short list: images/ deletes the files
-// of photos it is not told about.
+// Photos fails rather than return a short list: images/ builds the files
+// of only the photos it is told about.
 func (c catalog) Photos(ctx context.Context) ([]images.Photo, error) {
 	ps, err := c.s.Photos(ctx)
 	if err != nil {

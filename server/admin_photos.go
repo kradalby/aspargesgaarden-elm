@@ -329,11 +329,7 @@ func (s *Server) preparePhoto(w http.ResponseWriter, r *http.Request, p site.Pho
 	st := s.photoStatus(r.Context(), p.SHA256)
 
 	if st.State == stateFailed {
-		if err := s.cfg.Admin.Photos.Retry(r.Context(), p.SHA256); err != nil {
-			s.apiFail(w, r, err, nil)
-			return
-		}
-
+		s.cfg.Admin.Photos.Enqueue(p.SHA256)
 		s.audit(r, "photo retried", "photo", p.ID)
 		st = s.photoStatus(r.Context(), p.SHA256)
 	}

@@ -196,7 +196,7 @@ func TestStatusFailed(t *testing.T) {
 
 	// Gone: a restore is the only fix.
 	require.NoError(t, os.Remove(orig))
-	require.NoError(t, s.Retry(ctx, p.SHA256))
+	s.Enqueue(p.SHA256)
 	require.Equal(t, StateQueued, status().State)
 	require.True(t, s.step(ctx))
 	require.Equal(t, ReasonMissingOriginal, status().Reason)
@@ -205,7 +205,7 @@ func TestStatusFailed(t *testing.T) {
 	good, err := os.ReadFile(fixture(t, "upright.jpg"))
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(orig, good, 0o600))
-	require.NoError(t, s.Retry(ctx, p.SHA256))
+	s.Enqueue(p.SHA256)
 	require.True(t, s.step(ctx))
 	require.Equal(t, StateReady, status().State)
 }
