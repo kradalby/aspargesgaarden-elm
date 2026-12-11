@@ -224,6 +224,8 @@ in
   meta = {
     description = "aspargesgaarden.no web server";
     homepage = "https://github.com/kradalby/aspargesgaarden-elm";
+    # The code; NOTICE lists the embedded files it does not cover.
+    license = lib.licenses.eupl12;
     mainProgram = "asparges";
   };
 })

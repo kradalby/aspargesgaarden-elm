@@ -21,7 +21,8 @@ farm's owners over Tailscale.
   [docs/deploy.md](docs/deploy.md).
 
 Open work is in [TODO.md](TODO.md). Rules for changing the code are in
-[AGENTS.md](AGENTS.md).
+[AGENTS.md](AGENTS.md). The code is EUPL-1.2 ([LICENSE](LICENSE)); the font
+and the farm's photos are not ([NOTICE](NOTICE)).
 
 ## Layout
 

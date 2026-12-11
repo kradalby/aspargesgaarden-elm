@@ -1,0 +1,11 @@
+asparges is licensed under the EUPL-1.2 (LICENSE): the code, its tests and
+its documentation. These files are not, and the licence grants nothing in
+them:
+
+- static/fonts-src/: the Cardillac typeface by Hoftype, a commercial font
+  under Hoftype's own licence.
+- The farm's logo, icons and photographs: static/files/, static/photos-src/,
+  and the photos under cmd/asparges/testdata/ and e2e/admin/fixtures/.
+  They belong to Aspargesgården and its photographers.
+
+images/testdata/ is synthetic, made by its gen.sh, and under the EUPL-1.2.
