@@ -159,9 +159,10 @@ operator. The API contract is [docs/admin-api.md](docs/admin-api.md).
   against the real vips.
 - `nix flake check` runs every check: `build`, `gotest` (race, shuffled),
   `golangci-lint`, `formatting`, `generate` (sqlc drift), `photo-variants`,
-  `elm-test-admin`, `elm-test-gallery`, `module-eval`, and on x86_64-linux
-  the VM tests `vm-basic` (the unit, import, restore) and `vm-tsnet` (the
-  grant against headscale). CI runs each as its own job on x86_64 and
+  `grafanaDashboards`, `elm-test-admin`, `elm-test-calendar`,
+  `elm-test-gallery`, `module-eval`, and on x86_64-linux the VM tests
+  `vm-basic` (the unit, import, restore, a child killed at the memory cap)
+  and `vm-tsnet` (the grant against headscale). CI runs each as its own job on x86_64 and
   aarch64, the lists read from the flake, and on aarch64 also the unit's
   sandbox on a real kernel (`nix build .#hardening-smoke`, run as root).
 - `cd elm/<app> && elm-test-rs` runs one Elm app's tests.
@@ -173,7 +174,7 @@ Neither touches the network once its tools are built.
 
 ```bash
 nix develop -c e2e/admin/run.sh    # admin in Chromium and WebKit at 1280 and 390 px, against serve --dev
-nix develop -c e2e/gallery/run.sh  # gallery and lightbox in Chromium, Firefox and WebKit
+nix develop -c e2e/gallery/run.sh  # gallery, lightbox and booking calendar in Chromium, Firefox and WebKit
 ```
 
 The admin suite starts `serve --dev --e2e-fixtures e2e/admin/fixtures` on a
@@ -183,7 +184,8 @@ the server's wiring. Both write screenshots to `e2e/<suite>/out/`;
 `[playwright or pytest args]` narrow them (`-g crop`, `-k swipe`).
 
 Run them after changing the admin (`elm/admin`, `server/admin*`,
-`docs/admin-api.md`) or the gallery (`ui/gallery.go`, `elm/gallery`), and both
+`docs/admin-api.md`), the gallery (`ui/gallery.go`, `elm/gallery`) or the
+calendar (`ui/bookingcalendar.go`, `elm/calendar`), and both
 before a deploy. They are not in CI: they run the local loop, whose first
 `go generate` downloads Elm and npm packages that the offline Nix build
 pins, and both suites need several browser engines and software GL.

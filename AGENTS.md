@@ -23,7 +23,7 @@ conventions (Go, Nix, Elm, git, services, secrets) are in
   time, never linked from a CDN.
 - **Every serve flag has a module option.** `TestEveryServeFlagIsInTheModule`
   fails when a flag of `asparges serve` is not passed by `nix/module.nix`;
-  only `--dev` and `--e2e-fixtures` stay out. Document new options in
+  only `--dev`, `--e2e-fixtures` and `--e2e-clock` stay out. Document new options in
   `docs/deploy.md`.
 - **Goldens are reviewed output.** `testdata/*.html` holds rendered markup
   (`kra/golden`), one tag per line, the JSON in it indented. Change on purpose with
@@ -59,7 +59,7 @@ conventions (Go, Nix, Elm, git, services, secrets) are in
 Each app is `elm/<app>/` with its own `elm.json`, `src/<App>.elm`,
 `elm-srcs.nix` and `registry.dat`, and optional `boot.js` (and
 `package.json`/`yarn.lock` if it bundles npm packages). Adding one is adding
-its name to `elmApps` in `flake.nix`: the build, the `elm-test-<app>` check
+its name to `elmApps` in `package.nix`: the build, the `elm-test-<app>` check
 and the Tailwind class scan follow. Pages load it from `/static/<app>.js`;
 no inline script (CSP `script-src 'self'`).
 
