@@ -162,11 +162,52 @@ func TestRepeats(t *testing.T) {
 			want:   []string{"2027-06-12"},
 		},
 		{
-			// 02:30 on 28 March is skipped by the clock: RFC 5545 says that
-			// time is no time of the rule and does not count.
-			name:   "a time the clock skips is not counted",
-			events: []string{"UID:n\nDTSTART;TZID=Europe/Oslo:20270321T023000\nDTEND;TZID=Europe/Oslo:20270321T103000\nRRULE:FREQ=WEEKLY;COUNT=3"},
-			want:   []string{"2027-03-21", "2027-04-04", "2027-04-11"},
+			// 02:30 on 28 March is skipped by the clock: RFC 5545 drops it,
+			// Google moves it to 03:30. Taken, and COUNT is not spent.
+			name:   "a time the clock skips is taken, not counted",
+			events: []string{"UID:n\nDTSTART;TZID=Europe/Oslo:20270321T023000\nDTEND;TZID=Europe/Oslo:20270321T120000\nRRULE:FREQ=WEEKLY;COUNT=3"},
+			want:   []string{"2027-03-21", "2027-03-28", "2027-04-04", "2027-04-11"},
+		},
+		{
+			name:   "nor past COUNT",
+			events: []string{"UID:n\nDTSTART;TZID=Europe/Oslo:20270314T023000\nDTEND;TZID=Europe/Oslo:20270314T120000\nRRULE:FREQ=WEEKLY;COUNT=2"},
+			want:   []string{"2027-03-14", "2027-03-21"},
+		},
+		{
+			// Google writes it: to the end of 28 June, on the event's clock.
+			name:   "a day's UNTIL on a timed repeat",
+			events: []string{"UID:p\nDTSTART;TZID=Europe/Oslo:20270607T130000\nDTEND;TZID=Europe/Oslo:20270607T200000\nRRULE:FREQ=WEEKLY;UNTIL=20270628;BYDAY=MO,TH,WE"},
+			want: []string{
+				"2027-06-07", "2027-06-09", "2027-06-10", "2027-06-14", "2027-06-16", "2027-06-17",
+				"2027-06-21", "2027-06-23", "2027-06-24", "2027-06-28",
+			},
+		},
+		{
+			name:   "a time's UNTIL on an all-day repeat is its day in Oslo",
+			events: []string{"UID:q\nDTSTART;VALUE=DATE:20270605\nDTEND;VALUE=DATE:20270606\nRRULE:FREQ=WEEKLY;UNTIL=20270618T220000Z"},
+			want:   []string{"2027-06-05", "2027-06-12", "2027-06-19"},
+		},
+		{
+			// Fastmail and Thunderbird write two: every time of each.
+			name:   "two rules",
+			events: []string{weekly + "RRULE:FREQ=WEEKLY;COUNT=2\nRRULE:FREQ=MONTHLY;COUNT=2"},
+			want:   []string{"2027-01-08", "2027-01-15", "2027-02-08"},
+		},
+		{
+			name:   "UNTIL before DTSTART leaves DTSTART",
+			events: []string{weekly + "RRULE:FREQ=WEEKLY;UNTIL=20270101T000000Z"},
+			want:   []string{"2027-01-08"},
+		},
+		{
+			// RFC 5545 leaves it undefined: DTSTART, uncounted, and the rule.
+			name:   "DTSTART off its rule",
+			events: []string{weekly + "RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=2"},
+			want:   []string{"2027-01-08", "2027-01-11", "2027-01-18"},
+		},
+		{
+			name:   "a rule that never comes leaves DTSTART",
+			events: []string{"UID:r\nDTSTART;VALUE=DATE:20270228\nDTEND;VALUE=DATE:20270301\nRRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=31"},
+			want:   []string{"2027-02-28"},
 		},
 		{
 			// A day of a DURATION is the calendar's for every time: 05:30
@@ -216,22 +257,18 @@ func TestUnsupportedRepeats(t *testing.T) {
 	const start = "DTSTART:20270108T100000Z\nDTEND:20270108T200000Z\n"
 
 	for name, tt := range map[string]struct{ event, says string }{
-		"BYSETPOS":               {start + "RRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1", "part BYSETPOS=-1"},
-		"hourly":                 {start + "RRULE:FREQ=HOURLY;COUNT=5", "part FREQ=HOURLY"},
-		"BYWEEKNO":               {start + "RRULE:FREQ=YEARLY;BYWEEKNO=20", "part BYWEEKNO=20"},
-		"EXRULE":                 {start + "RRULE:FREQ=WEEKLY\nEXRULE:FREQ=MONTHLY", "EXRULE"},
-		"RDATE periods":          {start + "RDATE;VALUE=PERIOD:20270301T100000Z/PT2H", "RDATE;VALUE=PERIOD"},
-		"this and future":        {start + "RRULE:FREQ=WEEKLY\nRECURRENCE-ID;RANGE=THISANDFUTURE:20270115T100000Z", "RANGE=THISANDFUTURE"},
-		"wrong FREQ":             {start + "RRULE:FREQ=FORTNIGHTLY", "part FREQ=FORTNIGHTLY"},
-		"twice":                  {start + "RRULE:FREQ=WEEKLY;FREQ=DAILY", "part FREQ=DAILY"},
-		"COUNT and UNTIL":        {start + "RRULE:FREQ=WEEKLY;COUNT=3;UNTIL=20270301T000000Z", "both COUNT and UNTIL"},
-		"weekly 2nd Sat":         {"DTSTART;VALUE=DATE:20270109\nDTEND;VALUE=DATE:20270110\nRRULE:FREQ=WEEKLY;BYDAY=2SA", "numbered BYDAY"},
-		"yearly weekdays":        {"DTSTART;VALUE=DATE:20270109\nDTEND;VALUE=DATE:20270110\nRRULE:FREQ=YEARLY;BYDAY=SA", "BYDAY in a yearly rule"},
-		"UNTIL a day for a time": {start + "RRULE:FREQ=WEEKLY;UNTIL=20270301", "UNTIL 20270301"},
-		"UNTIL before DTSTART":   {start + "RRULE:FREQ=WEEKLY;UNTIL=20270101T000000Z", "before DTSTART"},
-		// The 31st of February never comes: RFC 5545 leaves a DTSTART off
-		// its own rule undefined, so it is refused before any stepping.
-		"never matches": {"DTSTART;VALUE=DATE:20270228\nDTEND;VALUE=DATE:20270301\nRRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=31", "DTSTART 2027-02-28 is not one of its days"},
+		"BYSETPOS":        {start + "RRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1", "part BYSETPOS=-1"},
+		"hourly":          {start + "RRULE:FREQ=HOURLY;COUNT=5", "part FREQ=HOURLY"},
+		"BYWEEKNO":        {start + "RRULE:FREQ=YEARLY;BYWEEKNO=20", "part BYWEEKNO=20"},
+		"EXRULE":          {start + "RRULE:FREQ=WEEKLY\nEXRULE:FREQ=MONTHLY", "EXRULE"},
+		"RDATE periods":   {start + "RDATE;VALUE=PERIOD:20270301T100000Z/PT2H", "RDATE;VALUE=PERIOD"},
+		"this and future": {start + "RRULE:FREQ=WEEKLY\nRECURRENCE-ID;RANGE=THISANDFUTURE:20270115T100000Z", "RANGE=THISANDFUTURE"},
+		"wrong FREQ":      {start + "RRULE:FREQ=FORTNIGHTLY", "part FREQ=FORTNIGHTLY"},
+		"twice":           {start + "RRULE:FREQ=WEEKLY;FREQ=DAILY", "part FREQ=DAILY"},
+		"COUNT and UNTIL": {start + "RRULE:FREQ=WEEKLY;COUNT=3;UNTIL=20270301T000000Z", "both COUNT and UNTIL"},
+		"weekly 2nd Sat":  {"DTSTART;VALUE=DATE:20270109\nDTEND;VALUE=DATE:20270110\nRRULE:FREQ=WEEKLY;BYDAY=2SA", "numbered BYDAY"},
+		"yearly weekdays": {"DTSTART;VALUE=DATE:20270109\nDTEND;VALUE=DATE:20270110\nRRULE:FREQ=YEARLY;BYDAY=SA", "BYDAY in a yearly rule"},
+		"UNTIL no time":   {start + "RRULE:FREQ=WEEKLY;UNTIL=2027030", "UNTIL 2027030"},
 		// Leap days, counted from year 4: the walk to the window would be
 		// the whole calendar since then, past the read's budget.
 		"too much work": {"DTSTART;VALUE=DATE:00040229\nDTEND;VALUE=DATE:00040301\nRRULE:FREQ=DAILY;BYMONTH=2;BYMONTHDAY=29;COUNT=100000", "too many times"},
@@ -245,26 +282,52 @@ func TestUnsupportedRepeats(t *testing.T) {
 	}
 }
 
-// Two series of one UID, or two stand-ins for one time, leave the reader
-// to pick; a stand-in must name a time of the series' own kind.
-func TestUnclearStandIns(t *testing.T) {
+// Stand-ins the reader cannot match to their series are read so that no
+// day is freed: one with no series counts as itself (Google, for every
+// time of a busy-only calendar), one of the wrong kind (Outlook) leaves the
+// series' time taken too, as does an EXDATE of the wrong kind. Two series
+// of one UID leave the reader to pick which a stand-in replaces.
+func TestStandIns(t *testing.T) {
 	const series = "UID:s\nDTSTART;TZID=Europe/Oslo:20270108T100000\nDTEND;TZID=Europe/Oslo:20270108T200000\nRRULE:FREQ=WEEKLY;COUNT=3"
 
 	moved := func(id string) string {
 		return "UID:s\nRECURRENCE-ID" + id + "\nDTSTART;TZID=Europe/Oslo:20270116T100000\nDTEND;TZID=Europe/Oslo:20270116T200000"
 	}
 
-	for name, events := range map[string][]string{
-		"two series":     {series, series},
-		"moved twice":    {series, moved(";TZID=Europe/Oslo:20270115T100000"), moved(";TZID=Europe/Oslo:20270115T100000")},
-		"a day for time": {series, moved(";VALUE=DATE:20270115")},
+	for name, tt := range map[string]struct {
+		events []string
+		want   []string
+	}{
+		"no series": {
+			[]string{moved(":20270115T090000Z")},
+			[]string{"2027-01-16"},
+		},
+		"moved twice": {
+			[]string{series, moved(";TZID=Europe/Oslo:20270115T100000"), moved(";TZID=Europe/Oslo:20270115T100000")},
+			[]string{"2027-01-08", "2027-01-16", "2027-01-22"},
+		},
+		"a day for a time": {
+			[]string{series, moved(";VALUE=DATE:20270115")},
+			[]string{"2027-01-08", "2027-01-15", "2027-01-16", "2027-01-22"},
+		},
+		"an EXDATE day for a time": {
+			[]string{series + "\nEXDATE;VALUE=DATE:20270115"},
+			[]string{"2027-01-08", "2027-01-15", "2027-01-22"},
+		},
+		// iCloud copies the series' rule onto a moved time.
+		"a rule on one time": {
+			[]string{series, moved(";TZID=Europe/Oslo:20270115T100000") + "\nRRULE:FREQ=WEEKLY;COUNT=3"},
+			[]string{"2027-01-08", "2027-01-16", "2027-01-22"},
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, _, err := parseAll(feed(events...))
-			require.ErrorIs(t, err, errUnreadable)
-			assert.Contains(t, err.Error(), "event UID s")
+			assert.Equal(t, tt.want, takenIn(t, feed(tt.events...)))
 		})
 	}
+
+	_, _, err := parseAll(feed(series, series))
+	require.ErrorIs(t, err, errUnreadable)
+	assert.Contains(t, err.Error(), "a second repeating event")
 }
 
 // What Kristine did wrong must be in the journal, and the calendar stays.

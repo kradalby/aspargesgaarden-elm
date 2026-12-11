@@ -211,6 +211,25 @@ func TestFoldedLines(t *testing.T) {
 func TestQuotedParameters(t *testing.T) {
 	ics := feed("DTSTART:20270614T100000\nDTEND:20270614T200000\nORGANIZER;CN=\"Gården; låven: fjøset\":mailto:a@b.no") + "\r\n\r\n"
 	assert.Equal(t, []string{"2027-06-14"}, takenIn(t, ics))
+
+	// Parameters that are not, on lines the reader does not use, as
+	// iCloud's X-APPLE-STRUCTURED-LOCATION.
+	ics = feed("DTSTART:20270614T100000\nDTEND:20270614T200000\nX-APPLE-STRUCTURED-LOCATION;X-TITLE;X-TITLE=a:geo:1,2\nATTENDEE;CN=a;CN=b:mailto:a@b.no")
+	assert.Equal(t, []string{"2027-06-14"}, takenIn(t, ics))
+}
+
+// An all-day event's length in less than whole days takes the days it
+// reaches into, at least its first: Yahoo writes DTEND on its DTSTART,
+// Apple DURATION:PT0S.
+func TestShortDays(t *testing.T) {
+	for ev, want := range map[string][]string{
+		"DTSTART;VALUE=DATE:20270614\nDTEND;VALUE=DATE:20270614": {"2027-06-14"},
+		"DTSTART;VALUE=DATE:20270614\nDURATION:PT0S":             {"2027-06-14"},
+		"DTSTART;VALUE=DATE:20270614\nDURATION:PT2H":             {"2027-06-14"},
+		"DTSTART;VALUE=DATE:20270614\nDURATION:P1DT1H":           {"2027-06-14", "2027-06-15"},
+	} {
+		assert.Equal(t, want, takenIn(t, feed(ev)), ev)
+	}
 }
 
 // Every event dated without a guess, or the read fails and says which.
@@ -225,7 +244,6 @@ func TestUncertainEventsFailTheRead(t *testing.T) {
 		"negative duration":     "UID:z\nDTSTART:20270614T100000\nDURATION:-PT6H",
 		"day and time mixed":    "UID:z\nDTSTART;VALUE=DATE:20270614\nDTEND:20270615T100000",
 		"markup":                "UID:z\n<script>alert(1)</script>",
-		"orphan RECURRENCE-ID":  "UID:z\nRECURRENCE-ID:20270614T100000Z\nDTSTART:20270615T100000Z\nDTEND:20270615T200000Z",
 		// A damaged end left out would make the booking an instant.
 		"a line that is no line": "UID:z\nDTSTART:20270614T100000\nDTEND20270614T200000",
 		"a parameter not one":    "UID:z\nDTSTART;TZID:20270614T100000\nDTEND:20270614T200000",
@@ -238,11 +256,6 @@ func TestUncertainEventsFailTheRead(t *testing.T) {
 		"the server's zone":      "UID:z\nDTSTART;TZID=Local:20270614T100000\nDTEND;TZID=Local:20270614T200000",
 		"an empty zone":          "UID:z\nDTSTART;TZID=:20270614T100000\nDTEND;TZID=:20270614T200000",
 		"a time as a day":        "UID:z\nDTSTART;VALUE=DATE-TIME:20270614\nDTEND;VALUE=DATE-TIME:20270615",
-		"a day ending as begun":  "UID:z\nDTSTART;VALUE=DATE:20270614\nDTEND;VALUE=DATE:20270614",
-		"hours for a day":        "UID:z\nDTSTART;VALUE=DATE:20270614\nDURATION:PT2H",
-		"a rule on one time":     "UID:z\nRECURRENCE-ID:20270615T100000Z\nDTSTART:20270615T100000Z\nDTEND:20270615T200000Z\nRRULE:FREQ=DAILY;COUNT=3",
-		"a day for a time": "UID:z\nDTSTART:20270614T100000Z\nDTEND:20270614T200000Z\nRRULE:FREQ=DAILY;COUNT=3\n" +
-			"EXDATE;VALUE=DATE:20270615",
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, _, err := parseAll(feed("UID:ok\nDTSTART:20270615T100000\nDTEND:20270615T200000", ev))

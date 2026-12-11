@@ -88,20 +88,28 @@ read's own deadline: a tab, open or restored, shows the same sentence
 once it passes by the browser's clock, or once the page's time left has
 run out since loading, whichever comes first.
 
-A read either takes the whole feed or fails; nothing is guessed:
+A read either takes the whole feed or fails. What is uncertain fails it;
+what has one reading that can only add taken days is read that way:
 
 - Refused (`result="refused"`), with the event named in the journal: no
   `END:VCALENDAR` or a cut-off body; anything after it, or a calendar or
-  event inside another; a line that is not `NAME;PARAM=…:VALUE`; an event
-  with two of `UID`, `DTSTART`, `DTEND`, `DURATION`, `RECURRENCE-ID` or
-  `STATUS`, or both `DTEND` and `DURATION`; an event whose start or end
-  cannot be read, ends before it starts, or mixes a day with a time; a
-  whole-day event that ends the day it starts or lasts hours; a `TZID` the
-  binary does not know, `Local` or empty, or one on a UTC time; a time
-  without a zone in a calendar without `X-WR-TIMEZONE`; a `RECURRENCE-ID`
-  of no repeating event, twice, or a day for a time (and an `EXDATE` the
-  same); two repeating events of one `UID`; a repeat it does not expand; a
-  calendar with no bookings at all.
+  event inside another; a line that is not `NAME;PARAM=…:VALUE`; a
+  parameter without `=`, or twice, on a property the reader uses; an
+  event with two of `UID`, `DTSTART`, `DTEND`, `DURATION`,
+  `RECURRENCE-ID` or `STATUS`, or both `DTEND` and `DURATION`; an event
+  whose start or end cannot be read, ends before it starts, or mixes a day
+  with a time; a `TZID` the binary does not know, `Local` or empty, or one
+  on a UTC time; a time without a zone in a calendar without
+  `X-WR-TIMEZONE`; two repeating events of one `UID`; a repeat it does not
+  expand; a calendar with no bookings at all.
+- Read the safe way, as other clients write them: a whole-day event that
+  ends the day it starts, or lasts `PT0S` or hours, takes every day it
+  reaches into, at least one; a `RECURRENCE-ID` with no repeating event in
+  the feed (Google writes every time of a busy-only calendar so) is a
+  booking of its own; a `RECURRENCE-ID` or `EXDATE` of the other kind
+  (a day for a time, Outlook) takes nothing away; an `RRULE` on a moved
+  time (iCloud) is ignored; two `RRULE`s are both expanded; a broken
+  parameter on a line the reader does not use is ignored.
 - Counted as bookings: every event not `STATUS:CANCELLED`, also one marked
   "free" (`TRANSP:TRANSPARENT`): wrongly taken is the safe side.
 - Repeats, expanded exactly by the service's own code: every day, week,
@@ -109,18 +117,22 @@ A read either takes the whole feed or fails; nothing is guessed:
   Friday), on days of the month or in given months, a number of times or
   until a day; deleted times (`EXDATE`), extra dates (`RDATE`), and single
   times moved or cancelled (`RECURRENCE-ID`). `DTSTART` is always the
-  first time. A time repeats on its own zone's clock (`TZID`, or UTC for a
-  UTC start). At DST changes, as RFC 5545 says: a time the clock skips is
-  on the offset before the change, but a repeat's time the clock skips is
-  no time and does not count; a time the clock shows twice is the first;
-  a day of a `DURATION` is a calendar day (23 or 25 hours), and every time
-  of a repeat with a `DTEND` lasts exactly as long as the first.
+  first time, also when it is not one of its rule's days (it then does not
+  count toward `COUNT`) or `UNTIL` is before it. `UNTIL` includes its
+  time; a day for a timed repeat (Google writes it) is to that day's end,
+  a time for a whole-day repeat is to its day in Oslo. A time repeats on
+  its own zone's clock (`TZID`, or UTC for a UTC start). At DST changes:
+  a time the clock skips is on the offset before the change (RFC 5545
+  3.3.5); a repeat's time the clock skips, which RFC 5545 drops and
+  Google moves, is taken, moved so, and does not count toward `COUNT`; a
+  time the clock shows twice is the first; a day of a `DURATION` is a
+  calendar day (23 or 25 hours), and every time of a repeat with a
+  `DTEND` lasts exactly as long as the first.
 - Repeats that fail the read: `BYSETPOS`, `BYWEEKNO`, `BYYEARDAY`, hourly
   or finer, weekdays of a whole year without `BYMONTH`, `EXRULE`, `RDATE`
-  periods, "this and following" changes (`RANGE`), a rule on one moved
-  time, a rule whose first time is not one of its own days (31 February)
-  or whose `UNTIL` is before it, and a feed whose repeats would take more
-  than 500 000 steps to walk.
+  periods, "this and following" changes (`RANGE`), both `COUNT` and
+  `UNTIL`, and a feed whose repeats would take more than 500 000 steps to
+  walk. Google's calendar writes none of these.
   The journal names it (`calendar: read failed … event UID …: RRULE:…:
 part BYSETPOS=-1`); changing that event in the calendar fixes it at the
   next read.

@@ -75,12 +75,11 @@ func parse(r io.Reader, lo, hi time.Time) (spans []span, bookings int, err error
 
 	handle := func(l string) error {
 		name, params, value, ok := contentLine(l)
+		if skip, err := ev.check(l, name, params, ok); skip || err != nil {
+			return err
+		}
 
 		switch {
-		case !ok && ev != nil:
-			return ev.fail("a line that is not NAME:VALUE: %.40q", l)
-		case !ok:
-			return fmt.Errorf("%w: a line that is not NAME:VALUE: %.40q", errNotCalendar, l)
 		case ended:
 			// A second calendar, whole or cut off, is not the one read.
 			return fmt.Errorf("%w: %s after END:VCALENDAR", errNotCalendar, name)
@@ -263,8 +262,9 @@ func unfold(r io.Reader, handle func(string) error) error {
 }
 
 // contentLine splits NAME;PARAM=V;…:VALUE. A colon or semicolon inside a
-// quoted parameter value is not a separator. A name or parameter that is
-// not one, or a parameter given twice, is no content line.
+// quoted parameter value is not a separator. A name that is not one is no
+// content line; a parameter that is not one, or one given twice, leaves
+// params nil, which matters only for a property the reader uses.
 func contentLine(l string) (name string, params map[string]string, value string, ok bool) {
 	var head []string
 
@@ -293,22 +293,49 @@ func contentLine(l string) (name string, params map[string]string, value string,
 		return "", nil, "", false
 	}
 
+	name, params = strings.ToUpper(head[0]), map[string]string{}
+
 	for _, p := range head[1:] {
 		k, v, found := strings.Cut(p, "=")
 		k = strings.ToUpper(k)
 
-		if params == nil {
-			params = map[string]string{}
-		}
-
 		if _, twice := params[k]; !found || twice || !isName(k) {
-			return "", nil, "", false
+			return name, nil, value, true
 		}
 
 		params[k] = strings.Trim(v, `"`)
 	}
 
-	return strings.ToUpper(head[0]), params, value, true
+	return name, params, value, true
+}
+
+// check judges a content line split by contentLine, in event e or none:
+// an error for one that is no line, or has broken parameters on a property
+// the reader uses; skip for broken parameters elsewhere, which iCloud
+// writes on its own X- lines.
+func (e *event) check(l, name string, params map[string]string, ok bool) (skip bool, err error) {
+	var why string
+
+	switch {
+	case !ok:
+		why = fmt.Sprintf("a line that is not NAME:VALUE: %.40q", l)
+	case params == nil && used[name]:
+		why = name + " with a parameter that is not one, or one twice"
+	default:
+		return params == nil, nil
+	}
+
+	if e != nil {
+		return false, e.fail("%s", why)
+	}
+
+	return false, fmt.Errorf("%w: %s", errNotCalendar, why)
+}
+
+// used are the properties the reader reads, in the calendar or an event.
+var used = map[string]bool{
+	"BEGIN": true, "END": true, "X-WR-TIMEZONE": true, "UID": true, "DTSTART": true, "DTEND": true, "DURATION": true,
+	"RECURRENCE-ID": true, "RRULE": true, "RDATE": true, "EXDATE": true, "EXRULE": true, "STATUS": true,
 }
 
 // isName reports whether s is an iCalendar name: letters, digits, dashes.
@@ -345,9 +372,8 @@ func (e *event) times() (first span, allDay bool, end func(t time.Time) time.Tim
 		// RFC 5545: every time of a repeat lasts as long as the first, in
 		// days for days (a DST day is 23 or 25 hours), exactly for times.
 		end = func(t time.Time) time.Time { return t.Add(stop.Sub(start)) }
-		if allDay {
-			nights := daysBetween(site.DateOf(start), site.DateOf(stop))
-			end = func(t time.Time) time.Time { return t.AddDate(0, 0, nights) }
+		if allDay && !stop.Before(start) {
+			end = dayLong(daysBetween(site.DateOf(start), site.DateOf(stop)))
 		}
 	case e.duration.set:
 		d, err := duration(e.duration.value)
@@ -355,27 +381,31 @@ func (e *event) times() (first span, allDay bool, end func(t time.Time) time.Tim
 			return span{}, false, nil, e.fail("DURATION:%s: %v", e.duration.value, err)
 		}
 
-		if allDay && d.clock != 0 {
-			return span{}, false, nil, e.fail("DURATION:%s for a day: not whole days", e.duration.value)
-		}
-
 		end = d.after
+		if allDay {
+			end = dayLong(d.days + int((d.clock+24*time.Hour-1)/(24*time.Hour)))
+		}
 	case allDay:
-		end = func(t time.Time) time.Time { return t.AddDate(0, 0, 1) }
+		end = dayLong(1)
 	default:
 		end = func(t time.Time) time.Time { return t }
 	}
 
 	first = span{start, end(start)}
-
-	switch {
-	case first.end.Before(start):
+	if first.end.Before(start) {
 		return span{}, false, nil, e.fail("ends before it starts")
-	case allDay && !first.end.After(start):
-		return span{}, false, nil, e.fail("a day that ends the day it starts")
 	}
 
 	return first, allDay, end, nil
+}
+
+// dayLong is the end of an all-day event of n days that starts at t. Under
+// a day (Yahoo's DTEND on its DTSTART, Apple's PT0S) is read as one, and
+// hours as the days they reach into: the only readings that never free
+// a day the event was meant to take.
+func dayLong(n int) func(t time.Time) time.Time {
+	n = max(1, n)
+	return func(t time.Time) time.Time { return t.AddDate(0, 0, n) }
 }
 
 // time reads a DATE or DATE-TIME value: a day is Oslo's, a time is in its

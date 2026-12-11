@@ -26,7 +26,9 @@ const maxSteps = 500_000
 // (RRULE, RDATE) is its DTSTART and every time its rule makes, on its own
 // zone's wall clock, so 10:00 stays 10:00 across a DST change; its EXDATEs
 // are left out, and so is any time another event of its UID stands in for
-// with a RECURRENCE-ID (that one counts as itself, unless cancelled).
+// with a RECURRENCE-ID (that one counts as itself, unless cancelled, and
+// counts so too with no series in the feed: Google writes every time of a
+// repeat that way for a calendar shared as busy or free only).
 func expand(events []*event, lo, hi time.Time) ([]span, error) {
 	repeating := map[string]*event{}
 
@@ -36,8 +38,6 @@ func expand(events []*event, lo, hi time.Time) ([]span, error) {
 		}
 
 		switch {
-		case e.recurrenceID.set && (len(e.rrules) > 0 || len(e.rdates) > 0):
-			return nil, e.fail("RRULE or RDATE on one time of a repeating event")
 		case e.recurrenceID.set || len(e.rrules) == 0 && len(e.rdates) == 0 || e.uid == "":
 		case repeating[e.uid] != nil:
 			return nil, e.fail("a second repeating event of this UID")
@@ -49,13 +49,9 @@ func expand(events []*event, lo, hi time.Time) ([]span, error) {
 	replaced := map[string]occurrences{}
 
 	for _, e := range events {
-		if !e.recurrenceID.set {
-			continue
-		}
-
 		series := repeating[e.uid]
-		if series == nil {
-			return nil, e.fail("RECURRENCE-ID:%s of no repeating event", e.recurrenceID.value)
+		if !e.recurrenceID.set || series == nil {
+			continue
 		}
 
 		_, allDay, _, err := series.times()
@@ -63,16 +59,13 @@ func expand(events []*event, lo, hi time.Time) ([]span, error) {
 			return nil, err
 		}
 
-		o, ok := replaced[e.uid]
-		if !ok {
-			o = occurrences{}
+		if replaced[e.uid] == nil {
+			replaced[e.uid] = occurrences{}
 		}
 
-		if n := len(o); o.add(e.recurrenceID, allDay) != nil || len(o) == n {
-			return nil, e.fail("RECURRENCE-ID:%s not a single time of its series, or twice", e.recurrenceID.value)
+		if err := replaced[e.uid].add(e.recurrenceID, allDay); err != nil {
+			return nil, e.fail("RECURRENCE-ID:%s: %v", e.recurrenceID.value, err)
 		}
-
-		replaced[e.uid] = o
 	}
 
 	budget := maxSteps
@@ -89,6 +82,7 @@ func expand(events []*event, lo, hi time.Time) ([]span, error) {
 			return nil, err
 		}
 
+		// iCloud copies its series' RRULE onto one moved time: it is one.
 		if e.recurrenceID.set || (len(e.rrules) == 0 && len(e.rdates) == 0) {
 			spans = append(spans, first)
 			continue
@@ -122,12 +116,9 @@ func expand(events []*event, lo, hi time.Time) ([]span, error) {
 }
 
 // repeats is every start of e between from and hi: DTSTART, which RFC 5545
-// always counts first, the times of its rule, and its RDATEs.
+// always counts first, the times of its rules (more than one, as Fastmail
+// and Thunderbird write, is every time of each), and its RDATEs.
 func (e *event) repeats(start time.Time, allDay bool, from, hi time.Time, budget *int) ([]time.Time, error) {
-	if len(e.rrules) > 1 {
-		return nil, fmt.Errorf("%w: %s: more than one RRULE", errUnsupported, e.name())
-	}
-
 	var out []time.Time
 
 	if !start.Before(from) && !start.After(hi) {
@@ -345,8 +336,12 @@ func parseByDay(v string) ([]weekdayNum, error) {
 	return out, nil
 }
 
-// parseUntil reads UNTIL: a day for an all-day event (that day included),
-// a time in UTC or on the event's own clock for a timed one.
+// parseUntil reads UNTIL, the last time it names included: a time in UTC
+// or on the event's own clock, or a day. RFC 5545 wants a day for a day's
+// repeat and a time for a time's, but Google writes a day for a timed one:
+// a mismatch is read as widely as it goes, so it can only add taken days.
+// A day for a timed repeat is to that day's end on the event's clock, a
+// time for an all-day one is to its day in Oslo.
 func parseUntil(v string, start time.Time, allDay bool) (time.Time, error) {
 	var (
 		t   time.Time
@@ -354,24 +349,37 @@ func parseUntil(v string, start time.Time, allDay bool) (time.Time, error) {
 	)
 
 	switch {
-	case len(v) == 8 && allDay:
-		t, err = time.ParseInLocation("20060102", v, site.Oslo)
-	case strings.HasSuffix(v, "Z") && !allDay:
+	case len(v) == 8:
+		t, err = time.Parse("20060102", v)
+	case strings.HasSuffix(v, "Z"):
 		t, err = time.Parse("20060102T150405Z", v)
-	case len(v) == 15 && !allDay:
+	case len(v) == 15:
 		t, err = time.Parse("20060102T150405", v)
-		t, _ = wall(t, start.Location())
 	default:
-		return time.Time{}, fmt.Errorf("%w: UNTIL %s does not match DTSTART", errRule, v)
+		err = errRule
+	}
+
+	if err != nil {
+		return time.Time{}, fmt.Errorf("%w: UNTIL %s", errRule, v)
 	}
 
 	switch {
-	case err != nil:
-		return time.Time{}, fmt.Errorf("%w: UNTIL %s", errRule, v)
-	case t.Before(start):
-		// RFC 5545 says neither that DTSTART stays nor that it goes.
-		return time.Time{}, fmt.Errorf("%w: UNTIL %s before DTSTART", errRule, v)
+	case strings.HasSuffix(v, "Z") && !allDay:
+		return t, nil
+	case strings.HasSuffix(v, "Z"):
+		t = naive(t.In(site.Oslo))
 	}
+
+	switch {
+	case allDay:
+		d := site.DateOf(t)
+		return time.Date(d.Year, d.Month, d.Day, 0, 0, 0, 0, site.Oslo), nil
+	case len(v) == 8:
+		end, _ := wall(t.AddDate(0, 0, 1), start.Location())
+		return end.Add(-time.Nanosecond), nil
+	}
+
+	t, _ = wall(t, start.Location())
 
 	return t, nil
 }
@@ -390,11 +398,6 @@ func (r rule) times(start, clock, from, hi time.Time, budget *int) ([]time.Time,
 		return wall(time.Date(d.Year, d.Month, d.Day, h, m, s, 0, time.UTC), loc)
 	}
 
-	if !slices.Contains(r.days(first, 0), first) {
-		// RFC 5545 leaves such a set undefined: refuse it rather than guess.
-		return nil, fmt.Errorf("%w: DTSTART %s is not one of its days", errRule, first)
-	}
-
 	// With no COUNT, nothing before from matters: start a period early.
 	k := 0
 	if r.count == 0 {
@@ -403,8 +406,13 @@ func (r rule) times(start, clock, from, hi time.Time, budget *int) ([]time.Time,
 
 	var out []time.Time
 
-	// DTSTART is the first of COUNT.
-	n := 1
+	// n counts toward COUNT. DTSTART is always a time (repeats), but a
+	// DTSTART off its rule's days, which RFC 5545 leaves undefined, is
+	// read as one more: not counted.
+	n := 0
+	if slices.Contains(r.days(first, 0), first) {
+		n = 1
+	}
 
 	for ; ; k++ {
 		if p, _ := at(r.periodStart(first, k*r.interval)); p.After(hi) {
@@ -421,15 +429,20 @@ func (r rule) times(start, clock, from, hi time.Time, budget *int) ([]time.Time,
 			t, ok := at(d)
 
 			switch {
-			// RFC 5545: a time the clock skips at a DST change is no time
-			// of the rule, and does not count.
-			case !ok, !t.After(start):
+			case !t.After(start):
 				continue
 			case !r.until.IsZero() && t.After(r.until), t.After(hi):
 				return out, nil
 			}
 
-			if n++; r.count > 0 && n > r.count {
+			// A time the clock skips at a DST change: RFC 5545 drops it,
+			// Google, Apple and Outlook move it past the change. Both:
+			// taken, moved as RFC 5545 3.3.5 says, and not counted.
+			if ok {
+				n++
+			}
+
+			if r.count > 0 && (n > r.count || !ok && n == r.count) {
 				return out, nil
 			}
 
@@ -612,9 +625,10 @@ func (r rule) monthDays(m site.Date, def int) []site.Date {
 // day is its midnight in Oslo, as the rule makes it.
 type occurrences map[int64]bool
 
-// add puts in every time of p, a RECURRENCE-ID or an EXDATE (a list). Each
-// must be a day for a series of days and a time for one of times (RFC
-// 5545): a day standing for a time would be a guess at which.
+// add puts in every time of p, a RECURRENCE-ID or an EXDATE (a list). A
+// day for a series of times or a time for one of days (Outlook writes
+// both) would be a guess at which time it means: it is left out, so the
+// time it would take away stays taken.
 func (o occurrences) add(p prop, allDay bool) error {
 	for v := range strings.SplitSeq(p.value, ",") {
 		t, day, err := prop{params: p.params, value: v, floating: p.floating}.time()
@@ -622,11 +636,9 @@ func (o occurrences) add(p prop, allDay bool) error {
 			return err
 		}
 
-		if day != allDay {
-			return errors.New("a day for a time, or a time for a day")
+		if day == allDay {
+			o[t.Unix()] = true
 		}
-
-		o[t.Unix()] = true
 	}
 
 	return nil
