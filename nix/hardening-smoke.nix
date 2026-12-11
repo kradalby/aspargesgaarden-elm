@@ -106,7 +106,17 @@ pkgs.writeShellApplication {
     trap 'systemctl stop asparges-smoke.service; journalctl -u asparges-smoke.service --no-pager | tail -n 50' EXIT
     curl -fsS --retry 30 --retry-delay 1 --retry-all-errors -o /dev/null http://127.0.0.1:8099/
     # serve builds every size at start; each gallery picture answers once built.
-    for u in $(curl -fsS http://127.0.0.1:8099/galleri | grep -o '/img/[^"&, ]*' | sort -u); do
+    urls=$(curl -fsS http://127.0.0.1:8099/galleri | grep -o '/img/[^"&, ]*' | sort -u || true)
+    # The tree's three gallery photos, each in every format: an empty or
+    # short list would pass the loop below without checking those photos.
+    for ext in avif webp jpg; do
+      n=$(grep "\.$ext\$" <<<"$urls" | cut -d/ -f4 | sort -u | wc -l || true)
+      if [ "$n" != 3 ]; then
+        echo "galleri lists $n photos as $ext, not 3:" "$urls" >&2
+        exit 1
+      fi
+    done
+    for u in $urls; do
       curl -fsS --retry 120 --retry-delay 1 --retry-all-errors -o /dev/null "http://127.0.0.1:8099$u"
     done
     systemctl is-active --quiet asparges-smoke.service
