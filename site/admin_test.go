@@ -381,4 +381,14 @@ func TestStoreAddPhoto(t *testing.T) {
 	require.Equal(t, clock.t.UTC(), again.UpdatedAt, "the grace period starts again")
 	again.UpdatedAt = p.UpdatedAt
 	require.Equal(t, p, again, "the stored photo is kept as it is")
+
+	// In use, its version is what open editors hold: it stays.
+	require.NoError(t, s.SetGallery(ctx, []int64{p.ID}))
+	used, err := s.Photo(ctx, p.ID)
+	require.NoError(t, err)
+
+	clock.t = start.Add(2 * time.Hour)
+	again, _, err = s.AddPhoto(ctx, Photo{SHA256: sha('a'), MIME: "image/jpeg", Width: 1000, Height: 1250})
+	require.NoError(t, err)
+	require.Equal(t, used.UpdatedAt, again.UpdatedAt)
 }

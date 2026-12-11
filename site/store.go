@@ -557,8 +557,9 @@ func updateParams(e Event) dbsqlc.UpdateEventParams {
 // AddPhoto records an uploaded original with the centred crop of every kind
 // it is large enough for (the pages show it whole for the rest), and reports
 // whether it is new. The same content twice is one photo: the stored one is
-// returned as it is, its unused grace period (DeleteUnusedPhotos) restarted,
-// since uploading it again means someone is about to use it.
+// returned as it is. If nothing uses it, its unused grace period
+// (DeleteUnusedPhotos) restarts, since uploading it again means someone is
+// about to use it; one in use keeps its version, which open editors hold.
 func (s *Store) AddPhoto(ctx context.Context, p Photo) (Photo, bool, error) {
 	now := s.now().Unix()
 	created := false
@@ -567,8 +568,8 @@ func (s *Store) AddPhoto(ctx context.Context, p Photo) (Photo, bool, error) {
 		id, err := q.GetPhotoIDBySha256(ctx, p.SHA256)
 		switch {
 		case err == nil:
-			if err := q.TouchPhoto(ctx, dbsqlc.TouchPhotoParams{UpdatedAt: now, ID: id}); err != nil {
-				return Photo{}, fmt.Errorf("renewing photo %d: %w", id, err)
+			if err := releasePhotos(ctx, q, []int64{id}, s.now()); err != nil {
+				return Photo{}, err
 			}
 
 			return photo(ctx, q, id)
