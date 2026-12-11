@@ -50,8 +50,9 @@ if [ -z "${BASE:-}" ]; then
   "$work/asparges" serve --dev --listen-addr "127.0.0.1:$port" --base-url "http://127.0.0.1:$port" \
     --data-dir "$work/data" --e2e-fixtures "$here/fixtures" >"$work/serve.log" 2>&1 &
   server=$!
-  until curl -sf -o /dev/null "http://127.0.0.1:$port/admin/"; do
-    if ! kill -0 "$server" 2>/dev/null; then
+  for i in $(seq 600); do
+    curl -sf -o /dev/null "http://127.0.0.1:$port/admin/" && break
+    if ! kill -0 "$server" 2>/dev/null || [ "$i" = 600 ]; then
       cat "$work/serve.log" >&2
       exit 1
     fi

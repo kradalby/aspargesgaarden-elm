@@ -58,11 +58,24 @@ if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
   echo "port $port is in use; set PORT to a free one" >&2
   exit 1
 fi
+# up URL PID LOG: until URL answers; fails, showing LOG, once PID has exited
+# or two minutes have passed.
+up() {
+  for i in $(seq 600); do
+    curl -sf -o /dev/null "$1" && return
+    if ! kill -0 "$2" 2>/dev/null || [ "$i" = 600 ]; then
+      cat "$3" >&2
+      return 1
+    fi
+    sleep 0.2
+  done
+}
+
 # calendar.ics is the feed, served as Google would.
 feedport=$((port + 1))
 "$py" -I -m http.server --bind 127.0.0.1 --directory "$here" "$feedport" >"$work/feed.log" 2>&1 &
 feed=$!
-until curl -sf -o /dev/null "http://127.0.0.1:$feedport/calendar.ics"; do sleep 0.2; done
+up "http://127.0.0.1:$feedport/calendar.ics" "$feed" "$work/feed.log"
 
 serve() {
   "$work/asparges" serve --dev --e2e-clock --listen-addr "127.0.0.1:$port" --base-url "http://127.0.0.1:$port" \
@@ -71,13 +84,7 @@ serve() {
 }
 serve "http://127.0.0.1:$feedport/calendar.ics"
 base=http://127.0.0.1:$port
-until curl -sf -o /dev/null "$base/galleri"; do
-  if ! kill -0 "$server" 2>/dev/null; then
-    cat "$work/log" >&2
-    exit 1
-  fi
-  sleep 0.2
-done
+up "$base/galleri" "$server" "$work/log"
 
 # serve builds every size in the background; a picture is a 404 until then.
 pages=$(curl -sf "$base/galleri" "$base/arrangementer/2026/julemarked")
@@ -86,8 +93,8 @@ for u in $(grep -o '/img/[^"&, ]*' <<<"$pages" | sort -u); do
 done
 
 photos=$(curl -sf "$base/galleri" | grep -o 'data-index="[0-9]*"' | sort -u | wc -l)
-status=0
-BASE=$base OUT=$out PHOTOS=$photos "$py" -I -m pytest -p no:cacheprovider "$here/test_gallery.py" "$here/test_calendar.py" "$@" || status=$?
+shown=0
+BASE=$base OUT=$out PHOTOS=$photos "$py" -I -m pytest -p no:cacheprovider "$here/test_gallery.py" "$here/test_calendar.py" "$@" || shown=$?
 
 # Again with a feed that never answers and no copy kept: the calendar the
 # site cannot vouch for.
@@ -95,7 +102,13 @@ kill "$server"
 wait "$server" 2>/dev/null || true
 rm -f "$data/calendar.json"
 serve http://127.0.0.1:9/calendar.ics
-until curl -sf -o /dev/null "$base/kontakt"; do sleep 0.2; done
-# 5 is "no tests": a -k for the other phase.
-BASE=$base OUT=$out "$py" -I -m pytest -p no:cacheprovider "$here/test_calendar_hidden.py" "$@" || [ $? = 5 ] || status=1
-exit $status
+up "$base/kontakt" "$server" "$work/log"
+hidden=0
+BASE=$base OUT=$out "$py" -I -m pytest -p no:cacheprovider "$here/test_calendar_hidden.py" "$@" || hidden=$?
+
+# 5 is pytest's "no tests": in one phase, a filter for the other; in both, a
+# filter that matches nothing.
+if [ $shown = 5 ] && [ $hidden = 5 ]; then exit 5; fi
+for s in $shown $hidden; do
+  if [ "$s" != 0 ] && [ "$s" != 5 ]; then exit 1; fi
+done
