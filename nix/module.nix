@@ -143,7 +143,8 @@ in
     };
     users.groups.${cfg.group} = { };
 
-    # import seeds the state directory: run it as the service user, e.g.
+    # import seeds the state directory: run it with the service stopped (it
+    # shares tmp/ and the database with serve) and as the service user, e.g.
     # sudo -u asparges asparges import --data-dir /var/lib/asparges <checkout>.
     environment.systemPackages = [ cfg.package ];
 
