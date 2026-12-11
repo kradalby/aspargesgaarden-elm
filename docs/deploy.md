@@ -83,10 +83,17 @@ akkurat nå. Ring … for å spørre om en dato." and `/llms.txt` leaves them
 out. Both change the moment the limit is crossed, either way, even while
 a read hangs; a restart judges the copy by the read time inside it, and
 takes it only if it is of the configured feed and not read in the
-future. Every good read renders the pages again, so the page carries the
-read's own deadline: a tab, open or restored, shows the same sentence
-once it passes by the browser's clock, or once the page's time left has
-run out since loading, whichever comes first.
+future.
+
+`/kontakt` and `/llms.txt` are made again after every read while the
+calendar is shown, failed reads too, and the page tells the calendar app
+the read's deadline and the time left to it. A tab, open or restored,
+shows the same sentence once the deadline passes by the browser's clock,
+or once the time left has run out since loading, whichever comes first:
+with a browser clock behind the server's, that is at most one read
+interval (5 minutes, plus a hanging read's 30 seconds) late. A browser
+clock ahead of the server's by more than the time left hides the
+calendar at load. Other pages are not made again by the calendar.
 
 A read either takes the whole feed or fails. What is uncertain fails it;
 what has one reading that can only add taken days is read that way:

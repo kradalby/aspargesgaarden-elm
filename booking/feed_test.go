@@ -124,8 +124,9 @@ func TestFeedHidesAnOldCalendarAndShowsItAgain(t *testing.T) {
 	_, read, _ := tf.Shown()
 	require.Equal(t, tf.clock.now(), read)
 
-	// Google down: shown through five failed reads, hidden at the sixth,
-	// MaxAge after the last good one, and the site told once.
+	// Google down: shown through five failed reads, the site told at each
+	// (the pages' time left shrinks), hidden at the sixth, MaxAge after
+	// the last good one.
 	tf.status = http.StatusServiceUnavailable
 	fetchFailed := testutil.ToFloat64(metricReads.WithLabelValues(resultFetch))
 
@@ -135,25 +136,25 @@ func TestFeedHidesAnOldCalendarAndShowsItAgain(t *testing.T) {
 		require.True(t, tf.shown())
 	}
 
-	require.Equal(t, 2, tf.changes)
+	require.Equal(t, 7, tf.changes)
 
 	tf.clock.advance(Every)
 	tf.read()
 	require.False(t, tf.shown())
-	require.Equal(t, 3, tf.changes)
+	require.Equal(t, 8, tf.changes)
 	require.InDelta(t, 0, testutil.ToFloat64(metricShown), 0)
 	require.InDelta(t, fetchFailed+6, testutil.ToFloat64(metricReads.WithLabelValues(resultFetch)), 0)
 
 	tf.clock.advance(Every)
 	tf.read()
-	require.Equal(t, 3, tf.changes, "hidden stays hidden without telling the site again")
+	require.Equal(t, 8, tf.changes, "hidden stays hidden without telling the site again")
 
-	// Back: shown at once, the site told once.
+	// Back: shown at once.
 	tf.status = 0
 	tf.clock.advance(Every)
 	tf.read()
 	require.True(t, tf.shown())
-	require.Equal(t, 4, tf.changes)
+	require.Equal(t, 9, tf.changes)
 }
 
 // Run hides the calendar at the moment it turns MaxAge old, between reads.
@@ -163,12 +164,12 @@ func TestSettleBetweenReads(t *testing.T) {
 
 	tf.clock.advance(MaxAge - time.Second)
 	tf.Settle()
-	require.Equal(t, 1, tf.changes)
+	require.True(t, tf.shown())
 
 	tf.clock.advance(time.Second)
 	tf.Settle()
 	require.False(t, tf.shown())
-	require.Equal(t, 2, tf.changes)
+	require.Equal(t, 3, tf.changes)
 }
 
 // A read that hangs past the deadline does not hold the calendar shown.

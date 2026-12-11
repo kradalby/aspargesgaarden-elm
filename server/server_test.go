@@ -321,6 +321,23 @@ func TestPagesAreKeptUntilChanged(t *testing.T) {
 	require.Equal(t, []string{e.MainPhoto.SHA256}, f.images.enqueued)
 }
 
+// The calendar's beat drops the pages that show it, and only those; a
+// site write drops them all.
+func TestCalendarChangedDropsOnlyItsPages(t *testing.T) {
+	f := newFixture(t, false)
+	kontakt, events := f.get(t, "/kontakt").Body.String(), f.get(t, "/arrangementer").Body.String()
+
+	// Unannounced, in the menu of every page.
+	f.publish(t, site.Event{Title: "Vårmarked", Start: date("2027-05-19"), ShowInMenu: true})
+
+	f.srv.CalendarChanged()
+	require.NotEqual(t, kontakt, f.get(t, "/kontakt").Body.String())
+	require.Equal(t, events, f.get(t, "/arrangementer").Body.String())
+
+	f.srv.Changed()
+	require.NotEqual(t, events, f.get(t, "/arrangementer").Body.String())
+}
+
 // Fixed pages carry the menu, so they are kept and invalidated like the rest.
 func TestFixedPagesAreKept(t *testing.T) {
 	f := withMarkets(t)

@@ -82,7 +82,8 @@ type alias Age =
 
 {-| The bookings count until the feed's deadline. A browser clock behind the
 server's would see that late; left, counted on the browser's own clock
-from loading, holds it to the time the page waited in the server's cache.
+from loading, holds it to the time the page waited in the server's cache,
+which makes the page again at every read: one read interval at most.
 -}
 expired : Age -> Float -> Bool
 expired age now =

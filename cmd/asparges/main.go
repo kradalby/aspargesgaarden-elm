@@ -260,7 +260,7 @@ func serve(ctx context.Context, log *slog.Logger, cfg serveConfig) error {
 			Now:  now,
 			Log:  log,
 			// Run, the only caller, starts once public is set.
-			Changed: func() { public.Changed() },
+			Changed: func() { public.CalendarChanged() },
 		})
 	}
 

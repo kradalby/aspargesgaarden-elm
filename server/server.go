@@ -83,9 +83,12 @@ type Images interface {
 
 // Server answers the public site, keeping rendered pages until a change.
 type Server struct {
-	cfg      Config
-	pages    *render.Store
-	indexNow *seo.IndexNow // nil when off
+	cfg   Config
+	pages *render.Store
+	// calendarPages keeps what shows the booking calendar (calendarPaths),
+	// which the calendar drops on its own beat (CalendarChanged).
+	calendarPages *render.Store
+	indexNow      *seo.IndexNow // nil when off
 	// umami is fixed at start: kept pages and the CSP header must agree.
 	umami ui.Umami
 	csp   string
@@ -97,7 +100,11 @@ func New(cfg Config) *Server {
 		cfg.Log = slog.Default()
 	}
 
-	s := &Server{cfg: cfg, pages: render.New(cfg.Now, render.WithLocation(site.Oslo))}
+	s := &Server{
+		cfg:           cfg,
+		pages:         render.New(cfg.Now, render.WithLocation(site.Oslo)),
+		calendarPages: render.New(cfg.Now, render.WithLocation(site.Oslo)),
+	}
 	s.indexNow = s.newIndexNow()
 
 	// The tracker reports from the configured host only, so the beta site
@@ -126,6 +133,7 @@ func (s *Server) Changed(photos ...string) {
 	// Pages first: the worker removes an old crop's files, which a kept
 	// page still links.
 	s.pages.Invalidate()
+	s.calendarPages.Invalidate()
 
 	for _, sha := range photos {
 		s.cfg.Images.Enqueue(sha)
@@ -134,6 +142,23 @@ func (s *Server) Changed(photos ...string) {
 	if s.indexNow != nil {
 		s.indexNow.Notify()
 	}
+}
+
+// calendarPaths are the addresses that show the booking calendar.
+var calendarPaths = map[string]bool{"/kontakt": true, "/llms.txt": true}
+
+// CalendarChanged drops the kept pages that show the booking calendar,
+// and only those: the calendar calls it on every read while it is shown,
+// so a kept page's time left is never older than one read.
+func (s *Server) CalendarChanged() { s.calendarPages.Invalidate() }
+
+// kept is the store that keeps the page at path.
+func (s *Server) kept(path string) *render.Store {
+	if calendarPaths[path] {
+		return s.calendarPages
+	}
+
+	return s.pages
 }
 
 // Public returns the handler for the local listener. In production nginx
@@ -225,7 +250,7 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 	default:
 		// A page behind a slash redirect must exist before we point at it.
 		if a.build != nil {
-			if _, err := s.pages.Get(ctx, a.to, a.build); err != nil {
+			if _, err := s.kept(a.to).Get(ctx, a.to, a.build); err != nil {
 				s.pageErr(w, r, err)
 				return
 			}
@@ -374,7 +399,7 @@ func (s *Server) base() pages.Site {
 }
 
 func (s *Server) servePage(w http.ResponseWriter, r *http.Request, key string, build render.Builder) {
-	p, err := s.pages.Get(r.Context(), key, build)
+	p, err := s.kept(key).Get(r.Context(), key, build)
 	if err != nil {
 		s.pageErr(w, r, err)
 		return

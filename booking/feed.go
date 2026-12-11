@@ -117,9 +117,9 @@ type Config struct {
 	// Now is the clock that decides the days kept and their age; time.Now
 	// when nil.
 	Now func() time.Time
-	// Changed is called when what the site shows changes: the taken days,
-	// the calendar hidden or shown again, or a good read, which moves the
-	// deadline its pages carry.
+	// Changed is called when the pages that show the calendar must be made
+	// again: on every read while it is shown, since they carry the time
+	// left until its deadline, and when it is hidden.
 	Changed func()
 	Log     *slog.Logger
 }
@@ -235,15 +235,14 @@ func (f *Feed) current() shownState {
 	return shownState{on: true, days: f.days, read: f.read}
 }
 
-// Settle tells the site when what it should show has changed since it was
-// last told: new taken days, a new read of the same days, or the calendar
-// crossing MaxAge either way. Run calls it after every read and at the
-// moment the calendar would cross MaxAge.
+// Settle tells the site to make the calendar's pages again while it is
+// shown, and once when it is hidden, and logs a change of what it shows.
+// Run calls it after every read, failed or not, and at the moment the
+// calendar would cross MaxAge.
 func (f *Feed) Settle() {
 	f.mu.Lock()
 	cur := f.current()
 	changed := cur.on != f.shown.on || cur.on && !maps.Equal(cur.days, f.shown.days)
-	reread := cur.on && !cur.read.Equal(f.shown.read)
 	f.shown = cur
 	f.mu.Unlock()
 
@@ -254,7 +253,7 @@ func (f *Feed) Settle() {
 		f.cfg.Log.Info("calendar: showing", "taken_days", len(cur.days))
 	case changed:
 		f.cfg.Log.Error("calendar: hidden, no good read for too long", "max_age", MaxAge)
-	case !reread:
+	case !cur.on:
 		return
 	}
 

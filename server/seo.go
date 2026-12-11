@@ -79,7 +79,7 @@ func text(w http.ResponseWriter, ctype string, body []byte) {
 // its path: it is made from the same data on the same day, so the same
 // Invalidate and midnight drop it.
 func (s *Server) serveKept(w http.ResponseWriter, r *http.Request, key, ctype string, build func(context.Context) ([]byte, error)) {
-	p, err := s.pages.Get(r.Context(), key, func(ctx context.Context) (*elem.Element, error) {
+	p, err := s.kept(key).Get(r.Context(), key, func(ctx context.Context) (*elem.Element, error) {
 		b, err := build(ctx)
 		return elem.Fragment(elem.Raw(string(b))), err
 	})
