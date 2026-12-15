@@ -205,7 +205,7 @@ func e2eWipe(ctx context.Context, store *site.Store) error {
 	}
 
 	for _, e := range events {
-		if err := store.DeleteEvent(ctx, e.ID); err != nil {
+		if err := store.DeleteEvent(ctx, e.ID, e.Version); err != nil {
 			return err
 		}
 	}

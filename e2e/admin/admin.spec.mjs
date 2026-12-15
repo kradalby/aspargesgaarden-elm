@@ -342,6 +342,40 @@ test("new event, from first word to published, copied and deleted", async ({
   ).toHaveCount(0);
 });
 
+test("two editors: deleting a draft published meanwhile deletes nothing", async ({
+  page,
+  seed,
+  request,
+}) => {
+  const draft = await (
+    await request.post("/admin/api/events", { data: draftInput(seed) })
+  ).json();
+  await page.goto("/admin/");
+  await page
+    .getByRole("region", { name: "Kladder" })
+    .getByRole("button", { name: "Slett Høstmarked" })
+    .click();
+  const confirm = page.getByRole("dialog", { name: "Slette arrangementet?" });
+  await expect(confirm).toBeVisible();
+
+  const pub = await request.post(`/admin/api/events/${draft.id}/publish`, {
+    data: { version: draft.version },
+  });
+  expect(pub.ok()).toBe(true);
+
+  await confirm.getByRole("button", { name: "Ja, slett" }).click();
+  await expect(
+    page.getByText("Arrangementet ble ikke slettet.", { exact: false }),
+  ).toBeVisible();
+  // The list is read again: she sees it published before she is asked again.
+  await expect(page.locator(`[data-event="${draft.id}"]`)).toContainText(
+    "Publisert",
+  );
+  expect(
+    (await publicText(request, "/arrangementer/2026/hostmarked")).status,
+  ).toBe(200);
+});
+
 test("warns before leaving with unsaved changes", async ({ page, seed }) => {
   await page.goto("/admin/");
   await page.getByRole("link", { name: "Endre Takkebakstkurs" }).click();

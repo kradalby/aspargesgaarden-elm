@@ -206,9 +206,23 @@ func (s *Store) CopyEvent(ctx context.Context, id int64) (Event, error) {
 
 // DeleteEvent removes an event with its dates and photo links. Its photos
 // stay; those nothing else uses are deleted a week later (DeleteUnusedPhotos)
-// unless something takes them up again.
-func (s *Store) DeleteEvent(ctx context.Context, id int64) error {
+// unless something takes them up again. seen is as for UpdateEvent: she
+// confirmed the delete of the event as she saw it, not of one someone has
+// published or changed since.
+func (s *Store) DeleteEvent(ctx context.Context, id, seen int64) error {
 	return s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
+		row, err := q.GetEvent(ctx, id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("event %d: %w", id, ErrNotFound)
+		}
+		if err != nil {
+			return fmt.Errorf("loading event %d: %w", id, err)
+		}
+
+		if row.Version != seen {
+			return fmt.Errorf("event %d is at version %d, editor has %d: %w", id, row.Version, seen, ErrStale)
+		}
+
 		photoIDs, err := q.ListEventPhotoIDs(ctx, id)
 		if err != nil {
 			return fmt.Errorf("photos of event %d: %w", id, err)

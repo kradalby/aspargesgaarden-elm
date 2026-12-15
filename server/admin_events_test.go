@@ -93,8 +93,9 @@ func TestAdminEventLifecycle(t *testing.T) {
 	rec = a.do(t, "POST", "/admin/api/events/"+itoa(e.ID)+"/unpublish", req{body: map[string]any{"version": pub.Version}})
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.Equal(t, http.StatusNotFound, a.get(t, e.Path).Code)
+	hidden := decode[eventJSON](t, rec)
 
-	require.Equal(t, http.StatusNoContent, a.do(t, "DELETE", "/admin/api/events/"+itoa(e.ID), req{}).Code)
+	require.Equal(t, http.StatusNoContent, a.do(t, "DELETE", "/admin/api/events/"+itoa(e.ID), req{body: map[string]any{"version": hidden.Version}}).Code)
 	require.Equal(t, http.StatusNotFound, a.do(t, "GET", "/admin/api/events/"+itoa(e.ID), req{}).Code)
 	require.Equal(t, http.StatusNotFound, a.do(t, "DELETE", "/admin/api/events/"+itoa(e.ID), req{}).Code)
 
@@ -326,6 +327,7 @@ func TestAdminEventConflict(t *testing.T) {
 		{"PUT", "/admin/api/events/" + itoa(e.ID)},
 		{"POST", "/admin/api/events/" + itoa(e.ID) + "/publish"},
 		{"POST", "/admin/api/events/" + itoa(e.ID) + "/unpublish"},
+		{"DELETE", "/admin/api/events/" + itoa(e.ID)},
 	} {
 		for _, seen := range []any{loaded, 0, nil} {
 			mine := julemarked(main)

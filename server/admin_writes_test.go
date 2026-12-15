@@ -131,8 +131,10 @@ func TestAdminWritesReachThePages(t *testing.T) {
 			refused: func(writeFixture) call { return call{"POST", "/admin/api/events/999/copy", req{}} },
 		},
 		{
-			route:   "DELETE /admin/api/events/{id}",
-			ok:      func(w writeFixture) call { return call{"DELETE", "/admin/api/events/" + itoa(w.published.ID), req{}} },
+			route: "DELETE /admin/api/events/{id}",
+			ok: func(w writeFixture) call {
+				return call{"DELETE", "/admin/api/events/" + itoa(w.published.ID), req{body: map[string]any{"version": w.published.Version}}}
+			},
 			refused: func(writeFixture) call { return call{"DELETE", "/admin/api/events/999", req{}} },
 		},
 		{

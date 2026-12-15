@@ -508,9 +508,11 @@ copyEvent id toMsg =
     request "POST" ("events/" ++ String.fromInt id ++ "/copy") Http.emptyBody toMsg eventDecoder
 
 
-deleteEvent : Int -> (Result Error () -> msg) -> Cmd msg
-deleteEvent id toMsg =
-    request "DELETE" ("events/" ++ String.fromInt id) Http.emptyBody toMsg (D.succeed ())
+{-| version is the event's as the question to delete it showed it.
+-}
+deleteEvent : Int -> Int -> (Result Error () -> msg) -> Cmd msg
+deleteEvent id version toMsg =
+    request "DELETE" ("events/" ++ String.fromInt id) (Http.jsonBody (E.object [ ( "version", E.int version ) ])) toMsg (D.succeed ())
 
 
 {-| The page as the server renders it from the unsaved input; view is "page"

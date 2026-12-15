@@ -90,7 +90,7 @@ update msg model =
         ConfirmDelete ->
             case model.confirmDelete of
                 Just e ->
-                    ( { model | working = True }, Api.deleteEvent e.id (Deleted e.id), Nothing )
+                    ( { model | working = True }, Api.deleteEvent e.id e.version (Deleted e.id), Nothing )
 
                 Nothing ->
                     ( model, Cmd.none, Nothing )
@@ -117,7 +117,16 @@ update msg model =
             )
 
         Deleted _ (Err e) ->
-            ( { model | working = False, confirmDelete = Nothing, failure = Just ("Arrangementet ble ikke slettet. " ++ Text.error e) }, Cmd.none, Nothing )
+            ( { model | working = False, confirmDelete = Nothing, failure = Just ("Arrangementet ble ikke slettet. " ++ Text.error e) }
+            , case e of
+                -- She sees the event as it is now before she is asked again.
+                Api.Conflict _ _ ->
+                    Api.getEvents Got
+
+                _ ->
+                    Cmd.none
+            , Nothing
+            )
 
         Focused ->
             ( model, Cmd.none, Nothing )

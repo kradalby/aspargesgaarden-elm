@@ -403,8 +403,11 @@ made by `site.Event.Copy`: everything but the dates, the same address
 included (as a chosen slug), and not cancelled. A copy given a date in the
 original's year is `slug_taken` until its address changes.
 
-`DELETE /admin/api/events/{id}` → `204`, or `404`. Works for drafts and
-published events; the app asks first. The photos stay: one that no other
+`DELETE /admin/api/events/{id}` with `{ "version": 4 }` → `204`, or `404`.
+Works for drafts and published events; the app asks first, and the
+`version` is the event's as that question showed it: `409 conflict` when it
+is stale, so a delete confirmed for a draft never removes one published
+since. The photos stay: one that no other
 event or the gallery uses is deleted a week later, unless an event or the
 gallery takes it up again within that week.
 
@@ -413,7 +416,7 @@ Every successful write drops the render store (the public pages change).
 ### Two editors
 
 Kristine and Kristoffer may have the same event open. Writes to an event
-(`PUT`, `publish`, `unpublish`) carry the `version` the app last saw. If the
+(`PUT`, `publish`, `unpublish`, `DELETE`) carry the `version` the app last saw. If the
 stored `version` differs, nothing is written and the answer is:
 
 `409`
@@ -426,8 +429,10 @@ The app keeps the user's form, says that someone else has saved changes, and
 offers two buttons: keep mine (resend with `current.version`) or take
 theirs (load `current`). When `current` is published and she was saving a
 draft, or the reverse, keep mine sends nothing: the app says what the event
-is now and lets her choose again, so draft text never goes live by it. `copy` and `DELETE` need no precondition: a copy
-reads the stored event, and a delete is confirmed by the user.
+is now and lets her choose again, so draft text never goes live by it. A
+`DELETE` that meets a newer event deletes nothing; the app reads the list
+again, so she sees the event as it is before she is asked again. `copy`
+needs no precondition: it reads the stored event.
 
 A save can also conflict on a photo it refers to (see
 [EventInput](#eventinput)): the photo's description, caption or credit was changed

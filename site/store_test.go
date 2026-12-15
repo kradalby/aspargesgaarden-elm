@@ -160,8 +160,10 @@ func TestStorePublishLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, pub.PublishedAt, again.PublishedAt, "first publish time is kept")
 
-	require.NoError(t, s.DeleteEvent(ctx, e.ID))
-	require.ErrorIs(t, s.DeleteEvent(ctx, e.ID), ErrNotFound)
+	// A delete confirmed for the draft it was refuses the event published since.
+	require.ErrorIs(t, s.DeleteEvent(ctx, e.ID, e.Version), ErrStale)
+	require.NoError(t, s.DeleteEvent(ctx, e.ID, again.Version))
+	require.ErrorIs(t, s.DeleteEvent(ctx, e.ID, again.Version), ErrNotFound)
 	_, err = s.Event(ctx, e.ID)
 	require.ErrorIs(t, err, ErrNotFound)
 }
@@ -523,7 +525,7 @@ func TestStorePhotos(t *testing.T) {
 	require.NoError(t, err)
 	_, err = s.RemovePhoto(ctx, b.ID)
 	require.ErrorIs(t, err, ErrPhotoInUse)
-	require.NoError(t, s.DeleteEvent(ctx, e.ID))
+	require.NoError(t, s.DeleteEvent(ctx, e.ID, e.Version))
 	_, err = s.RemovePhoto(ctx, b.ID)
 	require.NoError(t, err)
 	_, err = s.RemovePhoto(ctx, b.ID)

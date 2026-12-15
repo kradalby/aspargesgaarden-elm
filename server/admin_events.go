@@ -437,8 +437,13 @@ func (s *Server) copyEvent(w http.ResponseWriter, r *http.Request, src site.Even
 }
 
 func (s *Server) deleteEvent(w http.ResponseWriter, r *http.Request, e site.Event) {
-	if err := s.cfg.Store.DeleteEvent(r.Context(), e.ID); err != nil {
-		s.apiFail(w, r, err, nil)
+	seen, ok := s.readSeen(w, r)
+	if !ok {
+		return
+	}
+
+	if err := s.cfg.Store.DeleteEvent(r.Context(), e.ID, seen); err != nil {
+		s.writeFailed(w, r, err, e.ID)
 		return
 	}
 

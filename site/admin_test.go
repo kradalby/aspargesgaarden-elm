@@ -425,7 +425,7 @@ func TestStoreUnusedGraceStartsWhenTakenOutOfUse(t *testing.T) {
 	kept.MainPhoto = &newer
 	_, err = s.UpdateEvent(ctx, kept, kept.Version)
 	require.NoError(t, err)
-	require.NoError(t, s.DeleteEvent(ctx, deleted.ID))
+	require.NoError(t, s.DeleteEvent(ctx, deleted.ID, deleted.Version))
 
 	clock.t = released.Add(grace - time.Second)
 	gone, err := s.DeleteUnusedPhotos(ctx, grace)
