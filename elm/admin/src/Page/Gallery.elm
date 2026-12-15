@@ -321,12 +321,26 @@ update msg model =
 
 {-| The order to save: hers, with what the server shows changed by someone
 else since she last heard from it. A photo she never saw is kept (at the
-end); one taken out elsewhere stays out; one she took out stays out.
+end); one taken out elsewhere stays out; one she took out stays out. If she
+only added or took out photos, the order is the server's, so another
+admin's move is not undone by her addition.
 -}
 merge : { mine : List Int, known : List Int, server : List Int } -> List Int
 merge { mine, known, server } =
-    List.filter (\id -> List.member id server || not (List.member id known)) mine
-        ++ List.filter (\id -> not (List.member id mine) && not (List.member id known)) server
+    let
+        added =
+            List.filter (\id -> not (List.member id known)) mine
+
+        moved =
+            mine /= List.filter (\id -> List.member id mine) known ++ added
+    in
+    if moved then
+        List.filter (\id -> List.member id server || not (List.member id known)) mine
+            ++ List.filter (\id -> not (List.member id mine) && not (List.member id known)) server
+
+    else
+        List.filter (\id -> List.member id mine || not (List.member id known)) server
+            ++ List.filter (\id -> not (List.member id server)) added
 
 
 applyOut : Photos.Out -> ( Model, Cmd Msg ) -> ( Model, Cmd Msg )

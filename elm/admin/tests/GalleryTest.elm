@@ -31,6 +31,12 @@ suite =
                 \_ -> Gallery.merge { mine = [ 2 ], known = [ 1, 2 ], server = [ 1, 2 ] } |> Expect.equal [ 2 ]
             , test "one taken out elsewhere stays out" <|
                 \_ -> Gallery.merge { mine = [ 2, 1 ], known = [ 1, 2 ], server = [ 2 ] } |> Expect.equal [ 2 ]
+            , test "her addition keeps another admin's move" <|
+                \_ -> Gallery.merge { mine = [ 1, 2, 3 ], known = [ 1, 2 ], server = [ 2, 1 ] } |> Expect.equal [ 2, 1, 3 ]
+            , test "her move of her own new photo is kept" <|
+                \_ -> Gallery.merge { mine = [ 1, 3, 2 ], known = [ 1, 2 ], server = [ 1, 2 ] } |> Expect.equal [ 1, 3, 2 ]
+            , test "her removal keeps another admin's move and addition" <|
+                \_ -> Gallery.merge { mine = [ 1, 3 ], known = [ 1, 2, 3 ], server = [ 3, 9, 2, 1 ] } |> Expect.equal [ 3, 9, 1 ]
             ]
         , describe "order saves"
             [ test "a second move waits for the save that is out" <|
