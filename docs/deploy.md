@@ -129,7 +129,8 @@ what has one reading that can only add taken days is read that way:
   until a day; deleted times (`EXDATE`), extra dates (`RDATE`), and single
   times moved or cancelled (`RECURRENCE-ID`). `DTSTART` is always the
   first time, also when it is not one of its rule's days (it then does not
-  count toward `COUNT`) or `UNTIL` is before it. `UNTIL` includes its
+  count toward `COUNT`) or `UNTIL` is before it, and an `EXDATE` can take
+  it away, on an event that does not repeat too. `UNTIL` includes its
   time; a day for a timed repeat (Google writes it) is to that day's end,
   a time for a whole-day repeat is to its day in Oslo. A time repeats on
   its own zone's clock (`TZID`, or UTC for a UTC start). At DST changes:
