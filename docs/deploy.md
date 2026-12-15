@@ -100,8 +100,11 @@ what has one reading that can only add taken days is read that way:
 
 - Refused (`result="refused"`), with the event named in the journal: no
   `END:VCALENDAR` or a cut-off body; anything before `BEGIN:VCALENDAR`
-  or after its end, or a calendar or event inside another; a line that is not `NAME;PARAM=…:VALUE`; a
-  parameter without `=`, or twice, on a property the reader uses; an
+  or after its end, or a calendar or event inside another; anything in
+  the calendar but events and time zones (a `VFREEBUSY` would hold busy
+  time unread; Google writes even a busy-only calendar as events); a
+  line that is not `NAME;PARAM=…:VALUE`; a parameter without `=`, or
+  twice, on a property the reader uses; an
   event with two of `UID`, `DTSTART`, `DTEND`, `DURATION`,
   `RECURRENCE-ID` or `STATUS`, or both `DTEND` and `DURATION`; an event
   whose start or end cannot be read, ends before it starts, or mixes a day

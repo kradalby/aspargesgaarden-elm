@@ -289,6 +289,9 @@ func TestJunk(t *testing.T) {
 		// Broken parameters are let by only inside the calendar.
 		"a broken line after it":  feed("DTSTART:20270614T100000\nDTEND:20270614T200000") + "X-JUNK;X:y\r\n",
 		"a broken line before it": "X-JUNK;X:y\r\n" + feed("DTSTART:20270614T100000\nDTEND:20270614T200000"),
+		// An event satisfies "some bookings"; the busy time is elsewhere.
+		"busy time": strings.Replace(feed("DTSTART:20270614T100000\nDTEND:20270614T200000"), "END:VCALENDAR",
+			"BEGIN:VFREEBUSY\r\nFREEBUSY:20270615T080000Z/20270615T170000Z\r\nEND:VFREEBUSY\r\nEND:VCALENDAR", 1),
 	}
 
 	for name, body := range refused {

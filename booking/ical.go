@@ -99,6 +99,13 @@ func parse(r io.Reader, lo, hi time.Time) (spans []span, bookings int, err error
 				return fmt.Errorf("%w: BEGIN:%s out of place", errNotCalendar, value)
 			}
 
+			// Google writes only these (a busy-only calendar too: its busy
+			// times are events); another, a VFREEBUSY say, could hold busy
+			// time the reader would leave out.
+			if len(stack) == 1 && c != "VEVENT" && c != "VTIMEZONE" {
+				return fmt.Errorf("%w: a %s, which the reader does not read", errNotCalendar, value)
+			}
+
 			stack = append(stack, c)
 			if c == "VEVENT" {
 				ev = &event{n: len(events) + 1, seen: map[string]bool{}}
