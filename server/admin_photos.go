@@ -522,6 +522,10 @@ func (s *Server) writeGallery(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.writeGalleryPhotos(w, r, ps)
+}
+
+func (s *Server) writeGalleryPhotos(w http.ResponseWriter, r *http.Request, ps []site.Photo) {
 	out := make([]photoJSON, len(ps))
 	for i, p := range ps {
 		out[i] = s.photoJSON(p)
@@ -552,6 +556,7 @@ func (s *Server) setGallery(w http.ResponseWriter, r *http.Request) {
 
 	ids := *in.PhotoIDs
 	seen := map[int64]bool{}
+	photos := make([]site.Photo, 0, len(ids))
 
 	for _, id := range ids {
 		if seen[id] {
@@ -561,10 +566,13 @@ func (s *Server) setGallery(w http.ResponseWriter, r *http.Request) {
 
 		seen[id] = true
 
-		if _, err := s.cfg.Store.Photo(r.Context(), id); err != nil {
+		p, err := s.cfg.Store.Photo(r.Context(), id)
+		if err != nil {
 			s.apiFail(w, r, &site.FieldError{PhotoID: id, Err: err}, nil)
 			return
 		}
+
+		photos = append(photos, p)
 	}
 
 	if err := s.cfg.Store.SetGallery(r.Context(), ids, *in.Seen); err != nil {
@@ -574,5 +582,8 @@ func (s *Server) setGallery(w http.ResponseWriter, r *http.Request) {
 
 	s.Changed()
 	s.audit(r, "gallery saved", "photos", ids)
-	s.writeGallery(w, r)
+	// The order this write stored, not a read after it: the app takes the
+	// answer as its own order, and a photo added after the commit would read
+	// as one she took out.
+	s.writeGalleryPhotos(w, r, photos)
 }

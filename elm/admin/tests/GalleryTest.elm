@@ -73,6 +73,15 @@ suite =
                         |> step (OrderSaved (Err (Api.Conflict Nothing [])))
                         |> (\m -> ( m.orderSave, m.order, m.orderFailed ))
                         |> Expect.equal ( Reading, [ 2, 1 ], Nothing )
+            , test "a photo added and then taken out elsewhere between two reads stays out" <|
+                \_ ->
+                    loaded [ 1, 2 ]
+                        |> step (Move 0 1)
+                        |> step (GotCurrent (Ok (List.map Fixture.photo [ 1, 2, 9 ])))
+                        |> step (OrderSaved (Err (Api.Conflict Nothing [])))
+                        |> step (GotCurrent (Ok (List.map Fixture.photo [ 1, 2 ])))
+                        |> .order
+                        |> Expect.equal [ 2, 1 ]
             , test "another admin's new photo survives her move" <|
                 \_ ->
                     loaded [ 1, 2 ]

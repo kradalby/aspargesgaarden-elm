@@ -617,7 +617,8 @@ has no screen for it.
 in display order.
 
 `PUT /admin/api/gallery` with `{ "photoIds": [12, 13, 9], "seen": [12, 9] }`
-→ `200` `{ "photos": [Photo] }`. Replaces the whole gallery in that order;
+→ `200` `{ "photos": [Photo] }`, the gallery as this write stored it (`photoIds`,
+in order; never a change made after it). Replaces the whole gallery in that order;
 this one route adds (after an upload), removes and reorders. `seen` is the
 gallery's ids as the app last read them: if the stored gallery is not that,
 someone else changed it since, and the answer is `409 conflict` (`current`

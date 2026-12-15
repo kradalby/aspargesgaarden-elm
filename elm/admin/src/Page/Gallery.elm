@@ -20,7 +20,8 @@ import Ui
 type alias Model =
     { loading : Loading
 
-    -- The order she sees, and the last one the server confirmed.
+    -- The order she sees, and the last one read from or confirmed by the
+    -- server, which merges start from.
     , order : List Int
     , savedOrder : List Int
     , orderSave : OrderSave
@@ -176,7 +177,10 @@ update msg model =
                 ( { model | order = order, savedOrder = ids, orderSave = Idle, photos = photos }, Cmd.none )
 
             else
-                ( { model | order = order, orderSave = Writing, photos = photos }, Api.setGallery { order = order, seen = ids } OrderSaved )
+                -- Her order now holds what this read showed, so the next
+                -- merge starts from it: a photo added since and then taken
+                -- out elsewhere must not come back as hers.
+                ( { model | order = order, savedOrder = ids, orderSave = Writing, photos = photos }, Api.setGallery { order = order, seen = ids } OrderSaved )
 
         GotCurrent (Err e) ->
             ( { model | orderSave = Idle, orderFailed = Just e }, Cmd.none )
