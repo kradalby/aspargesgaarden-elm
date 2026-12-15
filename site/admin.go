@@ -26,7 +26,7 @@ func (s *Store) SetCrops(ctx context.Context, photoID int64, crops map[images.Ki
 			return Photo{}, fmt.Errorf("loading photo %d: %w", photoID, err)
 		}
 
-		p := photoFromRow(row)
+		p := s.photoFromRow(row)
 
 		var errs []error
 		for _, kind := range slices.Sorted(maps.Keys(crops)) {
@@ -49,7 +49,7 @@ func (s *Store) SetCrops(ctx context.Context, photoID int64, crops map[images.Ki
 			return Photo{}, fmt.Errorf("touching photo %d: %w", photoID, err)
 		}
 
-		return photo(ctx, q, photoID)
+		return s.photo(ctx, q, photoID)
 	})
 }
 

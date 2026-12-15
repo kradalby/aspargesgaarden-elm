@@ -37,7 +37,7 @@ func TestEventPoster(t *testing.T) {
 	require.Contains(t, got, "/"+strings.Repeat("a", 64)+"/banner-")
 	require.Contains(t, got, `alt="Plakat: julemarked 14.–15. november"`)
 	require.Less(t, strings.Index(got, "Mer enn 30 utstillere, kafé"), strings.Index(got, `alt="Plakat`), "after the lead")
-	require.Regexp(t, `<meta content="https://aspargesgaarden.no/img/v[0-9]+/`+strings.Repeat("f", 64)+`/full-[0-9a-f]{8}-1600.jpg" property="og:image">`, got)
+	require.Regexp(t, `<meta content="https://aspargesgaarden.no/img/v[0-9]+/`+strings.Repeat("f", 64)+`/full-[0-9a-f]{16}-1600.jpg" property="og:image">`, got)
 }
 
 // Further photos are a gallery with its lightbox; an event without them

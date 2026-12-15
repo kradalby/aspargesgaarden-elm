@@ -208,7 +208,7 @@ in
     def variants(m, path):
         """The event page's photo URLs per format, each fetched and checked."""
         html = page(m, path)
-        urls = sorted(set(re.findall(r"/img/v\d+/[0-9a-f]{64}/[a-z]+-[0-9a-f]{8}-\d+\.(?:avif|webp|jpg)", html)))
+        urls = sorted(set(re.findall(r"/img/v\d+/[0-9a-f]{64}/[a-z]+-[0-9a-f]{16}-\d+\.(?:avif|webp|jpg)", html)))
         found = {}
         for url in urls:
             ext = url.rsplit(".", 1)[1]
@@ -269,13 +269,14 @@ in
         site.wait_for_open_port(8090)
         page(site, "/arrangementer/2030/vinsmaking", "Vinsmaking")
 
-    with subtest("restore from the database and originals alone"):
-        # What litestream (asparges.db) and restic (originals/) give back.
+    with subtest("restore from the database, originals and image key alone"):
+        # What litestream (asparges.db) and restic (originals/, image.key)
+        # give back; the key keeps every address.
         site.systemctl("stop asparges.service")
         site.succeed(
             "mv /var/lib/asparges /var/lib/asparges.lost",
             "mkdir /var/lib/asparges",
-            "cp -a /var/lib/asparges.lost/asparges.db /var/lib/asparges.lost/originals /var/lib/asparges/",
+            "cp -a /var/lib/asparges.lost/asparges.db /var/lib/asparges.lost/originals /var/lib/asparges.lost/image.key /var/lib/asparges/",
             "chown -R asparges:asparges /var/lib/asparges",
         )
         site.systemctl("start asparges.service")

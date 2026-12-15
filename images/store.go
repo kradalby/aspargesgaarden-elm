@@ -24,11 +24,12 @@ const (
 // Store owns the image folders below root:
 //
 //	originals/<sha[0:2]>/<sha256>.<ext>   uploads as received; never served
-//	variants/v<pipeline>/<sha[0:2]>/<sha256>/<kind>-<crop8>-<width>.<ext>
+//	variants/v<pipeline>/<sha[0:2]>/<sha256>/<kind>-<crop>-<width>.<ext>
 //	tmp/                                  work files; same filesystem as the rest
 type Store struct {
 	root      string
 	cat       Catalog
+	key       Key // for the photos Intake makes; the catalogue's carry it
 	log       *slog.Logger
 	vips      *vips
 	maxUpload int64
@@ -59,6 +60,12 @@ type Option func(*Store) error
 // WithLogger sets the logger; the default discards.
 func WithLogger(l *slog.Logger) Option {
 	return func(s *Store) error { s.log = l; return nil }
+}
+
+// WithKey sets the key the catalogue's photos carry (LoadKey); the default
+// is the zero Key.
+func WithKey(k Key) Option {
+	return func(s *Store) error { s.key = k; return nil }
 }
 
 // New opens the store at root, creating its folders. It fails when the vips

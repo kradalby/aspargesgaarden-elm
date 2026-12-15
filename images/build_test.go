@@ -186,7 +186,7 @@ func TestBuildSizes(t *testing.T) {
 		Card: {X: 99, Y: 25, W: 601, H: 751},
 	}
 	p, orig := photoFromFixture(t, v, "upright.jpg", crops)
-	require.Contains(t, Expected(p), VariantSpec{Photo: p.SHA256, Kind: Card, Crop: crops[Card].ID(), Width: 601, Format: AVIF})
+	require.Contains(t, Expected(p), VariantSpec{Photo: p.SHA256, Kind: Card, Crop: p.Key.id(p.SHA256, Card, crops[Card]), Width: 601, Format: AVIF})
 
 	out := t.TempDir()
 	buildAll(t, v, p, orig, out)

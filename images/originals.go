@@ -98,7 +98,7 @@ func (s *Store) Intake(ctx context.Context, r io.Reader, record func(Original) e
 	}
 
 	o := Original{SHA256: hex.EncodeToString(h.Sum(nil)), MIME: mime, Width: hdr.width, Height: hdr.height}
-	p := Photo{SHA256: o.SHA256, MIME: o.MIME, Width: o.Width, Height: o.Height}
+	p := Photo{SHA256: o.SHA256, MIME: o.MIME, Width: o.Width, Height: o.Height, Key: s.key}
 
 	// Even its narrowest size would be too tall for WebP and AVIF.
 	pv, ok := previewSpec(p)

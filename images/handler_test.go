@@ -19,7 +19,7 @@ func TestHandler(t *testing.T) {
 	srv := httptest.NewServer(s.Handler())
 	defer srv.Close()
 
-	card := VariantSpec{Photo: p.SHA256, Kind: Card, Crop: exampleCrop.ID(), Width: 480, Format: AVIF}
+	card := VariantSpec{Photo: p.SHA256, Kind: Card, Crop: p.Key.id(p.SHA256, Card, exampleCrop), Width: 480, Format: AVIF}
 
 	do := func(method, path string, hdr ...string) (int, http.Header, []byte) {
 		t.Helper()

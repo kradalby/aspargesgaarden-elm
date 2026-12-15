@@ -149,7 +149,7 @@ func TestNewRefusesASecondProcess(t *testing.T) {
 // older pipeline; the current version's files stay.
 func TestNewCleansUp(t *testing.T) {
 	root := t.TempDir()
-	cur := VariantSpec{Photo: testSHA, Kind: Full, Crop: Rect{W: 1200, H: 800}.ID(), Width: 480, Format: JPEG}
+	cur := VariantSpec{Photo: testSHA, Kind: Full, Crop: Key("").id(testSHA, Full, Rect{W: 1200, H: 800}), Width: 480, Format: JPEG}
 	stale := []string{"tmp/upload-123", "tmp/build-9/scaled.v", "variants/v0/ab/" + testSHA + "/full-00000000-480.jpg"}
 
 	for _, f := range append(stale, cur.Path()) {

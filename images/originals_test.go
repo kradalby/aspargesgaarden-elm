@@ -37,7 +37,7 @@ func TestIntakeAccepts(t *testing.T) {
 
 			sum := sha256.Sum256(b)
 			want := Original{SHA256: hex.EncodeToString(sum[:]), MIME: tt.mime, Width: 1200, Height: 800}
-			pv := VariantSpec{Photo: want.SHA256, Kind: Full, Crop: Rect{W: 1200, H: 800}.ID(), Width: 1200, Format: JPEG}
+			pv := VariantSpec{Photo: want.SHA256, Kind: Full, Crop: Key("").id(want.SHA256, Full, Rect{W: 1200, H: 800}), Width: 1200, Format: JPEG}
 			want.Preview = pv.URL()
 
 			got, err := s.Intake(context.Background(), bytes.NewReader(b), recorded)

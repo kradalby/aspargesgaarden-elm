@@ -47,9 +47,14 @@ func newImportCmd(a *app, parent *ff.FlagSet) *ff.Command {
 			}
 			defer d.Close()
 
-			store := site.NewStore(d, time.Now)
+			key, err := images.LoadKey(dataDir, a.log)
+			if err != nil {
+				return err
+			}
 
-			imgs, err := images.New(dataDir, store.Catalog(), images.WithLogger(a.log))
+			store := site.NewStore(d, time.Now, key)
+
+			imgs, err := images.New(dataDir, store.Catalog(), images.WithLogger(a.log), images.WithKey(key))
 			if err != nil {
 				return fmt.Errorf("photo store: %w", err)
 			}

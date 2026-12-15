@@ -20,11 +20,13 @@ import (
 type Store struct {
 	db  *db.DB
 	now func() time.Time
+	key images.Key // goes on every photo read
 }
 
-// NewStore returns a Store over d with the given clock.
-func NewStore(d *db.DB, now func() time.Time) *Store {
-	return &Store{db: d, now: now}
+// NewStore returns a Store over d with the given clock, whose photos carry
+// key (images.LoadKey).
+func NewStore(d *db.DB, now func() time.Time, key images.Key) *Store {
+	return &Store{db: d, now: now, key: key}
 }
 
 // read runs fn in one read transaction, so what it puts together from
@@ -66,14 +68,14 @@ func write[T any](ctx context.Context, s *Store, fn func(*dbsqlc.Queries) (T, er
 // Events lists every event, drafts included, newest start first.
 func (s *Store) Events(ctx context.Context) ([]Event, error) {
 	return read(ctx, s, func(q *dbsqlc.Queries) ([]Event, error) {
-		return events(ctx, q, "list events", q.ListEvents)
+		return s.events(ctx, q, "list events", q.ListEvents)
 	})
 }
 
 // PublishedEvents lists the public events; Split divides them for the page.
 func (s *Store) PublishedEvents(ctx context.Context) ([]Event, error) {
 	return read(ctx, s, func(q *dbsqlc.Queries) ([]Event, error) {
-		return events(ctx, q, "list published events", q.ListPublishedEvents)
+		return s.events(ctx, q, "list published events", q.ListPublishedEvents)
 	})
 }
 
@@ -94,14 +96,14 @@ func (s *Store) Menu(ctx context.Context) ([]MenuEntry, error) {
 // Event loads one event by id, whatever its status.
 func (s *Store) Event(ctx context.Context, id int64) (Event, error) {
 	return read(ctx, s, func(q *dbsqlc.Queries) (Event, error) {
-		return event(ctx, q, id)
+		return s.event(ctx, q, id)
 	})
 }
 
 // PublishedEvent loads the public event at /arrangementer/{year}/{slug}.
 func (s *Store) PublishedEvent(ctx context.Context, year int, slug string) (Event, error) {
 	return read(ctx, s, func(q *dbsqlc.Queries) (Event, error) {
-		return one(ctx, q, fmt.Sprintf("event %d/%s", year, slug), func(ctx context.Context) (dbsqlc.Event, error) {
+		return s.one(ctx, q, fmt.Sprintf("event %d/%s", year, slug), func(ctx context.Context) (dbsqlc.Event, error) {
 			return q.GetPublishedEventByYearSlug(ctx, dbsqlc.GetPublishedEventByYearSlugParams{
 				Year: sql.NullInt64{Int64: int64(year), Valid: true},
 				Slug: slug,
@@ -114,7 +116,7 @@ func (s *Store) PublishedEvent(ctx context.Context, year int, slug string) (Even
 // evergreen addresses such as /julemarked.
 func (s *Store) NewestPublishedEvent(ctx context.Context, slug string) (Event, error) {
 	return read(ctx, s, func(q *dbsqlc.Queries) (Event, error) {
-		return one(ctx, q, "newest event "+slug, func(ctx context.Context) (dbsqlc.Event, error) {
+		return s.one(ctx, q, "newest event "+slug, func(ctx context.Context) (dbsqlc.Event, error) {
 			return q.GetNewestPublishedEventBySlug(ctx, slug)
 		})
 	})
@@ -150,7 +152,7 @@ func (s *Store) create(ctx context.Context, e Event, publish bool) (Event, error
 			return Event{}, err
 		}
 
-		stored, err := event(ctx, q, id)
+		stored, err := s.event(ctx, q, id)
 		if err != nil || !publish {
 			return stored, err
 		}
@@ -164,7 +166,7 @@ func (s *Store) create(ctx context.Context, e Event, publish bool) (Event, error
 			return Event{}, eventWriteErr(err, pub)
 		}
 
-		return event(ctx, q, id)
+		return s.event(ctx, q, id)
 	})
 }
 
@@ -245,7 +247,7 @@ func releasePhotos(ctx context.Context, q *dbsqlc.Queries, ids []int64, now time
 // still be the one the editor saw.
 func (s *Store) modify(ctx context.Context, id int64, seen int64, change func(Event) (Event, error)) (Event, error) {
 	return write(ctx, s, func(q *dbsqlc.Queries) (Event, error) {
-		prev, err := event(ctx, q, id)
+		prev, err := s.event(ctx, q, id)
 		if err != nil {
 			return Event{}, err
 		}
@@ -268,7 +270,7 @@ func (s *Store) modify(ctx context.Context, id int64, seen int64, change func(Ev
 			return Event{}, err
 		}
 
-		return event(ctx, q, id)
+		return s.event(ctx, q, id)
 	})
 }
 
@@ -380,14 +382,14 @@ func eventWriteErr(err error, e Event) error {
 	return fmt.Errorf("writing event %q: %w", e.Title, err)
 }
 
-func event(ctx context.Context, q *dbsqlc.Queries, id int64) (Event, error) {
-	return one(ctx, q, fmt.Sprintf("event %d", id), func(ctx context.Context) (dbsqlc.Event, error) {
+func (s *Store) event(ctx context.Context, q *dbsqlc.Queries, id int64) (Event, error) {
+	return s.one(ctx, q, fmt.Sprintf("event %d", id), func(ctx context.Context) (dbsqlc.Event, error) {
 		return q.GetEvent(ctx, id)
 	})
 }
 
-func one(ctx context.Context, q *dbsqlc.Queries, what string, get func(context.Context) (dbsqlc.Event, error)) (Event, error) {
-	evs, err := events(ctx, q, what, func(ctx context.Context) ([]dbsqlc.Event, error) {
+func (s *Store) one(ctx context.Context, q *dbsqlc.Queries, what string, get func(context.Context) (dbsqlc.Event, error)) (Event, error) {
+	evs, err := s.events(ctx, q, what, func(ctx context.Context) ([]dbsqlc.Event, error) {
 		row, err := get(ctx)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, fmt.Errorf("%s: %w", what, ErrNotFound)
@@ -404,7 +406,7 @@ func one(ctx context.Context, q *dbsqlc.Queries, what string, get func(context.C
 
 // events loads rows with their dates and photos. q must be a transaction,
 // or a photo saved between its queries could be linked but not loaded.
-func events(ctx context.Context, q *dbsqlc.Queries, what string, list func(context.Context) ([]dbsqlc.Event, error)) ([]Event, error) {
+func (s *Store) events(ctx context.Context, q *dbsqlc.Queries, what string, list func(context.Context) ([]dbsqlc.Event, error)) ([]Event, error) {
 	out, ids, err := datedEvents(ctx, q, what, list)
 	if err != nil {
 		return nil, err
@@ -420,7 +422,7 @@ func events(ctx context.Context, q *dbsqlc.Queries, what string, list func(conte
 		photoIDs = append(photoIDs, l.PhotoID)
 	}
 
-	photos, err := photosByID(ctx, q, photoIDs)
+	photos, err := s.photosByID(ctx, q, photoIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -584,7 +586,7 @@ func (s *Store) AddPhoto(ctx context.Context, p Photo) (Photo, bool, error) {
 				return Photo{}, err
 			}
 
-			return photo(ctx, q, id)
+			return s.photo(ctx, q, id)
 		case !errors.Is(err, sql.ErrNoRows):
 			return Photo{}, fmt.Errorf("finding photo %s: %w", p.SHA256, err)
 		}
@@ -620,7 +622,7 @@ func (s *Store) AddPhoto(ctx context.Context, p Photo) (Photo, bool, error) {
 
 		created = true
 
-		return photo(ctx, q, id)
+		return s.photo(ctx, q, id)
 	})
 
 	return stored, created, err
@@ -629,11 +631,11 @@ func (s *Store) AddPhoto(ctx context.Context, p Photo) (Photo, bool, error) {
 // Photo loads one photo with its crops.
 func (s *Store) Photo(ctx context.Context, id int64) (Photo, error) {
 	return read(ctx, s, func(q *dbsqlc.Queries) (Photo, error) {
-		return photo(ctx, q, id)
+		return s.photo(ctx, q, id)
 	})
 }
 
-func photo(ctx context.Context, q *dbsqlc.Queries, id int64) (Photo, error) {
+func (s *Store) photo(ctx context.Context, q *dbsqlc.Queries, id int64) (Photo, error) {
 	row, err := q.GetPhoto(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Photo{}, fmt.Errorf("photo %d: %w", id, ErrNotFound)
@@ -647,7 +649,7 @@ func photo(ctx context.Context, q *dbsqlc.Queries, id int64) (Photo, error) {
 		return Photo{}, fmt.Errorf("loading crops of photo %d: %w", id, err)
 	}
 
-	p := photoFromRow(row)
+	p := s.photoFromRow(row)
 	for _, c := range crops {
 		p.Crops[images.Kind(c.Kind)] = rectFromRow(c)
 	}
@@ -667,7 +669,7 @@ func photo(ctx context.Context, q *dbsqlc.Queries, id int64) (Photo, error) {
 // expected file set from this.
 func (s *Store) Photos(ctx context.Context) ([]Photo, error) {
 	return read(ctx, s, func(q *dbsqlc.Queries) ([]Photo, error) {
-		list, _, err := allPhotos(ctx, q)
+		list, _, err := s.allPhotos(ctx, q)
 		return list, err
 	})
 }
@@ -686,7 +688,7 @@ func (s *Store) UpdatePhoto(ctx context.Context, p Photo) (Photo, error) {
 			return Photo{}, &FieldError{Field: field, PhotoID: p.ID, Err: err}
 		}
 
-		return photo(ctx, q, p.ID)
+		return s.photo(ctx, q, p.ID)
 	})
 }
 
@@ -698,7 +700,7 @@ func (s *Store) Gallery(ctx context.Context) ([]Photo, error) {
 			return nil, fmt.Errorf("listing gallery: %w", err)
 		}
 
-		byID, err := photosByID(ctx, q, ids)
+		byID, err := s.photosByID(ctx, q, ids)
 		if err != nil {
 			return nil, err
 		}
@@ -913,7 +915,7 @@ func (s *Store) DeletePhotographer(ctx context.Context, id int64) error {
 
 // allPhotos loads every photo with its crops and photographer, by id order
 // and by id. q must be a transaction; see mergePhotos.
-func allPhotos(ctx context.Context, q *dbsqlc.Queries) ([]Photo, map[int64]Photo, error) {
+func (s *Store) allPhotos(ctx context.Context, q *dbsqlc.Queries) ([]Photo, map[int64]Photo, error) {
 	rows, err := q.ListPhotos(ctx)
 	if err != nil {
 		return nil, nil, fmt.Errorf("listing photos: %w", err)
@@ -929,7 +931,7 @@ func allPhotos(ctx context.Context, q *dbsqlc.Queries) ([]Photo, map[int64]Photo
 		return nil, nil, fmt.Errorf("listing crops: %w", err)
 	}
 
-	return mergePhotos(rows, photographers, crops)
+	return s.mergePhotos(rows, photographers, crops)
 }
 
 // photosByID loads the photos ids names with their crops and photographer,
@@ -937,7 +939,7 @@ func allPhotos(ctx context.Context, q *dbsqlc.Queries) ([]Photo, map[int64]Photo
 //
 // shortcut: one bound parameter per id, and SQLite caps them per statement;
 // chunk ids if a page ever shows that many photos.
-func photosByID(ctx context.Context, q *dbsqlc.Queries, ids []int64) (map[int64]Photo, error) {
+func (s *Store) photosByID(ctx context.Context, q *dbsqlc.Queries, ids []int64) (map[int64]Photo, error) {
 	rows, err := q.ListPhotosByID(ctx, ids)
 	if err != nil {
 		return nil, fmt.Errorf("listing photos: %w", err)
@@ -953,7 +955,7 @@ func photosByID(ctx context.Context, q *dbsqlc.Queries, ids []int64) (map[int64]
 		return nil, fmt.Errorf("listing crops: %w", err)
 	}
 
-	_, byID, err := mergePhotos(rows, photographers, crops)
+	_, byID, err := s.mergePhotos(rows, photographers, crops)
 
 	return byID, err
 }
@@ -961,7 +963,7 @@ func photosByID(ctx context.Context, q *dbsqlc.Queries, ids []int64) (map[int64]
 // mergePhotos puts photos together from their tables' rows. Rows read
 // outside one transaction can disagree (a crop of a photo saved after the
 // photos were listed); that is an error here, never a crash.
-func mergePhotos(rows []dbsqlc.Photo, photographerRows []dbsqlc.Photographer, crops []dbsqlc.PhotoCrop) ([]Photo, map[int64]Photo, error) {
+func (s *Store) mergePhotos(rows []dbsqlc.Photo, photographerRows []dbsqlc.Photographer, crops []dbsqlc.PhotoCrop) ([]Photo, map[int64]Photo, error) {
 	photographers := make(map[int64]Photographer, len(photographerRows))
 	for _, r := range photographerRows {
 		photographers[r.ID] = photographerFromRow(r)
@@ -970,7 +972,7 @@ func mergePhotos(rows []dbsqlc.Photo, photographerRows []dbsqlc.Photographer, cr
 	list := make([]Photo, 0, len(rows))
 	byID := make(map[int64]Photo, len(rows))
 	for _, r := range rows {
-		p := photoFromRow(r)
+		p := s.photoFromRow(r)
 		if r.PhotographerID.Valid {
 			ph, ok := photographers[r.PhotographerID.Int64]
 			if !ok {
@@ -994,7 +996,7 @@ func mergePhotos(rows []dbsqlc.Photo, photographerRows []dbsqlc.Photographer, cr
 	return list, byID, nil
 }
 
-func photoFromRow(r dbsqlc.Photo) Photo {
+func (s *Store) photoFromRow(r dbsqlc.Photo) Photo {
 	return Photo{
 		ID:        r.ID,
 		SHA256:    r.Sha256,
@@ -1007,6 +1009,7 @@ func photoFromRow(r dbsqlc.Photo) Photo {
 		CreatedAt: fromUnix(r.CreatedAt),
 		UpdatedAt: fromUnix(r.UpdatedAt),
 		Version:   r.Version,
+		Key:       s.key,
 	}
 }
 

@@ -12,7 +12,7 @@ import (
 
 // Image is p as the images package sees it: the original and its crops.
 func (p Photo) Image() images.Photo {
-	return images.Photo{SHA256: p.SHA256, MIME: p.MIME, Width: p.Width, Height: p.Height, Crops: p.Crops}
+	return images.Photo{SHA256: p.SHA256, MIME: p.MIME, Width: p.Width, Height: p.Height, Crops: p.Crops, Key: p.Key}
 }
 
 // Catalog is the store as the images package's source of truth: which
@@ -35,7 +35,7 @@ func (c catalog) Photo(ctx context.Context, sha256 string) (images.Photo, error)
 			return images.Photo{}, fmt.Errorf("finding photo %s: %w", sha256, err)
 		}
 
-		p, err := photo(ctx, q, id)
+		p, err := c.s.photo(ctx, q, id)
 		if err != nil {
 			return images.Photo{}, err
 		}

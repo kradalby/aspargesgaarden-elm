@@ -4,8 +4,6 @@
 package images
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -14,10 +12,10 @@ import (
 )
 
 // PipelineVersion names the variants folder. Bump it whenever anything that
-// changes output files changes: vips flags, the encoder settings below, the
-// width ladder or the kinds. The next start deletes the old folder and the
-// queue rebuilds every photo under the new one.
-const PipelineVersion = 1
+// changes output files or their names changes: vips flags, the encoder
+// settings below, the width ladder, the kinds or Key.id. The next start
+// deletes the old folder and the queue rebuilds every photo under the new one.
+const PipelineVersion = 2
 
 // Encoder settings, chosen once for every variant. keep=none strips EXIF
 // (GPS), XMP, IPTC and ICC; outputs are sRGB, which browsers assume.
@@ -111,19 +109,12 @@ func (r Rect) Within(w, h int) bool {
 	return r.X >= 0 && r.Y >= 0 && r.W > 0 && r.H > 0 && r.W <= w && r.H <= h && r.X <= w-r.W && r.Y <= h-r.H
 }
 
-// ID names the crop in file names. A new crop gives new names, so a stale
-// picture can never be served under a current URL.
-func (r Rect) ID() string {
-	sum := sha256.Sum256(fmt.Appendf(nil, "%d,%d,%d,%d", r.X, r.Y, r.W, r.H))
-	return hex.EncodeToString(sum[:4])
-}
-
 // VariantSpec names one variant file. Path, URL and ParseURL are the only
 // way names are made or read.
 type VariantSpec struct {
 	Photo  string // hex sha256 of the original
 	Kind   Kind
-	Crop   string // Rect.ID of the crop it is cut from
+	Crop   string // Key.id of the crop it is cut from
 	Width  int
 	Format Format
 }
@@ -154,7 +145,7 @@ func (s VariantSpec) Path() string {
 	return filepath.Join("variants", fmt.Sprintf("v%d", PipelineVersion), s.Photo[:2], s.Photo, s.file())
 }
 
-var urlRE = regexp.MustCompile(`^/img/v([0-9]+)/([0-9a-f]{64})/(card|banner|share|full)-([0-9a-f]{8})-([0-9]+)\.(avif|webp|jpg)$`)
+var urlRE = regexp.MustCompile(`^/img/v([0-9]+)/([0-9a-f]{64})/(card|banner|share|full)-([0-9a-f]{16})-([0-9]+)\.(avif|webp|jpg)$`)
 
 // ParseURL reads a URL made by VariantSpec.URL. Anything else, including an
 // older pipeline version, is ErrNotFound.

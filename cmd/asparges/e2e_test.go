@@ -39,7 +39,7 @@ func TestE2EHooks(t *testing.T) {
 	t.Cleanup(func() { _ = d.Close() })
 
 	clock := &e2eClock{}
-	store := site.NewStore(d, clock.now)
+	store := site.NewStore(d, clock.now, "")
 
 	imgs, err := images.New(dir, store.Catalog())
 	require.NoError(t, err)

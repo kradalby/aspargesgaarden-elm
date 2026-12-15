@@ -236,7 +236,7 @@ func TestSweepUnusedPhotos(t *testing.T) {
 	t.Cleanup(func() { _ = d.Close() })
 
 	clock := &e2eClock{}
-	store := site.NewStore(d, clock.now)
+	store := site.NewStore(d, clock.now, "")
 
 	imgs, err := images.New(dir, store.Catalog())
 	require.NoError(t, err)
@@ -403,7 +403,7 @@ func TestSweepFinishesDeletesCutShort(t *testing.T) {
 			t.Cleanup(func() { _ = d.Close() })
 
 			clock := &e2eClock{}
-			store := site.NewStore(d, clock.now)
+			store := site.NewStore(d, clock.now, "")
 
 			w := newSweepWorld(t, dir, store, clock.now)
 			p := w.upload(t, "upright.jpg")
@@ -447,7 +447,7 @@ func TestSweepFinishesDeletesCutShort(t *testing.T) {
 		t.Cleanup(func() { _ = d.Close() })
 
 		clock := &e2eClock{}
-		store := site.NewStore(d, clock.now)
+		store := site.NewStore(d, clock.now, "")
 
 		// No worker: the failed row write's own cleanup never runs.
 		imgs, err := images.New(dir, store.Catalog())
@@ -491,7 +491,7 @@ func TestSweepFinishesDeletesCutShort(t *testing.T) {
 		t.Cleanup(func() { _ = d.Close() })
 
 		clock := &e2eClock{}
-		store := site.NewStore(d, clock.now)
+		store := site.NewStore(d, clock.now, "")
 
 		w := newSweepWorld(t, dir, store, clock.now)
 		p := w.upload(t, "upright.jpg")

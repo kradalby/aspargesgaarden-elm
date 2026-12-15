@@ -22,6 +22,8 @@ type Photo struct {
 	Width, Height int
 	// The current crop per kind. Full is implicit and never listed.
 	Crops map[Kind]Rect
+	// Key names the photo's variants; see Key.
+	Key Key
 }
 
 // Catalog is the database's view of photos: the source of truth for which
@@ -103,7 +105,7 @@ func groups(p Photo) []group {
 		// Every format must exist at every width a page offers.
 		ws = slices.DeleteFunc(ws, func(w int) bool { return k.height(r, w) > maxSide })
 
-		id := r.ID() // a hash: once per group, not per file
+		id := p.Key.id(p.SHA256, k, r) // a hash: once per group, not per file
 		for _, f := range fs {
 			for _, w := range ws {
 				g.specs = append(g.specs, VariantSpec{Photo: p.SHA256, Kind: k, Crop: id, Width: w, Format: f})

@@ -33,7 +33,7 @@ func newTestStore(t *testing.T, start time.Time) (*Store, *fakeClock) {
 
 	clock := &fakeClock{t: start}
 
-	return NewStore(d, clock.now), clock
+	return NewStore(d, clock.now, ""), clock
 }
 
 func sha(c byte) string { return strings.Repeat(string(c), 64) }
@@ -458,11 +458,11 @@ func TestStoreWritesReportWhatTheyStored(t *testing.T) {
 func TestMergePhotosRefusesStrayRows(t *testing.T) {
 	photo := dbsqlc.Photo{ID: 1, Sha256: sha('a'), Mime: "image/jpeg", Width: 10, Height: 10}
 
-	_, _, err := mergePhotos([]dbsqlc.Photo{photo}, nil, []dbsqlc.PhotoCrop{{PhotoID: 2, Kind: "card", W: 1, H: 1}})
+	_, _, err := (&Store{}).mergePhotos([]dbsqlc.Photo{photo}, nil, []dbsqlc.PhotoCrop{{PhotoID: 2, Kind: "card", W: 1, H: 1}})
 	require.ErrorContains(t, err, "photo 2")
 
 	photo.PhotographerID = sql.NullInt64{Int64: 3, Valid: true}
-	_, _, err = mergePhotos([]dbsqlc.Photo{photo}, nil, nil)
+	_, _, err = (&Store{}).mergePhotos([]dbsqlc.Photo{photo}, nil, nil)
 	require.ErrorContains(t, err, "photographer 3")
 }
 

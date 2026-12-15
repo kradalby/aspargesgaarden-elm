@@ -95,6 +95,7 @@ func (v *vips) buildMaster(ctx context.Context, path, out, prefix string) (Ref, 
 	}
 
 	sum := sha256.Sum256(b)
+	// No Key: these are public whole, and a build has no data directory.
 	p := Photo{SHA256: hex.EncodeToString(sum[:]), MIME: sniff(b[:min(len(b), 32)])}
 
 	hdr, err := v.preflight(ctx, path, p.MIME)

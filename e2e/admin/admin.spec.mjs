@@ -56,9 +56,9 @@ async function publicText(request, path) {
   return { status: res.status(), text: await res.text() };
 }
 
-// The crop of a kind a page shows: the 8 hex digits in its image file names.
+// The crop of a kind a page shows: the 16 hex digits in its image file names.
 const cropOf = (html, kind) =>
-  new RegExp(`/${kind}-([0-9a-f]{8})-`).exec(html)?.[1];
+  new RegExp(`/${kind}-([0-9a-f]{16})-`).exec(html)?.[1];
 
 async function choose(page, button, files) {
   const chooser = page.waitForEvent("filechooser");

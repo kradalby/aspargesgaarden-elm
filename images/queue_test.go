@@ -436,7 +436,7 @@ func TestForgetDeletedPhoto(t *testing.T) {
 	require.NoFileExists(t, s.originalPath(p.SHA256, p.MIME))
 	require.Equal(t, []string{p.SHA256}, cat.forgotten, "the catalogue hears the files are gone")
 
-	for _, d := range []string{"originals", "variants/v1"} {
+	for _, d := range []string{"originals", fmt.Sprintf("variants/v%d", PipelineVersion)} {
 		entries, err := os.ReadDir(filepath.Join(s.root, d))
 		require.NoError(t, err)
 		require.Empty(t, entries, d)
@@ -558,7 +558,7 @@ func TestForgetUploadWithoutRow(t *testing.T) {
 
 	require.True(t, s.step(t.Context()))
 
-	for _, d := range []string{"originals", "variants/v1"} {
+	for _, d := range []string{"originals", fmt.Sprintf("variants/v%d", PipelineVersion)} {
 		entries, err := os.ReadDir(filepath.Join(s.root, d))
 		require.NoError(t, err)
 		require.Empty(t, entries, d)
@@ -603,8 +603,8 @@ func TestPrepareRejectsBadNames(t *testing.T) {
 
 func TestAdminURLs(t *testing.T) {
 	p := Photo{SHA256: testSHA, MIME: "image/jpeg", Width: 3000, Height: 2000}
-	require.Equal(t, "/img/v1/"+testSHA+"/full-"+(Rect{W: 3000, H: 2000}).ID()+"-1200.jpg", PreviewURL(p))
-	require.Equal(t, "/img/v1/"+testSHA+"/full-"+(Rect{W: 3000, H: 2000}).ID()+"-480.jpg", ThumbURL(p))
+	require.Equal(t, fmt.Sprintf("/img/v%d/%s/full-%s-1200.jpg", PipelineVersion, testSHA, p.Key.id(testSHA, Full, Rect{W: 3000, H: 2000})), PreviewURL(p))
+	require.Equal(t, fmt.Sprintf("/img/v%d/%s/full-%s-480.jpg", PipelineVersion, testSHA, p.Key.id(testSHA, Full, Rect{W: 3000, H: 2000})), ThumbURL(p))
 
 	bad := Photo{SHA256: "nope", Width: 3000, Height: 2000}
 	require.Empty(t, PreviewURL(bad))

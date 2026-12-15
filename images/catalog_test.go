@@ -124,7 +124,7 @@ func TestGroupsLadder(t *testing.T) {
 	got := map[Kind][]string{}
 	for _, g := range groups(p) {
 		for _, s := range g.specs {
-			require.Equal(t, g.rect.ID(), s.Crop)
+			require.Equal(t, p.Key.id(p.SHA256, g.kind, g.rect), s.Crop)
 			got[g.kind] = append(got[g.kind], fmt.Sprintf("%s/%d", s.Format, s.Width))
 		}
 	}
@@ -217,7 +217,7 @@ func TestRefFor(t *testing.T) {
 	require.Len(t, ref.Variants, 9)
 	require.Equal(t, Variant{
 		Format: AVIF, Width: 480,
-		URL: VariantSpec{Photo: testSHA, Kind: Card, Crop: card.ID(), Width: 480, Format: AVIF}.URL(),
+		URL: VariantSpec{Photo: testSHA, Kind: Card, Crop: Key("").id(testSHA, Card, card), Width: 480, Format: AVIF}.URL(),
 	}, ref.Variants[0])
 	require.Equal(t, JPEG, ref.Variants[8].Format)
 	require.Equal(t, 1200, ref.Variants[8].Width)

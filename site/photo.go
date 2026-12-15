@@ -67,6 +67,8 @@ type Photo struct {
 	// Version counts changes to Alt, Caption and Photographer. In a photo
 	// being saved it is the version the editor loaded; see setPhotoMeta.
 	Version int64
+	// Key names its image files; the store sets it (images.Photo.Key).
+	Key images.Key
 }
 
 // checkCrop is the rule every stored crop keeps, whoever writes it: a kind

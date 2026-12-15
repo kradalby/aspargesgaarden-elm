@@ -27,7 +27,7 @@ func runImport(t *testing.T, root, data string) *site.Store {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = d.Close() })
 
-	store := site.NewStore(d, func() time.Time { return time.Date(2026, 11, 10, 12, 0, 0, 0, site.Oslo) })
+	store := site.NewStore(d, func() time.Time { return time.Date(2026, 11, 10, 12, 0, 0, 0, site.Oslo) }, "")
 
 	imgs, err := images.New(data, store.Catalog())
 	require.NoError(t, err)

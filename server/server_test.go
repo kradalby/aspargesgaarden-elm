@@ -74,7 +74,7 @@ func newFixture(t *testing.T, dev bool, opts ...func(*Config)) *fixture {
 	t.Cleanup(func() { _ = d.Close() })
 
 	clk := &clock{t: oslo("2026-11-10 12:00")}
-	store := site.NewStore(d, clk.now)
+	store := site.NewStore(d, clk.now, "")
 	imgs := &fakeImages{}
 
 	cfg := Config{BaseURL: "https://aspargesgaarden.no", Dev: dev, Store: store, Images: imgs, Now: clk.now}

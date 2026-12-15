@@ -231,9 +231,14 @@ func serve(ctx context.Context, log *slog.Logger, cfg serveConfig) error {
 		now = (&e2eClock{}).now
 	}
 
-	store := site.NewStore(d, now)
+	imageKey, err := images.LoadKey(cfg.dataDir, log)
+	if err != nil {
+		return err
+	}
 
-	imgs, err := images.New(cfg.dataDir, store.Catalog(), images.WithLogger(log))
+	store := site.NewStore(d, now, imageKey)
+
+	imgs, err := images.New(cfg.dataDir, store.Catalog(), images.WithLogger(log), images.WithKey(imageKey))
 	if err != nil {
 		return fmt.Errorf("photo store: %w", err)
 	}
