@@ -539,6 +539,45 @@ test("two editors: «Lagre min versjon» publishes hers, not theirs", async ({
   expect(published.text).not.toContain("Deres tekst.");
 });
 
+test("two editors: «Lagre min versjon» on a draft published meanwhile puts nothing live", async ({
+  page,
+  seed,
+  request,
+}) => {
+  const input = draftInput(seed, { summary: "Ferdig tekst." });
+  const draft = await (
+    await request.post("/admin/api/events", { data: input })
+  ).json();
+  await page.goto(`/admin/arrangementer/${draft.id}`);
+  await page.getByLabel("Kort tekst").fill("Halvferdig tekst");
+
+  // Someone else publishes it while she writes.
+  const pub = await request.post(`/admin/api/events/${draft.id}/publish`, {
+    data: { version: draft.version },
+  });
+  expect(pub.ok()).toBe(true);
+
+  await page.getByRole("button", { name: "Lagre kladd" }).click();
+  const conflict = page.getByRole("dialog", {
+    name: "Noen andre har endret arrangementet",
+  });
+  await conflict.getByRole("button", { name: "Lagre min versjon" }).click();
+  await expect(conflict).toBeHidden();
+  await expect(
+    page
+      .getByRole("alert")
+      .filter({ hasText: "Noen andre har publisert arrangementet" }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Kort tekst")).toHaveValue("Halvferdig tekst");
+  await expect(
+    page.getByText("Ikke lagret", { exact: true }).first(),
+  ).toBeVisible();
+  const shown = await publicText(request, "/arrangementer/2026/hostmarked");
+  expect(shown.status).toBe(200);
+  expect(shown.text).toContain("Ferdig tekst.");
+  expect(shown.text).not.toContain("Halvferdig tekst");
+});
+
 test("someone without the grant is told so, plainly", async ({ page }) => {
   await page.route("**/admin/api/me", (route) =>
     route.fulfill({

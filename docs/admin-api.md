@@ -424,7 +424,9 @@ stored `version` differs, nothing is written and the answer is:
 
 The app keeps the user's form, says that someone else has saved changes, and
 offers two buttons: keep mine (resend with `current.version`) or take
-theirs (load `current`). `copy` and `DELETE` need no precondition: a copy
+theirs (load `current`). When `current` is published and she was saving a
+draft, or the reverse, keep mine sends nothing: the app says what the event
+is now and lets her choose again, so draft text never goes live by it. `copy` and `DELETE` need no precondition: a copy
 reads the stored event, and a delete is confirmed by the user.
 
 A save can also conflict on a photo it refers to (see

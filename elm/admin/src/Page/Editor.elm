@@ -43,6 +43,10 @@ type alias Model =
     , result : Maybe Action
     , failure : Maybe ( Action, Api.Error )
     , conflict : Maybe Conflict
+
+    -- «Lagre min versjon» found the event published or hidden by someone
+    -- else, so nothing was saved; see KeepMine.
+    , statusChanged : Bool
     , crop : Maybe CropDialog
     , preview : Preview
     , announce : String
@@ -119,6 +123,7 @@ init id =
             , result = Nothing
             , failure = Nothing
             , conflict = Nothing
+            , statusChanged = False
             , crop = Nothing
             , preview = { device = "mobil", view = "page", html = Nothing, waiting = False, failed = False, seq = 0 }
             , announce = ""
@@ -303,7 +308,7 @@ update msg model =
                 ( m, c, o )
 
         Run action ->
-            run action { model | result = Nothing, failure = Nothing, conflict = Nothing }
+            run action { model | result = Nothing, failure = Nothing, conflict = Nothing, statusChanged = False }
 
         Saved action (Ok e) ->
             let
@@ -353,9 +358,16 @@ update msg model =
                                 , conflict = Nothing
                             }
                     in
-                    -- Theirs is what is stored now, so hers must be saved
-                    -- over it before a publish, even if she typed nothing.
-                    run c.action m
+                    if status m /= status model then
+                        -- Her action was meant for the event as it was: a
+                        -- draft saved now would go live, or the reverse. She
+                        -- chooses again with the buttons for what it is now.
+                        ( { m | statusChanged = True, announce = Text.statusChanged (status m) }, Cmd.none, Nothing )
+
+                    else
+                        -- Theirs is what is stored now, so hers must be saved
+                        -- over it before a publish, even if she typed nothing.
+                        run c.action m
 
                 Nothing ->
                     ( model, Cmd.none, Nothing )
@@ -577,6 +589,7 @@ load e model =
         , bodyKey = model.bodyKey + 1
         , photos = Photos.add (eventPhotos e) model.photos
         , problems = []
+        , statusChanged = False
     }
 
 
@@ -940,7 +953,12 @@ actionButtons model =
 
 messages : Model -> List (Html Msg)
 messages model =
-    [ case model.result of
+    [ if model.statusChanged then
+        Ui.notice "error" [ p [ attribute "role" "alert", class "font-bold" ] [ text (Text.statusChanged (status model)) ] ]
+
+      else
+        text ""
+    , case model.result of
         Just action ->
             Ui.notice "ok"
                 [ p [ class "font-bold" ] [ text (doneText action model) ]

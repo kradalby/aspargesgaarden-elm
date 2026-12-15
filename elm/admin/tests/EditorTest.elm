@@ -84,6 +84,25 @@ suite =
                         |> step CloseConflict
                         |> (\m -> ( m.conflict == Nothing, m.form.summary, Editor.isDirty m ))
                         |> Expect.equal ( True, "Ny tekst", True )
+            , test "keeping her draft when theirs was published saves nothing and says so" <|
+                \_ ->
+                    loaded
+                        |> step (Set Editor.Summary "Halvferdig")
+                        |> step (Run SaveDraft)
+                        |> step (Saved SaveDraft (Err (Api.Conflict (Just (published theirs)) [])))
+                        |> step KeepMine
+                        |> (\m -> ( m.busy, ( m.statusChanged, m.event |> Maybe.map (\e -> ( e.status, e.version )) ), ( m.form.summary, Editor.isDirty m ) ))
+                        |> Expect.equal ( Nothing, ( True, Just ( "published", 2 ) ), ( "Halvferdig", True ) )
+            , test "keeping her live text when theirs was hidden saves nothing" <|
+                \_ ->
+                    loaded
+                        |> step (Done Publish (Ok (published (Fixture.event { id = 4, version = 2, summary = "Hennes" }))))
+                        |> step (Set Editor.Summary "Ny")
+                        |> step (Run SaveLive)
+                        |> step (Saved SaveLive (Err (Api.Conflict (Just (Fixture.event { id = 4, version = 3, summary = "Deres" })) [])))
+                        |> step KeepMine
+                        |> (\m -> ( m.busy, m.statusChanged ))
+                        |> Expect.equal ( Nothing, True )
             , test "keeping hers leaves a photo she did not touch as they changed it" <|
                 \_ ->
                     withMain 1300 900

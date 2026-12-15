@@ -21,6 +21,7 @@ module Text exposing
     , softCentred
     , softCrop
     , softKind
+    , statusChanged
     , tookTheirs
     , uploadFailure
     , withoutScheme
@@ -335,6 +336,19 @@ withoutScheme url =
 tookTheirs : String
 tookTheirs =
     "Den nyeste versjonen er hentet."
+
+
+{-| After «Lagre min versjon», when someone else published the event or
+made it a draft meanwhile, so her save would not do what she pressed for.
+status is the event's status now.
+-}
+statusChanged : String -> String
+statusChanged status =
+    if status == "published" then
+        "Ikke lagret ennå. Noen andre har publisert arrangementet mens du skrev, så det vises på nettsiden nå. Trykk «Lagre endringene» hvis det du har skrevet skal vises der, eller «Gjør om til kladd» for å skjule det først."
+
+    else
+        "Ikke lagret ennå. Noen andre har gjort arrangementet om til kladd mens du skrev, så det vises ikke på nettsiden nå. Trykk «Lagre kladd» for å lagre det du har skrevet, eller «Publiser» for å vise det."
 
 
 {-| In the gallery, when someone else saved the photo while she wrote.
