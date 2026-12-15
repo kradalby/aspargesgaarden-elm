@@ -227,6 +227,10 @@ func TestShortDays(t *testing.T) {
 		"DTSTART;VALUE=DATE:20270614\nDURATION:PT0S":             {"2027-06-14"},
 		"DTSTART;VALUE=DATE:20270614\nDURATION:PT2H":             {"2027-06-14"},
 		"DTSTART;VALUE=DATE:20270614\nDURATION:P1DT1H":           {"2027-06-14", "2027-06-15"},
+		// The spring day is 23 hours: 24 reach 01:00 on Monday.
+		"DTSTART;VALUE=DATE:20270328\nDURATION:PT24H": {"2027-03-28", "2027-03-29"},
+		// The autumn day is 25: 24 end on it.
+		"DTSTART;VALUE=DATE:20271031\nDURATION:PT24H": {"2027-10-31"},
 	} {
 		assert.Equal(t, want, takenIn(t, feed(ev)), ev)
 	}

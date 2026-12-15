@@ -392,7 +392,18 @@ func (e *event) times() (first span, allDay bool, end func(t time.Time) time.Tim
 
 		end = d.after
 		if allDay {
-			end = dayLong(d.days + int((d.clock+24*time.Hour-1)/(24*time.Hour)))
+			// To the midnight after its real end: 24 hours from the 23-hour
+			// spring day reach into the next.
+			end = func(t time.Time) time.Time {
+				done := d.after(t)
+
+				m := midnight(site.DateOf(done), 0)
+				if m.Before(done) {
+					m = midnight(site.DateOf(done), 1)
+				}
+
+				return later(m, dayLong(1)(t))
+			}
 		}
 	case allDay:
 		end = dayLong(1)
@@ -410,8 +421,8 @@ func (e *event) times() (first span, allDay bool, end func(t time.Time) time.Tim
 
 // dayLong is the end of an all-day event of n days that starts at t. Under
 // a day (Yahoo's DTEND on its DTSTART, Apple's PT0S) is read as one, and
-// hours as the days they reach into: the only readings that never free
-// a day the event was meant to take.
+// hours as the days they reach into (times): the only readings that never
+// free a day the event was meant to take.
 func dayLong(n int) func(t time.Time) time.Time {
 	n = max(1, n)
 	return func(t time.Time) time.Time { return t.AddDate(0, 0, n) }
