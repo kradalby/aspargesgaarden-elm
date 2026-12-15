@@ -113,7 +113,7 @@ func TestFeedHidesAnOldCalendarAndShowsItAgain(t *testing.T) {
 	require.True(t, tf.shown())
 	require.Equal(t, 1, tf.changes)
 	require.InDelta(t, 1, testutil.ToFloat64(metricShown), 0)
-	require.InDelta(t, 3, testutil.ToFloat64(metricTakenDays), 0)
+	require.InDelta(t, 3, testutil.ToFloat64(metricTakenAhead), 0)
 
 	// The same days again: the site told, for the later deadline its
 	// pages carry.
@@ -155,6 +155,19 @@ func TestFeedHidesAnOldCalendarAndShowsItAgain(t *testing.T) {
 	tf.read()
 	require.True(t, tf.shown())
 	require.Equal(t, 9, tf.changes)
+}
+
+// The gauge counts taken days from today: every booking ahead gone must
+// show however many the past holds, and a day passing leaves it.
+func TestTakenAheadLeavesThePastOut(t *testing.T) {
+	tf := newTestFeed(t)
+	tf.body = feed("DTSTART;VALUE=DATE:20260105\nDTEND;VALUE=DATE:20260110", "DTSTART;VALUE=DATE:20261111\nDTEND;VALUE=DATE:20261113")
+	tf.read()
+	require.InDelta(t, 2, testutil.ToFloat64(metricTakenAhead), 0)
+
+	tf.clock.advance(24 * time.Hour)
+	tf.read()
+	require.InDelta(t, 1, testutil.ToFloat64(metricTakenAhead), 0)
 }
 
 // Run hides the calendar at the moment it turns MaxAge old, between reads.

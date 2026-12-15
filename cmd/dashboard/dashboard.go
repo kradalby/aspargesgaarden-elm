@@ -147,11 +147,11 @@ func buildDashboard() (dashboard.Dashboard, error) {
 			units.Short,
 			query(`sum by (result) (increase(asparges_calendar_reads_total{`+job+`}`+hour+`))`, "{{result}}"))).
 		WithPanel(panel("Calendar contents",
-			"Bookings and taken days in the calendar in use. A sudden fall is either "+
-				"cancellations or a fault in the feed.",
+			"Bookings, and taken days from today on, in the calendar in use. A sudden fall "+
+				"is either cancellations or a fault in the feed.",
 			units.Short,
 			query(`asparges_calendar_events{`+job+`}`, "bookings"),
-			query(`asparges_calendar_taken_dates{`+job+`}`, "taken days"))).
+			query(`asparges_calendar_taken_dates_ahead{`+job+`}`, "taken days ahead"))).
 		WithRow(dashboard.NewRowBuilder("Process")).
 		WithPanel(panel("Memory",
 			"Resident memory of the service and the Go heap in use. "+

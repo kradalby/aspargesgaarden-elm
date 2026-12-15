@@ -86,9 +86,11 @@ var (
 		Name: "asparges_calendar_events",
 		Help: "Bookings (events not cancelled) in the booking calendar in use.",
 	})
-	metricTakenDays = prometheus.NewGauge(prometheus.GaugeOpts{
-		Name: "asparges_calendar_taken_dates",
-		Help: "Taken days in the booking calendar in use.",
+	// Only from today: the past days the feed also holds would hide every
+	// future booking gone.
+	metricTakenAhead = prometheus.NewGauge(prometheus.GaugeOpts{
+		Name: "asparges_calendar_taken_dates_ahead",
+		Help: "Taken days from today on in the booking calendar in use.",
 	})
 	// The gauges exist only where a calendar is configured, so an alert on
 	// them never fires for a site without one.
@@ -164,7 +166,7 @@ func Open(cfg Config) *Feed {
 	}
 
 	registerGauges.Do(func() {
-		prometheus.MustRegister(metricLastRead, metricShown, metricEvents, metricTakenDays)
+		prometheus.MustRegister(metricLastRead, metricShown, metricEvents, metricTakenAhead)
 
 		// At 0 from the start: a result first seen at 1 is no increase.
 		for _, r := range []string{resultOK, resultFetch, resultRefused} {
@@ -274,7 +276,14 @@ func (f *Feed) publish() {
 		metricShown.Set(1)
 	}
 
-	metricTakenDays.Set(float64(len(f.days)))
+	today, ahead := site.Today(f.cfg.Now()), 0
+	for d := range f.days {
+		if !d.Before(today) {
+			ahead++
+		}
+	}
+
+	metricTakenAhead.Set(float64(ahead))
 }
 
 // Run reads the feed at start and every Every until ctx ends, and settles

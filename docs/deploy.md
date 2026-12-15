@@ -615,7 +615,7 @@ Go runtime's:
 | `asparges_calendar_last_read_timestamp_seconds`     | Last whole read of the calendar in use; 0 is never.             |
 | `asparges_calendar_shown`                           | 1 while `/kontakt` shows the calendar, 0 while it is hidden.    |
 | `asparges_calendar_events`                          | Bookings (events not cancelled) in the calendar in use.         |
-| `asparges_calendar_taken_dates`                     | Taken days in the calendar in use.                              |
+| `asparges_calendar_taken_dates_ahead`               | Taken days from today on in the calendar in use.                |
 
 The `asparges_calendar_*` gauges exist only where `calendarURL` is set.
 Alerts for the calendar, with the `for:` each needs; `$job` is the
@@ -636,9 +636,11 @@ time() - asparges_calendar_last_read_timestamp_seconds > 900
 increase(asparges_calendar_reads_total{result="refused"}[15m]) > 0
   or (asparges_calendar_reads_total{result="refused"} > 0
       unless asparges_calendar_reads_total{result="refused"} offset 15m)
-# warning, for 15m: half the taken days gone within a day, while shown
-# (hidden already pages): cancellations, or a fault
-asparges_calendar_taken_dates < 0.5 * max_over_time(asparges_calendar_taken_dates[1d])
+# warning, for 15m: half the taken days ahead gone within a day, while
+# shown (hidden already pages): cancellations, or a fault; a day passing
+# takes one at most, so more than one gone is not the clock
+asparges_calendar_taken_dates_ahead < 0.5 * max_over_time(asparges_calendar_taken_dates_ahead[1d])
+  and max_over_time(asparges_calendar_taken_dates_ahead[1d]) - asparges_calendar_taken_dates_ahead > 1
   and asparges_calendar_shown == 1
 # critical, for 15m: the host is up and its calendar metrics are gone, so
 # the alerts above are blind; scoped to the job, or another host's gauge
