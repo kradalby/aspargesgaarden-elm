@@ -61,6 +61,17 @@ func TestOpenTwice(t *testing.T) {
 	require.NoError(t, d.Close())
 }
 
+// A commit is on disk when it returns: the photo store removes and places
+// files on its word.
+func TestCommitsAreDurable(t *testing.T) {
+	d := openTest(t)
+
+	var sync int
+	// The pragma is outside sqlc; raw SQL in a test is the exception.
+	require.NoError(t, d.sql.QueryRowContext(t.Context(), "PRAGMA synchronous").Scan(&sync))
+	require.Equal(t, 2, sync, "FULL")
+}
+
 func TestSettingKeepsFirstValue(t *testing.T) {
 	q := openTest(t).Queries()
 

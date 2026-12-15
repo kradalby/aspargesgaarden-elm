@@ -222,6 +222,10 @@ func Open(ctx context.Context, path string) (*DB, error) {
 	// the busy timeout and past its own context. Nothing needs it: photos
 	// are files, and SQLite reuses the pages deleted rows free.
 	cfg.AutoVacuum = ""
+	// A commit licenses file changes that cannot be undone: a photo's
+	// removal, an upload's placement. NORMAL lets a power cut take back a
+	// commit those already followed.
+	cfg.Synchronous = sqliteconfig.SynchronousFull
 
 	uri, err := cfg.ToURL()
 	if err != nil {
