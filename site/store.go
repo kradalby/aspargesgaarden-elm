@@ -134,6 +134,12 @@ func (s *Store) CreatePublished(ctx context.Context, e Event) (Event, error) {
 }
 
 func (s *Store) create(ctx context.Context, e Event, publish bool) (Event, error) {
+	return write(ctx, s, func(q *dbsqlc.Queries) (Event, error) {
+		return s.insert(ctx, q, e, publish)
+	})
+}
+
+func (s *Store) insert(ctx context.Context, q *dbsqlc.Queries, e Event, publish bool) (Event, error) {
 	next, err := Revise(nil, e)
 	if err != nil {
 		return Event{}, err
@@ -142,32 +148,30 @@ func (s *Store) create(ctx context.Context, e Event, publish bool) (Event, error
 	now := s.now()
 	next.CreatedAt, next.UpdatedAt = now, now
 
-	return write(ctx, s, func(q *dbsqlc.Queries) (Event, error) {
-		id, err := q.CreateEvent(ctx, createParams(next))
-		if err != nil {
-			return Event{}, eventWriteErr(err, next)
-		}
+	id, err := q.CreateEvent(ctx, createParams(next))
+	if err != nil {
+		return Event{}, eventWriteErr(err, next)
+	}
 
-		if err := writeEventChildren(ctx, q, id, next); err != nil {
-			return Event{}, err
-		}
+	if err := writeEventChildren(ctx, q, id, next); err != nil {
+		return Event{}, err
+	}
 
-		stored, err := s.event(ctx, q, id)
-		if err != nil || !publish {
-			return stored, err
-		}
+	stored, err := s.event(ctx, q, id)
+	if err != nil || !publish {
+		return stored, err
+	}
 
-		pub, err := stored.Publish(now)
-		if err != nil {
-			return Event{}, err
-		}
+	pub, err := stored.Publish(now)
+	if err != nil {
+		return Event{}, err
+	}
 
-		if err := q.UpdateEvent(ctx, updateParams(pub)); err != nil {
-			return Event{}, eventWriteErr(err, pub)
-		}
+	if err := q.UpdateEvent(ctx, updateParams(pub)); err != nil {
+		return Event{}, eventWriteErr(err, pub)
+	}
 
-		return s.event(ctx, q, id)
-	})
+	return s.event(ctx, q, id)
 }
 
 // UpdateEvent saves an edit of an existing event; see Revise for the rules.
@@ -194,14 +198,18 @@ func (s *Store) Unpublish(ctx context.Context, id int64, seen int64) (Event, err
 	})
 }
 
-// CopyEvent stores a new draft made from event id; see Event.Copy.
+// CopyEvent stores a new draft made from event id; see Event.Copy. The read
+// is in the write's transaction: a photo described elsewhere in between
+// would make the copy's photo words stale, a conflict nobody caused.
 func (s *Store) CopyEvent(ctx context.Context, id int64) (Event, error) {
-	src, err := s.Event(ctx, id)
-	if err != nil {
-		return Event{}, err
-	}
+	return write(ctx, s, func(q *dbsqlc.Queries) (Event, error) {
+		src, err := s.event(ctx, q, id)
+		if err != nil {
+			return Event{}, err
+		}
 
-	return s.CreateEvent(ctx, src.Copy())
+		return s.insert(ctx, q, src.Copy(), false)
+	})
 }
 
 // DeleteEvent removes an event with its dates and photo links. Its photos
