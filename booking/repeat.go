@@ -225,16 +225,29 @@ func parseRule(value string, start time.Time, allDay bool) (rule, error) {
 func setPart(r *rule, key, v string, start time.Time, allDay bool) error {
 	bad := fmt.Errorf("%w: part %s=%s", errRule, key, v)
 
+	// COUNT and INTERVAL are one number; "1,10" is no count.
+	one := func(s string, lo, hi int) (int, error) {
+		n, err := strconv.Atoi(s)
+		if err != nil || n < lo || n > hi || n == 0 {
+			return 0, bad
+		}
+
+		return n, nil
+	}
+
+	// The BY parts are sets: an entry twice is once, not twice the walk.
 	ints := func(lo, hi int) ([]int, error) {
 		var out []int
 
 		for s := range strings.SplitSeq(v, ",") {
-			n, err := strconv.Atoi(s)
-			if err != nil || n < lo || n > hi || n == 0 {
-				return nil, bad
+			n, err := one(s, lo, hi)
+			if err != nil {
+				return nil, err
 			}
 
-			out = append(out, n)
+			if !slices.Contains(out, n) {
+				out = append(out, n)
+			}
 		}
 
 		return out, nil
@@ -253,15 +266,9 @@ func setPart(r *rule, key, v string, start time.Time, allDay bool) error {
 
 		r.freq = v
 	case "INTERVAL":
-		ns, err = ints(1, 1000)
-		if err == nil {
-			r.interval = ns[0]
-		}
+		r.interval, err = one(v, 1, 1000)
 	case "COUNT":
-		ns, err = ints(1, 100_000)
-		if err == nil {
-			r.count = ns[0]
-		}
+		r.count, err = one(v, 1, 100_000)
 	case "UNTIL":
 		r.until, err = parseUntil(v, start, allDay)
 	case "BYMONTHDAY":
@@ -330,7 +337,9 @@ func parseByDay(v string) ([]weekdayNum, error) {
 			}
 		}
 
-		out = append(out, weekdayNum{n: n, day: wd})
+		if w := (weekdayNum{n: n, day: wd}); !slices.Contains(out, w) {
+			out = append(out, w)
+		}
 	}
 
 	return out, nil

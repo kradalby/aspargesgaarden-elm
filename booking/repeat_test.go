@@ -269,6 +269,9 @@ func TestUnsupportedRepeats(t *testing.T) {
 		"weekly 2nd Sat":  {"DTSTART;VALUE=DATE:20270109\nDTEND;VALUE=DATE:20270110\nRRULE:FREQ=WEEKLY;BYDAY=2SA", "numbered BYDAY"},
 		"yearly weekdays": {"DTSTART;VALUE=DATE:20270109\nDTEND;VALUE=DATE:20270110\nRRULE:FREQ=YEARLY;BYDAY=SA", "BYDAY in a yearly rule"},
 		"UNTIL no time":   {start + "RRULE:FREQ=WEEKLY;UNTIL=2027030", "UNTIL 2027030"},
+		// One number: the first of a list would drop the times after it.
+		"COUNT list":    {start + "RRULE:FREQ=WEEKLY;COUNT=1,10", "part COUNT=1,10"},
+		"INTERVAL list": {start + "RRULE:FREQ=WEEKLY;INTERVAL=2,1", "part INTERVAL=2,1"},
 		// Leap days, counted from year 4: the walk to the window would be
 		// the whole calendar since then, past the read's budget.
 		"too much work": {"DTSTART;VALUE=DATE:00040229\nDTEND;VALUE=DATE:00040301\nRRULE:FREQ=DAILY;BYMONTH=2;BYMONTHDAY=29;COUNT=100000", "too many times"},
@@ -280,6 +283,21 @@ func TestUnsupportedRepeats(t *testing.T) {
 			assert.Contains(t, err.Error(), tt.says)
 		})
 	}
+}
+
+// A BY part is a set: a long list of one entry again and again is that
+// entry, and costs the walk once.
+func TestRepeatedRuleEntries(t *testing.T) {
+	start := time.Date(2027, 1, 1, 10, 0, 0, 0, site.Oslo)
+
+	r, err := parseRule("FREQ=MONTHLY;BYDAY="+strings.Repeat("MO,1TU,", 4000)+"MO;BYMONTHDAY="+strings.Repeat("1,-1,", 4000)+"1", start, false)
+	require.NoError(t, err)
+	assert.Equal(t, []weekdayNum{{0, time.Monday}, {1, time.Tuesday}}, r.byDay)
+	assert.Equal(t, []int{1, -1}, r.byMonthDay)
+
+	r, err = parseRule("FREQ=YEARLY;BYMONTH=6,6,8", start, false)
+	require.NoError(t, err)
+	assert.Equal(t, []time.Month{6, 8}, r.byMonth)
 }
 
 // Stand-ins the reader cannot match to their series are read so that no
