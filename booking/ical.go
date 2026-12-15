@@ -566,22 +566,22 @@ func duration(s string) (dur, error) {
 		d      dur
 		inTime bool
 		seen   bool
-		num    string
+		// from is where the number being read starts.
+		from int
 	)
 
 	for i := range len(rest) {
 		c := rest[i]
 
 		switch {
-		case c == 'T' && !inTime && num == "":
-			inTime, seen = true, false
+		case c == 'T' && !inTime && i == from:
+			inTime, seen, from = true, false, i+1
 			continue
 		case c >= '0' && c <= '9':
-			num += string(c)
 			continue
 		}
 
-		n, err := strconv.Atoi(num)
+		n, err := strconv.Atoi(rest[from:i])
 		days, isDay := dayUnits[c]
 		unit, isClock := clockUnits[c]
 
@@ -596,10 +596,10 @@ func duration(s string) (dur, error) {
 			return dur{}, bad
 		}
 
-		num, seen = "", true
+		from, seen = i+1, true
 	}
 
-	if num != "" || !seen {
+	if from != len(rest) || !seen {
 		return dur{}, bad
 	}
 

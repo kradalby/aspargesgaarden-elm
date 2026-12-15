@@ -330,7 +330,9 @@ func TestDuration(t *testing.T) {
 		assert.Equal(t, want, got, in)
 	}
 
-	for _, in := range []string{"", "P", "PT", "P1DT", "P1M", "P1H", "PT1D", "PT6", "-PT1H", "P1X", "PT99999999H"} {
+	// The last, a line's worth of digits, is read once, not copied a digit
+	// at a time.
+	for _, in := range []string{"", "P", "PT", "P1DT", "P1M", "P1H", "PT1D", "PT6", "-PT1H", "P1X", "PT99999999H", "PT" + strings.Repeat("9", maxLine) + "H"} {
 		_, err := duration(in)
 		assert.Error(t, err, in)
 	}
