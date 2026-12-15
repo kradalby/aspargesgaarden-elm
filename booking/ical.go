@@ -385,8 +385,10 @@ func (e *event) times() (first span, allDay bool, end func(t time.Time) time.Tim
 		}
 
 		// RFC 5545: every time of a repeat lasts as long as the first, in
-		// days for days (a DST day is 23 or 25 hours), exactly for times.
-		end = func(t time.Time) time.Time { return t.Add(stop.Sub(start)) }
+		// days for days (a DST day is 23 or 25 hours), exactly for times;
+		// in seconds, as a time.Duration ends at 292 years.
+		secs := stop.Unix() - start.Unix()
+		end = func(t time.Time) time.Time { return time.Unix(t.Unix()+secs, 0).In(t.Location()) }
 		if allDay && !stop.Before(start) {
 			end = dayLong(daysBetween(site.DateOf(start), site.DateOf(stop)))
 		}

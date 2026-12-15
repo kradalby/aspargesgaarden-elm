@@ -89,7 +89,8 @@ func expand(events []*event, lo, hi time.Time) ([]span, error) {
 		}
 
 		// A day longer than 24 hours over a DST change: start a day early.
-		from := lo.Add(-first.end.Sub(first.start) - 24*time.Hour)
+		// In seconds, as a time.Duration ends at 292 years.
+		from := time.Unix(lo.Unix()-(first.end.Unix()-first.start.Unix())-24*60*60, 0)
 
 		times, err := e.repeats(first.start, allDay, from, hi, &budget)
 		if err != nil {

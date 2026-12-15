@@ -253,6 +253,21 @@ func TestEndlessRepeat(t *testing.T) {
 	assert.Len(t, got, 3*365+1)
 }
 
+// A repeat longer than a time.Duration holds (292 years) takes the window
+// whole, not none of it.
+func TestCenturiesLongRepeat(t *testing.T) {
+	for _, ev := range []string{
+		"UID:x\nDTSTART;VALUE=DATE:20260102\nDTEND;VALUE=DATE:23260102\nRRULE:FREQ=WEEKLY;COUNT=3",
+		"UID:y\nDTSTART;TZID=Europe/Oslo:20260102T100000\nDTEND;TZID=Europe/Oslo:23260102T100000\nRRULE:FREQ=WEEKLY;COUNT=3",
+		"UID:z\nDTSTART;TZID=Europe/Oslo:20260102T100000\nDURATION:P16000W\nRRULE:FREQ=WEEKLY;COUNT=3",
+		"UID:w\nDTSTART;TZID=Europe/Oslo:17000102T100000\nDTEND;TZID=Europe/Oslo:20300102T100000\nRRULE:FREQ=YEARLY",
+	} {
+		got := takenIn(t, feed(ev))
+		assert.Contains(t, got, "2026-01-03", ev)
+		assert.Contains(t, got, "2028-12-31", ev)
+	}
+}
+
 func TestUnsupportedRepeats(t *testing.T) {
 	const start = "DTSTART:20270108T100000Z\nDTEND:20270108T200000Z\n"
 
