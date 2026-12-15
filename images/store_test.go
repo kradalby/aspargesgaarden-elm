@@ -124,25 +124,22 @@ func TestNewNeedsVips(t *testing.T) {
 	require.ErrorIs(t, err, ErrNoVips)
 }
 
-// A second process on the same folders, as `asparges import` beside a
-// running serve, is refused before it cleans anything.
+// A second process on the same folder, as `asparges import` beside a
+// running serve, is refused.
 //
 // Not parallel: a parallel test's fork holds the lock too, until its exec.
-func TestNewRefusesASecondProcess(t *testing.T) {
+func TestClaimRefusesASecondProcess(t *testing.T) {
 	root := t.TempDir()
-	first, err := New(root, newFakeCatalog())
+	first, err := Claim(root)
 	require.NoError(t, err)
 
-	upload := filepath.Join(root, "tmp", "upload-1")
-	require.NoError(t, os.WriteFile(upload, []byte("x"), 0o600))
-
-	_, err = New(root, newFakeCatalog())
+	_, err = Claim(root)
 	require.ErrorIs(t, err, ErrInUse)
-	require.FileExists(t, upload)
 
 	require.NoError(t, first.Close())
-	_, err = New(root, newFakeCatalog())
+	second, err := Claim(root)
 	require.NoError(t, err)
+	require.NoError(t, second.Close())
 }
 
 // A start leaves no work files of a killed process and no variants of an

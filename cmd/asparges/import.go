@@ -41,10 +41,11 @@ func newImportCmd(a *app, parent *ff.FlagSet) *ff.Command {
 				return errImportArgs
 			}
 
-			d, err := openData(ctx, dataDir)
+			d, lock, err := openData(ctx, dataDir)
 			if err != nil {
 				return err
 			}
+			defer lock.Close()
 			defer d.Close()
 
 			key, err := images.LoadKey(dataDir, a.log)
@@ -58,7 +59,6 @@ func newImportCmd(a *app, parent *ff.FlagSet) *ff.Command {
 			if err != nil {
 				return fmt.Errorf("photo store: %w", err)
 			}
-			defer imgs.Close()
 
 			return importer{store: store, images: imgs, root: args[0], log: a.log}.run(ctx)
 		},

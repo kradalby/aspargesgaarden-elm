@@ -120,7 +120,6 @@ func TestNewKeyRebuildsAndPrunes(t *testing.T) {
 	cat.put(p)
 	require.NoError(t, s.prepare(ctx, p.SHA256))
 	old := Expected(p)
-	require.NoError(t, s.Close())
 
 	s, cat = open("second-key-abcdefghijklmnop")
 	p.Key = s.key

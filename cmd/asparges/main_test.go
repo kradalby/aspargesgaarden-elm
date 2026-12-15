@@ -328,7 +328,6 @@ func newSweepWorld(t *testing.T, dir string, store *site.Store, now func() time.
 
 		cancel()
 		require.NoError(t, <-done)
-		require.NoError(t, imgs.Close())
 	}
 	t.Cleanup(w.stop)
 
@@ -466,7 +465,6 @@ func TestSweepFinishesDeletesCutShort(t *testing.T) {
 			return crash
 		})
 		require.ErrorIs(t, err, crash)
-		require.NoError(t, imgs.Close())
 
 		orig := filepath.Join(dir, "originals", o.SHA256[:2], o.SHA256+".jpg")
 		require.FileExists(t, orig)
@@ -570,9 +568,9 @@ func TestOpenDataGroupWritable(t *testing.T) {
 				require.NoError(t, os.Chmod(filepath.Join(dir, "asparges.db"), 0o644))
 			}
 
-			d, err := openData(t.Context(), dir)
+			d, lock, err := openData(t.Context(), dir)
 			require.NoError(t, err)
-			t.Cleanup(func() { _ = d.Close() })
+			t.Cleanup(func() { _ = d.Close(); _ = lock.Close() })
 
 			for _, name := range []string{"asparges.db", "asparges.db-wal", "asparges.db-shm"} {
 				fi, err := os.Stat(filepath.Join(dir, name))
@@ -581,4 +579,24 @@ func TestOpenDataGroupWritable(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A second start beside a running one, or an import, stops before it opens
+// (and would migrate) the database.
+func TestOpenDataRefusesASecondProcess(t *testing.T) {
+	dir := t.TempDir()
+
+	lock, err := images.Claim(dir)
+	require.NoError(t, err)
+
+	_, _, err = openData(t.Context(), dir)
+	require.ErrorIs(t, err, images.ErrInUse)
+	require.NoFileExists(t, filepath.Join(dir, "asparges.db"))
+
+	require.NoError(t, lock.Close())
+
+	d, lock, err := openData(t.Context(), dir)
+	require.NoError(t, err)
+	require.NoError(t, d.Close())
+	require.NoError(t, lock.Close())
 }

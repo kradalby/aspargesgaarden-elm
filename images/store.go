@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -38,7 +39,6 @@ type Store struct {
 	// stopped closes when Run returns: an upload's vips must not outlive
 	// the service, whatever its request does.
 	stopped chan struct{}
-	tmp     *os.File // locked until Close or exit; see claim
 
 	mu      sync.Mutex
 	queue   []string // photos for the worker, next first; see Enqueue
@@ -68,7 +68,8 @@ func WithKey(k Key) Option {
 	return func(s *Store) error { s.key = k; return nil }
 }
 
-// New opens the store at root, creating its folders. It fails when the vips
+// New opens the store at root, creating its folders, and empties tmp/: the
+// caller holds Claim(root) while it uses the store. It fails when the vips
 // CLI is missing, so a broken deploy stops at start rather than on the first
 // photo.
 func New(root string, cat Catalog, opts ...Option) (*Store, error) {
@@ -90,13 +91,6 @@ func New(root string, cat Catalog, opts ...Option) (*Store, error) {
 		}
 	}
 
-	tmp, err := claim(root)
-	if err != nil {
-		return nil, err
-	}
-
-	s.tmp = tmp
-
 	if err := clean(root); err != nil {
 		return nil, err
 	}
@@ -111,17 +105,14 @@ func New(root string, cat Catalog, opts ...Option) (*Store, error) {
 	return s, nil
 }
 
-// Close gives the folders up to another process; a command that ends
-// before its process does, as import, calls it.
-func (s *Store) Close() error { return s.tmp.Close() }
+// ErrInUse means another process has the data directory.
+var ErrInUse = errors.New("another asparges uses the data directory; stop it first")
 
-// ErrInUse means another process has the image folders, which New would
-// clean from under it.
-var ErrInUse = errors.New("another asparges uses the image folders; stop it first")
-
-// claim locks tmp/ for this Store: clean must not empty a running serve's
-// tmp/ of its uploads.
-func claim(root string) (*os.File, error) {
+// Claim locks the data directory root for this process until the returned
+// lock is closed or the process ends. It comes before anything else there:
+// a second start must not migrate a running service's database, make its
+// key, or empty its tmp/ of uploads.
+func Claim(root string) (io.Closer, error) {
 	dir := filepath.Join(root, "tmp")
 	if err := os.MkdirAll(dir, dirPerm); err != nil {
 		return nil, fmt.Errorf("create image folder: %w", err)
@@ -129,7 +120,7 @@ func claim(root string) (*os.File, error) {
 
 	f, err := os.Open(dir) //nolint:gosec // our own folder
 	if err != nil {
-		return nil, fmt.Errorf("lock image folders: %w", err)
+		return nil, fmt.Errorf("lock data directory: %w", err)
 	}
 
 	err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
@@ -143,7 +134,7 @@ func claim(root string) (*os.File, error) {
 		return nil, fmt.Errorf("%w: %s", ErrInUse, root)
 	}
 
-	return nil, fmt.Errorf("lock image folders: %w", err)
+	return nil, fmt.Errorf("lock data directory: %w", err)
 }
 
 // clean creates the folders and empties what no running process can own

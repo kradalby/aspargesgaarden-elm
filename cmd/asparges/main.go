@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/url"
 	"os"
@@ -219,10 +220,11 @@ func serve(ctx context.Context, log *slog.Logger, cfg serveConfig) error {
 		return fmt.Errorf("build server: %w", err)
 	}
 
-	d, err := openData(ctx, cfg.dataDir)
+	d, lock, err := openData(ctx, cfg.dataDir)
 	if err != nil {
 		return err
 	}
+	defer lock.Close()
 	defer d.Close()
 
 	now := time.Now
@@ -371,13 +373,29 @@ func sweepOnce(ctx context.Context, log *slog.Logger, store *site.Store, srv *se
 	}
 }
 
-// openData opens the database in the state directory, creating both.
-func openData(ctx context.Context, dataDir string) (*db.DB, error) {
+// openData claims the state directory (images.Claim), then opens the
+// database in it, creating both. The caller closes the claim last.
+func openData(ctx context.Context, dataDir string) (*db.DB, io.Closer, error) {
 	// The unit's StateDirectoryMode; group access is for litestream.
 	if err := os.MkdirAll(dataDir, 0o770); err != nil { //nolint:gosec // see above
-		return nil, fmt.Errorf("creating %s: %w", dataDir, err)
+		return nil, nil, fmt.Errorf("creating %s: %w", dataDir, err)
 	}
 
+	lock, err := images.Claim(dataDir)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	d, err := openDB(ctx, dataDir)
+	if err != nil {
+		_ = lock.Close()
+		return nil, nil, err
+	}
+
+	return d, lock, nil
+}
+
+func openDB(ctx context.Context, dataDir string) (*db.DB, error) {
 	// SQLite would create the database 0644, and gives -wal and -shm the
 	// database's mode; litestream, in the group, writes all three. Chmod,
 	// not the create mode alone: the caller's umask cuts that, and a seeded
