@@ -150,6 +150,47 @@ suite =
                         |> step (PhotoSaved 1 (Err (Api.Conflict Nothing [ stored ])))
                         |> (\m -> ( Dict.get 1 m.alts, Photos.get 1 m.photos |> Maybe.map (\x -> ( x.caption, x.version )), Gallery.isDirty m ))
                         |> Expect.equal ( Just "Min", Just ( "Deres", 2 ), True )
+            , test "a read under her unsaved change does not move the version it is made from" <|
+                \_ ->
+                    let
+                        p =
+                            Fixture.photo 1
+                    in
+                    loaded [ 1 ]
+                        |> step (SetAlt 1 "Min")
+                        |> step (SavePhoto 1)
+                        |> step (PhotoSaved 1 (Err Api.Network))
+                        |> step (GotCurrent (Ok [ { p | alt = "Deres", version = 2 } ]))
+                        |> Gallery.photoInput 1
+                        |> (\i -> ( i.alt, i.version ))
+                        |> Expect.equal ( "Min", 1 )
+            , test "«Bruk min» sends her words over their version" <|
+                \_ ->
+                    let
+                        p =
+                            Fixture.photo 1
+                    in
+                    loaded [ 1 ]
+                        |> step (SetAlt 1 "Min")
+                        |> step (SavePhoto 1)
+                        |> step (PhotoSaved 1 (Err (Api.Conflict Nothing [ { p | alt = "Deres", version = 2 } ])))
+                        |> step (KeepMine 1)
+                        |> (\m -> ( Dict.get 1 m.saves, Gallery.photoInput 1 m |> (\i -> ( i.alt, i.version )) ))
+                        |> Expect.equal ( Just (Saving False), ( "Min", 2 ) )
+            , test "an older read landing after her save leaves what she saved" <|
+                \_ ->
+                    let
+                        p =
+                            Fixture.photo 1
+                    in
+                    loaded [ 1 ]
+                        |> step (Move 0 1)
+                        |> step (SetAlt 1 "Min")
+                        |> step (SavePhoto 1)
+                        |> step (PhotoSaved 1 (Ok { p | alt = "Min", version = 2 }))
+                        |> step (GotCurrent (Ok [ p ]))
+                        |> (\m -> ( Gallery.photoInput 1 m |> (\i -> ( i.alt, i.version )), Gallery.isDirty m ))
+                        |> Expect.equal ( ( "Min", 2 ), False )
             , test "taking theirs drops what she typed" <|
                 \_ ->
                     let

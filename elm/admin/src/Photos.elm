@@ -131,7 +131,26 @@ init =
 add : List Photo -> Model -> Model
 add photos model =
     { model
-        | photos = List.foldl (\p -> Dict.insert p.id p) model.photos photos
+        | photos =
+            -- An answer to an older request can arrive after a newer one.
+            List.foldl
+                (\p ->
+                    Dict.update p.id
+                        (\old ->
+                            case old of
+                                Just o ->
+                                    if o.version > p.version then
+                                        old
+
+                                    else
+                                        Just p
+
+                                Nothing ->
+                                    Just p
+                        )
+                )
+                model.photos
+                photos
         , photographers =
             List.foldl
                 (\p acc ->

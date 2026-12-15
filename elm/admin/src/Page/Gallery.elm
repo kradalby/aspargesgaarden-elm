@@ -1,4 +1,4 @@
-module Page.Gallery exposing (Model, Msg(..), OrderSave(..), Save(..), creditOf, init, isDirty, merge, subscriptions, update, view)
+module Page.Gallery exposing (Model, Msg(..), OrderSave(..), Save(..), creditOf, init, isDirty, merge, photoInput, subscriptions, update, view)
 
 {-| "Galleri": the photos on /galleri, in order. Every change is saved at
 once (there is no save button to forget); what could not be saved says so
@@ -31,6 +31,12 @@ type alias Model =
     , alts : Dict Int String
     , captions : Dict Int String
     , credits : Dict Int (Maybe Int)
+
+    -- The version of the photo each of those changes was made from; it goes
+    -- with the save, so a change made elsewhere meanwhile is a conflict, not
+    -- written over. A read never moves it, only a save the server took or
+    -- «Bruk min».
+    , bases : Dict Int Int
     , saves : Dict Int Save
     , photos : Photos.Model
     , delete : Maybe Delete
@@ -90,6 +96,7 @@ init =
       , alts = Dict.empty
       , captions = Dict.empty
       , credits = Dict.empty
+      , bases = Dict.empty
       , saves = Dict.empty
       , photos = photos
       , delete = Nothing
@@ -124,6 +131,7 @@ type Msg
     | SavePhoto Int
     | SetPhotographer Int (Maybe Int)
     | PhotoSaved Int (Result Api.Error Photo)
+    | KeepMine Int
     | TakeStored Int
     | AskDelete Int
     | ConfirmDelete
@@ -208,16 +216,16 @@ update msg model =
             saveOrder model.order ( model, Cmd.none )
 
         SetAlt id s ->
-            ( { model | alts = Dict.insert id s model.alts, saves = typed id model.saves }, Cmd.none )
+            ( started id { model | alts = Dict.insert id s model.alts, saves = typed id model.saves }, Cmd.none )
 
         SetCaption id s ->
-            ( { model | captions = Dict.insert id s model.captions, saves = typed id model.saves }, Cmd.none )
+            ( started id { model | captions = Dict.insert id s model.captions, saves = typed id model.saves }, Cmd.none )
 
         SavePhoto id ->
             savePhoto id model
 
         SetPhotographer id ph ->
-            savePhoto id { model | credits = Dict.insert id ph model.credits }
+            savePhoto id (started id { model | credits = Dict.insert id ph model.credits })
 
         PhotoSaved id (Ok photo) ->
             { model
@@ -246,6 +254,17 @@ update msg model =
                 , announce = "Lagret."
             }
                 |> (\m ->
+                        -- What she changed while it was out is made from this save.
+                        { m
+                            | bases =
+                                if Dict.member id m.alts || Dict.member id m.captions || Dict.member id m.credits then
+                                    Dict.insert id photo.version m.bases
+
+                                else
+                                    Dict.remove id m.bases
+                        }
+                   )
+                |> (\m ->
                         if Dict.get id model.saves == Just (Saving True) then
                             savePhoto id m
 
@@ -267,11 +286,20 @@ update msg model =
         PhotoSaved id (Err e) ->
             ( { model | saves = Dict.insert id (SaveFailed e) model.saves, announce = "Ikke lagret. " ++ Text.error e }, Cmd.none )
 
+        KeepMine id ->
+            case Dict.get id model.saves of
+                Just (SaveFailed (Api.Conflict _ stored)) ->
+                    savePhoto id { model | bases = List.foldl (\p -> Dict.insert p.id p.version) model.bases (List.filter (\p -> p.id == id) stored) }
+
+                _ ->
+                    savePhoto id model
+
         TakeStored id ->
             ( { model
                 | alts = Dict.remove id model.alts
                 , captions = Dict.remove id model.captions
                 , credits = Dict.remove id model.credits
+                , bases = Dict.remove id model.bases
                 , saves = Dict.remove id model.saves
                 , announce = Text.tookTheirs
               }
@@ -437,14 +465,39 @@ savePhoto id model =
 
         _ ->
             ( { model | saves = Dict.insert id (Saving False) model.saves }
-            , Api.updatePhoto id
-                { alt = String.trim (altOf id model)
-                , caption = String.trim (captionOf id model)
-                , photographerId = creditOf id model
-                , version = Photos.get id model.photos |> Maybe.map .version |> Maybe.withDefault 0
-                }
-                (PhotoSaved id)
+            , Api.updatePhoto id (photoInput id model) (PhotoSaved id)
             )
+
+
+{-| What saving the photo sends: her words over the stored ones, made from
+the version her change started from.
+-}
+photoInput : Int -> Model -> { alt : String, caption : String, photographerId : Maybe Int, version : Int }
+photoInput id model =
+    { alt = String.trim (altOf id model)
+    , caption = String.trim (captionOf id model)
+    , photographerId = creditOf id model
+    , version =
+        case Dict.get id model.bases of
+            Just v ->
+                v
+
+            Nothing ->
+                Photos.get id model.photos |> Maybe.map .version |> Maybe.withDefault 0
+    }
+
+
+{-| A change to the photo begins: unless one is already waiting, it is made
+from the photo as she sees it.
+-}
+started : Int -> Model -> Model
+started id model =
+    case ( Dict.get id model.bases, Photos.get id model.photos ) of
+        ( Nothing, Just p ) ->
+            { model | bases = Dict.insert id p.version model.bases }
+
+        _ ->
+            model
 
 
 focus : String -> Cmd Msg
@@ -560,7 +613,7 @@ photoCard model n i photo =
                     [ Ui.errorText ("lagre-feil-" ++ String.fromInt photo.id) [ Text.photoChanged ]
                     , div [ class "flex flex-wrap gap-2" ]
                         [ Ui.secondaryButton [] (TakeStored photo.id) "Bruk deres"
-                        , Ui.secondaryButton [] (SavePhoto photo.id) "Bruk min"
+                        , Ui.secondaryButton [] (KeepMine photo.id) "Bruk min"
                         ]
                     ]
 
