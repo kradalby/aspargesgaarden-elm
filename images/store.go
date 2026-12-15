@@ -51,7 +51,7 @@ type Store struct {
 
 	// files orders Intake's storing of an original against forget.
 	files sync.Mutex
-	held  map[string]int // uploads between storing their files and writing their row; see forget
+	held  map[string]int // uploads from writing their marker to writing their row; see forget
 }
 
 // Option configures a Store.

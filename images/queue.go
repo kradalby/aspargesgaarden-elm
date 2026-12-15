@@ -299,8 +299,8 @@ func (s *Store) prune(p Photo) error {
 // unused-photo sweep, never found by looking at the folders, so a database
 // restored without its photos cannot set off a mass delete.
 //
-// An upload of the same bytes owns the files from storing them until its row
-// write ends (see Intake), so forget asks the catalogue again under the lock
+// An upload of the same bytes owns the files, and the marker, from before
+// it writes that marker until its row write ends (see Intake), so forget asks the catalogue again under the lock
 // uploads take: an upload still writing keeps everything, and one that has
 // finished has its row in the answer, or asks for this forget once more.
 func (s *Store) forget(ctx context.Context, sha string) error {

@@ -133,11 +133,17 @@ func (s *Store) Intake(ctx context.Context, r io.Reader, record func(Original) e
 
 	o.Preview = pv.URL()
 
-	if err := s.cat.Storing(ctx, o.SHA256); err != nil {
-		return Original{}, err
+	// Held before the marker is written: a forget in between would see the
+	// marker and no hold, and clear the record a crash then needs.
+	s.files.Lock()
+	s.held[o.SHA256]++
+	s.files.Unlock()
+
+	err = s.cat.Storing(ctx, o.SHA256)
+	if err == nil {
+		err = s.store(f.Name(), o, specs, built)
 	}
 
-	err = s.store(f.Name(), o, specs, built)
 	if err == nil {
 		err = record(o)
 	}
@@ -159,13 +165,10 @@ func (s *Store) Intake(ctx context.Context, r io.Reader, record func(Original) e
 }
 
 // store moves a checked upload to its content address and its built files
-// into place. It holds them for the caller, successful or not, until
-// Intake's record has run.
+// into place. Intake holds them until its record has run.
 func (s *Store) store(upload string, o Original, specs []VariantSpec, built func(VariantSpec) string) error {
 	s.files.Lock()
 	defer s.files.Unlock()
-
-	s.held[o.SHA256]++
 
 	// Over a file of that name too: the upload is checked whole, and what
 	// lies there may be a damaged copy a restore left.

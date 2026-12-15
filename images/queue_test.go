@@ -565,6 +565,31 @@ func TestForgetUploadWithoutRow(t *testing.T) {
 	}
 }
 
+// A forget of the same bytes while an upload writes its marker keeps the
+// marker: a crash before the row leaves the files with their record.
+func TestForgetKeepsAnUploadsMarker(t *testing.T) {
+	t.Parallel()
+	cat := newFakeCatalog()
+	s := newTestStore(t, cat)
+	ctx := t.Context()
+
+	cat.onStoring = func(sha string) { require.NoError(t, s.forget(ctx, sha)) }
+
+	f, err := os.Open(fixture(t, "upright.jpg"))
+	require.NoError(t, err)
+	defer f.Close()
+
+	crash := errors.New("crash")
+	_, err = s.Intake(ctx, f, func(Original) error { return crash })
+	require.ErrorIs(t, err, crash)
+
+	require.Empty(t, cat.forgotten)
+
+	matches, err := filepath.Glob(filepath.Join(s.root, "originals", "*", "*"))
+	require.NoError(t, err)
+	require.Len(t, matches, 1)
+}
+
 // A start with a database that does not know the originals on disk (a bad
 // restore) touches none of them.
 func TestRunLeavesUnknownOriginals(t *testing.T) {
