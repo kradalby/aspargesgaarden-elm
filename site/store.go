@@ -295,6 +295,10 @@ func writeEventChildren(ctx context.Context, q *dbsqlc.Queries, id int64, e Even
 		return fmt.Errorf("clearing photos of event %d: %w", id, err)
 	}
 
+	// Every stale photo is named at once, so she answers one question, not
+	// one per photo; the transaction rolls back all the same.
+	var stale []error
+
 	photos := e.Photos()
 	for i, p := range photos {
 		role := "extra"
@@ -315,9 +319,17 @@ func writeEventChildren(ctx context.Context, q *dbsqlc.Queries, id int64, e Even
 			return fmt.Errorf("adding photo %d to event %d: %w", p.ID, id, err)
 		}
 
-		if err := setPhotoMeta(ctx, q, p, e.UpdatedAt); err != nil {
+		err = setPhotoMeta(ctx, q, p, e.UpdatedAt)
+		switch {
+		case errors.Is(err, ErrStale):
+			stale = append(stale, e.photoErr(p.ID, err))
+		case err != nil:
 			return e.photoErr(p.ID, err)
 		}
+	}
+
+	if err := errors.Join(stale...); err != nil {
+		return err
 	}
 
 	return releasePhotos(ctx, q, before, e.UpdatedAt)

@@ -84,6 +84,26 @@ suite =
                         |> step CloseConflict
                         |> (\m -> ( m.conflict == Nothing, m.form.summary, Editor.isDirty m ))
                         |> Expect.equal ( True, "Ny tekst", True )
+            , test "keeping hers leaves a photo she did not touch as they changed it" <|
+                \_ ->
+                    withMain 1300 900
+                        |> step (Set Editor.Summary "Hennes")
+                        |> step (Run SaveDraft)
+                        |> step (Saved SaveDraft (Err (Api.Conflict (Just { mainEvent | version = 2, mainPhoto = Just changedPhoto }) [])))
+                        |> step KeepMine
+                        |> (\m -> ( m.form.mainPhoto |> Maybe.map (\r -> ( r.alt, r.version )), m.busy ))
+                        |> Expect.equal ( Just ( "Deres tekst", 3 ), Just SaveDraft )
+            , test "keeping hers after an event conflict leaves her photo words at the version they were made from" <|
+                -- The question named only the event; her photo save must
+                -- still meet their change to it.
+                \_ ->
+                    withMain 1300 900
+                        |> step (SetAlt 2 "Min tekst")
+                        |> step (Run SaveDraft)
+                        |> step (Saved SaveDraft (Err (Api.Conflict (Just { mainEvent | version = 2, mainPhoto = Just changedPhoto }) [])))
+                        |> step KeepMine
+                        |> (\m -> m.form.mainPhoto |> Maybe.map (\r -> ( r.alt, r.version )))
+                        |> Expect.equal (Just ( "Min tekst", 1 ))
             , test "taking theirs loads it" <|
                 \_ ->
                     loaded
@@ -153,6 +173,24 @@ suite =
                         |> step (Done Unpublish (Ok (Fixture.event { id = 4, version = 3, summary = "Hennes" })))
                         |> (\m -> ( m.busy, m.form.summary, Editor.nextRequest SaveDraft m ))
                         |> Expect.equal ( Just SaveDraft, "Ny", Update 4 )
+            , test "a photo caption changed elsewhere meanwhile is not saved over" <|
+                \_ ->
+                    withMain 1300 900
+                        |> step (Done Publish (Ok (published { mainEvent | version = 2 })))
+                        |> step (Set Editor.Summary "Ny")
+                        |> step (Run Unpublish)
+                        |> step (Done Unpublish (Ok { mainEvent | version = 3, mainPhoto = Just changedPhoto }))
+                        |> (\m -> ( m.busy, m.form.mainPhoto |> Maybe.map (\r -> ( r.alt, r.version )) ))
+                        |> Expect.equal ( Just SaveDraft, Just ( "Deres tekst", 3 ) )
+            , test "her own photo words then meet that change as a conflict" <|
+                \_ ->
+                    withMain 1300 900
+                        |> step (Done Publish (Ok (published { mainEvent | version = 2 })))
+                        |> step (SetAlt 2 "Min tekst")
+                        |> step (Run Unpublish)
+                        |> step (Done Unpublish (Ok { mainEvent | version = 3, mainPhoto = Just changedPhoto }))
+                        |> (\m -> m.form.mainPhoto |> Maybe.map (\r -> ( r.alt, r.version )))
+                        |> Expect.equal (Just ( "Min tekst", 1 ))
             , test "without edits it only hides" <|
                 \_ ->
                     loaded

@@ -338,15 +338,24 @@ update msg model =
         KeepMine ->
             case model.conflict of
                 Just c ->
+                    let
+                        -- Only the photos the question named are hers over
+                        -- theirs; another photo changed elsewhere must still
+                        -- meet her save as a conflict.
+                        m =
+                            { model
+                                | event = orStored c.current model
+                                , saved = savedForm c.current model
+                                , form =
+                                    model.form
+                                        |> Form.rebasePhotos { base = model.saved, stored = savedForm c.current model }
+                                        |> Form.withVersions c.photos
+                                , conflict = Nothing
+                            }
+                    in
                     -- Theirs is what is stored now, so hers must be saved
                     -- over it before a publish, even if she typed nothing.
-                    run c.action
-                        { model
-                            | event = orStored c.current model
-                            , saved = savedForm c.current model
-                            , form = Form.withVersions (c.photos ++ (c.current |> Maybe.map eventPhotos |> Maybe.withDefault [])) model.form
-                            , conflict = Nothing
-                        }
+                    run c.action m
 
                 Nothing ->
                     ( model, Cmd.none, Nothing )

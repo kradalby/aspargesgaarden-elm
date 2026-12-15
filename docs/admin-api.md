@@ -332,8 +332,12 @@ photos as references:
   not part of this body; they are saved on their own (see [Crops](#crops)).
   Photographers themselves are created and corrected through their own
   routes, never through an event save.
-- A photo reference's `version` is the Photo's `version` as the form last
-  got it (from the event, an upload or a conflict). Events and the gallery
+- A photo reference's `version` is the Photo's `version` the words it sends
+  were made from: as the form got the photo (from the event or an upload),
+  moved only by a save of those words the server took, or by keep mine on a
+  conflict naming the photo. A later read moves it only with its own words,
+  never under hers: that would write hers over the change it carries.
+  Events and the gallery
   share photos (a copy shows the original's), so a save whose `alt`,
   `caption` or `photographerId` differs from what is stored, for a photo
   changed since that version, is refused with `409 conflict` for that photo
@@ -437,7 +441,8 @@ loaded it. Each such photo is one entry with `field` and `photoId`, and
 }
 ```
 
-Keep mine resends with each photo's `version` from `photos`; take theirs
+Keep mine resends with each photo's `version` from `photos`, and no other
+photo's (one it did not name must still meet its own conflict); take theirs
 takes `alt`, `caption` and `photographer` from there. `photos` is `[]` when only the
 event itself conflicts. The event is checked first, so a save stale on both
 reports the event, and the photo on the next try.

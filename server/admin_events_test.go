@@ -393,16 +393,19 @@ func TestAdminEventPhotoConflict(t *testing.T) {
 }
 
 // A new event can conflict only on a photo it shares; the answer has no
-// stored event, and the photos as stored, as every conflict does.
+// stored event, and the photos as stored, as every conflict does: each
+// stale one, so one question settles them all.
 func TestAdminCreatePhotoConflict(t *testing.T) {
 	a := newAdmin(t, false)
-	main := a.storedPhoto(t, 'a')
+	main, extra := a.storedPhoto(t, 'a'), a.storedPhoto(t, 'b')
 
 	form := julemarked(main)
 	form["mainPhoto"] = map[string]any{"id": main.ID, "alt": "Boder", "photographerId": nil, "version": main.Version}
+	form["extraPhotos"] = []any{map[string]any{"id": extra.ID, "alt": "Fjøset", "photographerId": nil, "version": extra.Version}}
 	require.Equal(t, http.StatusCreated, a.do(t, "POST", "/admin/api/events", req{body: form}).Code)
 
 	form["mainPhoto"] = map[string]any{"id": main.ID, "alt": "Låven", "photographerId": nil, "version": main.Version}
+	form["extraPhotos"] = []any{map[string]any{"id": extra.ID, "alt": "Boder i fjøset", "photographerId": nil, "version": extra.Version}}
 	form["start"], form["end"] = "2027-11-13", "2027-11-14"
 	rec := a.do(t, "POST", "/admin/api/events", req{body: form})
 	require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
@@ -412,10 +415,13 @@ func TestAdminCreatePhotoConflict(t *testing.T) {
 		Current *eventJSON  `json:"current"`
 		Photos  []photoJSON `json:"photos"`
 	}](t, rec)
-	require.Equal(t, []problem{{Code: "conflict", Field: "mainPhoto", PhotoID: main.ID}}, got.Errors)
+	require.Equal(t, []problem{
+		{Code: "conflict", Field: "mainPhoto", PhotoID: main.ID},
+		{Code: "conflict", Field: "extraPhotos", PhotoID: extra.ID},
+	}, got.Errors)
 	require.Contains(t, rec.Body.String(), `"current":null`)
-	require.Len(t, got.Photos, 1)
-	require.Equal(t, "Boder", got.Photos[0].Alt)
+	require.Len(t, got.Photos, 2)
+	require.Equal(t, []string{"Boder", "Fjøset"}, []string{got.Photos[0].Alt, got.Photos[1].Alt})
 }
 
 // The app sends the stored slug back with every save; while it is the

@@ -405,7 +405,7 @@ func (s *Server) eventWritten(w http.ResponseWriter, r *http.Request, e site.Eve
 }
 
 // stalePhotos is each photo a conflict names, as stored now: the form's
-// version of it is older, so "keep mine" needs its updatedAt and "take
+// version of it is older, so "keep mine" needs its version and "take
 // theirs" its description.
 func (s *Server) stalePhotos(ctx context.Context, err error) []photoJSON {
 	out := []photoJSON{}

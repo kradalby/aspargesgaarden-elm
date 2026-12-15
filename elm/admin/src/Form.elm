@@ -6,6 +6,7 @@ module Form exposing
     , fieldId
     , fromEvent
     , move
+    , rebasePhotos
     , removeAt
     , setAt
     , summaryLimit
@@ -257,24 +258,14 @@ errorsFor id =
 {-| The form after a save answered with stored. If nothing was typed while
 the request was out, the form becomes what the server stored. Otherwise the
 newer typing is kept, and only the address as stored (trimmed, or empty
-while it follows the title) and the photos' new versions are taken over, so
-no keystroke is lost.
+while it follows the title) and the photos as rebasePhotos says are taken
+over, so no keystroke is lost.
 -}
 afterSave : { sent : Form, current : Form, stored : Form } -> Form
 afterSave { sent, current, stored } =
     let
-        -- The save gave its photos new versions; her newer words answer to them.
         versioned =
-            mapRefs
-                (\r ->
-                    case List.filter (\s -> s.id == r.id) (List.filterMap identity [ stored.mainPhoto, stored.poster ] ++ stored.extraPhotos) of
-                        s :: _ ->
-                            { r | version = s.version }
-
-                        [] ->
-                            r
-                )
-                current
+            rebasePhotos { base = sent, stored = stored } current
     in
     if current == sent then
         stored
@@ -284,6 +275,39 @@ afterSave { sent, current, stored } =
 
     else
         versioned
+
+
+{-| Her photos over stored ones, where base is what her words were made
+from. A photo whose words are still base's takes stored's, someone else's
+change included. One she changed keeps her words, and moves to stored's
+version only while stored still has base's words; otherwise its save meets
+the other change as a conflict instead of writing over it.
+-}
+rebasePhotos : { base : Form, stored : Form } -> Form -> Form
+rebasePhotos { base, stored } =
+    let
+        find id f =
+            List.filter (\r -> r.id == id) (List.filterMap identity [ f.mainPhoto, f.poster ] ++ f.extraPhotos) |> List.head
+
+        words r =
+            ( r.alt, r.caption, r.photographerId )
+    in
+    mapRefs
+        (\r ->
+            case ( find r.id base, find r.id stored ) of
+                ( Just b, Just s ) ->
+                    if words r == words b then
+                        s
+
+                    else if words s == words b then
+                        { r | version = s.version }
+
+                    else
+                        r
+
+                _ ->
+                    r
+        )
 
 
 
