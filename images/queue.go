@@ -331,6 +331,15 @@ func (s *Store) forget(ctx context.Context, sha string) error {
 	_ = os.Remove(filepath.Dir(s.photoDir(sha)))
 	_ = os.Remove(dir)
 
+	// The removals must survive a power cut before the catalogue drops the
+	// record that names them.
+	vdir := filepath.Dir(s.photoDir(sha))
+	for _, d := range []string{dir, filepath.Dir(dir), vdir, filepath.Dir(vdir)} {
+		if err := syncDir(d); !errors.Is(err, fs.ErrNotExist) {
+			errs = append(errs, err)
+		}
+	}
+
 	if err := errors.Join(errs...); err != nil {
 		return err
 	}
