@@ -28,7 +28,8 @@ const maxSteps = 500_000
 // are left out, and so is any time another event of its UID stands in for
 // with a RECURRENCE-ID (that one counts as itself, unless cancelled, and
 // counts so too with no series in the feed: Google writes every time of a
-// repeat that way for a calendar shared as busy or free only).
+// repeat that way for a calendar shared as busy or free only; with no
+// series, its own rule repeats it).
 func expand(events []*event, lo, hi time.Time) ([]span, error) {
 	repeating := map[string]*event{}
 
@@ -83,7 +84,9 @@ func expand(events []*event, lo, hi time.Time) ([]span, error) {
 		}
 
 		// iCloud copies its series' RRULE onto one moved time: it is one.
-		if e.recurrenceID.set || (len(e.rrules) == 0 && len(e.rdates) == 0) {
+		// With no series in the feed the rule is all that says which times
+		// it has: they are taken.
+		if e.recurrenceID.set && repeating[e.uid] != nil || len(e.rrules) == 0 && len(e.rdates) == 0 {
 			spans = append(spans, first)
 			continue
 		}

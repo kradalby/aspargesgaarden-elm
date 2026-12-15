@@ -116,9 +116,10 @@ what has one reading that can only add taken days is read that way:
   ends the day it starts, or lasts `PT0S` or hours, takes every day it
   reaches into, at least one; a `RECURRENCE-ID` with no repeating event in
   the feed (Google writes every time of a busy-only calendar so) is a
-  booking of its own; a `RECURRENCE-ID` or `EXDATE` of the other kind
-  (a day for a time, Outlook) takes nothing away; an `RRULE` on a moved
-  time (iCloud) is ignored; two `RRULE`s are both expanded; a broken
+  booking of its own, repeated by its `RRULE` if it has one; a
+  `RECURRENCE-ID` or `EXDATE` of the other kind (a day for a time,
+  Outlook) takes nothing away; an `RRULE` on a moved time whose series is
+  in the feed (iCloud) is ignored; two `RRULE`s are both expanded; a broken
   parameter on a line of the calendar the reader does not use is ignored.
 - Counted as bookings: every event not `STATUS:CANCELLED`, also one marked
   "free" (`TRANSP:TRANSPARENT`): wrongly taken is the safe side.

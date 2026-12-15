@@ -335,6 +335,11 @@ func TestStandIns(t *testing.T) {
 			[]string{moved(":20270115T090000Z")},
 			[]string{"2027-01-16"},
 		},
+		// Its rule is all the feed says of the series' other times.
+		"no series, a rule": {
+			[]string{moved(":20270115T090000Z") + "\nRRULE:FREQ=WEEKLY;COUNT=2"},
+			[]string{"2027-01-16", "2027-01-23"},
+		},
 		"moved twice": {
 			[]string{series, moved(";TZID=Europe/Oslo:20270115T100000"), moved(";TZID=Europe/Oslo:20270115T100000")},
 			[]string{"2027-01-08", "2027-01-16", "2027-01-22"},
