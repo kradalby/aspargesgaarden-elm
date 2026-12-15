@@ -99,8 +99,8 @@ A read either takes the whole feed or fails. What is uncertain fails it;
 what has one reading that can only add taken days is read that way:
 
 - Refused (`result="refused"`), with the event named in the journal: no
-  `END:VCALENDAR` or a cut-off body; anything after it, or a calendar or
-  event inside another; a line that is not `NAME;PARAM=…:VALUE`; a
+  `END:VCALENDAR` or a cut-off body; anything before `BEGIN:VCALENDAR`
+  or after its end, or a calendar or event inside another; a line that is not `NAME;PARAM=…:VALUE`; a
   parameter without `=`, or twice, on a property the reader uses; an
   event with two of `UID`, `DTSTART`, `DTEND`, `DURATION`,
   `RECURRENCE-ID` or `STATUS`, or both `DTEND` and `DURATION`; an event
@@ -116,7 +116,7 @@ what has one reading that can only add taken days is read that way:
   booking of its own; a `RECURRENCE-ID` or `EXDATE` of the other kind
   (a day for a time, Outlook) takes nothing away; an `RRULE` on a moved
   time (iCloud) is ignored; two `RRULE`s are both expanded; a broken
-  parameter on a line the reader does not use is ignored.
+  parameter on a line of the calendar the reader does not use is ignored.
 - Counted as bookings: every event not `STATUS:CANCELLED`, also one marked
   "free" (`TRANSP:TRANSPARENT`): wrongly taken is the safe side.
 - Repeats, expanded exactly by the service's own code: every day, week,

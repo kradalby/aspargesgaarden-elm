@@ -75,19 +75,21 @@ func parse(r io.Reader, lo, hi time.Time) (spans []span, bookings int, err error
 
 	handle := func(l string) error {
 		name, params, value, ok := contentLine(l)
-		if skip, err := ev.check(l, name, params, ok); skip || err != nil {
-			return err
-		}
 
+		// Before any line is skipped: nothing outside the calendar is let by.
 		switch {
 		case ended:
 			// A second calendar, whole or cut off, is not the one read.
-			return fmt.Errorf("%w: %s after END:VCALENDAR", errNotCalendar, name)
+			return fmt.Errorf("%w: %.40q after END:VCALENDAR", errNotCalendar, l)
 		case !started && (name != "BEGIN" || !strings.EqualFold(value, "VCALENDAR")):
 			return errNotCalendar
 		}
 
 		started = true
+
+		if skip, err := ev.check(l, name, params, ok); skip || err != nil {
+			return err
+		}
 
 		switch name {
 		case "BEGIN":

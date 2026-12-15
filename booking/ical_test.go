@@ -285,6 +285,10 @@ func TestJunk(t *testing.T) {
 		"not a line":        strings.Replace(feed(), "VERSION:2.0", "VERSION 2.0", 1),
 		"the server's zone": strings.Replace(feed(), "Europe/Oslo", "Local", 1),
 		"two zones":         strings.Replace(feed(), "X-WR-TIMEZONE:Europe/Oslo", "X-WR-TIMEZONE:Europe/Oslo\r\nX-WR-TIMEZONE:UTC", 1),
+
+		// Broken parameters are let by only inside the calendar.
+		"a broken line after it":  feed("DTSTART:20270614T100000\nDTEND:20270614T200000") + "X-JUNK;X:y\r\n",
+		"a broken line before it": "X-JUNK;X:y\r\n" + feed("DTSTART:20270614T100000\nDTEND:20270614T200000"),
 	}
 
 	for name, body := range refused {
