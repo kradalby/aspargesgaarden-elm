@@ -634,10 +634,10 @@ func (r rule) monthDays(m site.Date, def int) []site.Date {
 // day is its midnight in Oslo, as the rule makes it.
 type occurrences map[int64]bool
 
-// add puts in every time of p, a RECURRENCE-ID or an EXDATE (a list). A
-// day for a series of times or a time for one of days (Outlook writes
-// both) would be a guess at which time it means: it is left out, so the
-// time it would take away stays taken.
+// add puts in every time of p, a RECURRENCE-ID (one) or an EXDATE (a
+// list). A day for a series of times or a time for one of days (Outlook
+// writes both) would be a guess at which time it means: it is left out, so
+// the time it would take away stays taken.
 func (o occurrences) add(p prop, allDay bool) error {
 	for v := range strings.SplitSeq(p.value, ",") {
 		t, day, err := prop{params: p.params, value: v, floating: p.floating}.time()

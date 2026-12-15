@@ -191,6 +191,12 @@ func (e *event) set(name string, p prop) error {
 		e.duration = p
 	case "RECURRENCE-ID":
 		e.recurrenceID = p
+		// One time (RFC 5545 ridval), unlike EXDATE: a list would cancel
+		// or move several bookings with one stand-in.
+		if strings.Contains(value, ",") {
+			return e.fail("RECURRENCE-ID:%s is more than one time", value)
+		}
+
 		if params["RANGE"] != "" {
 			e.unsupported = "RECURRENCE-ID;RANGE=" + params["RANGE"]
 		}

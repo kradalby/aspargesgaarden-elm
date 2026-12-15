@@ -260,6 +260,7 @@ func TestUncertainEventsFailTheRead(t *testing.T) {
 		"the server's zone":      "UID:z\nDTSTART;TZID=Local:20270614T100000\nDTEND;TZID=Local:20270614T200000",
 		"an empty zone":          "UID:z\nDTSTART;TZID=:20270614T100000\nDTEND;TZID=:20270614T200000",
 		"a time as a day":        "UID:z\nDTSTART;VALUE=DATE-TIME:20270614\nDTEND;VALUE=DATE-TIME:20270615",
+		"two stood in for":       "UID:z\nRECURRENCE-ID:20270615T100000,20270622T100000\nDTSTART:20270614T100000\nDTEND:20270614T200000\nSTATUS:CANCELLED",
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, _, err := parseAll(feed("UID:ok\nDTSTART:20270615T100000\nDTEND:20270615T200000", ev))
