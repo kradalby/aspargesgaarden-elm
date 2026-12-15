@@ -561,7 +561,9 @@ with `field` `alt` and `photoId`.
 → `200` Photo. Rules (trust boundary): known kind, inside the upright photo,
 `|h − w / aspect|` at most max(2 px, 1 % of `w / aspect`), and at least the
 kind's minimum width: `card` 480, `banner` 800, `share` 1200. Errors carry
-the kind as `field`. All kinds in the body are written or none.
+the kind as `field`. All kinds in the body are written or none. The app
+sends only the kinds she moved in the dialog, so a kind another admin cropped
+meanwhile keeps that crop.
 
 A photo whose largest centred rectangle of a kind is narrower than that
 minimum (every photo under 1200 px wide, for `share`) gets no crop of that

@@ -188,7 +188,8 @@ test("new event, from first word to published, copied and deleted", async ({
   const saved = await cropSaved;
   expect(saved.status()).toBe(200);
   const sent = saved.request().postDataJSON();
-  expect(Object.keys(sent).sort()).toEqual(["banner", "card", "share"]);
+  // Only the kind she moved.
+  expect(Object.keys(sent)).toEqual(["banner"]);
   expect(sent.banner.w).toBeLessThan(1000);
   await expect(crop).toBeHidden();
   await expect(page.getByRole("button", { name: "Beskjær" })).toBeFocused();
@@ -1041,7 +1042,12 @@ test("opening the crops and pressing Bruk changes none of them", async ({
     (r) => r.url().endsWith("/crops") && r.method() === "PUT",
   );
   await crop.getByRole("button", { name: "Bruk" }).click();
-  expect((await put).postDataJSON()).toEqual(stored);
+  // Only a kind she moved is sent, so one another admin cropped meanwhile
+  // keeps their crop.
+  expect((await put).postDataJSON()).toEqual({});
+  await expect(crop).toBeHidden();
+  const after = await request.get(`/admin/api/photos/${seed.landskap}`);
+  expect((await after.json()).crops).toEqual(stored);
 });
 
 test("the mouse wheel over the photo leaves the frame alone", async ({

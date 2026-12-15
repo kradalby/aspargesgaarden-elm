@@ -70,6 +70,10 @@ type alias CropDialog =
     { photoId : Int
     , kind : String
     , rects : Dict String Rect
+
+    -- The crops as the dialog opened: only those she moved are sent, so a
+    -- kind someone else cropped meanwhile keeps their crop.
+    , opened : Dict String Rect
     , saving : Bool
     , error : Maybe Api.Error
     }
@@ -406,7 +410,7 @@ update msg model =
                 Just photo ->
                     case usableKinds photo of
                         first :: _ ->
-                            ( { model | crop = Just { photoId = photo.id, kind = first.key, rects = photo.crops, saving = False, error = Nothing } }, Cmd.none, Nothing )
+                            ( { model | crop = Just { photoId = photo.id, kind = first.key, rects = photo.crops, opened = photo.crops, saving = False, error = Nothing } }, Cmd.none, Nothing )
 
                         [] ->
                             ( model, Cmd.none, Nothing )
@@ -429,7 +433,7 @@ update msg model =
         SaveCrop ->
             case model.crop of
                 Just c ->
-                    ( mapCrop (\x -> { x | saving = True, error = Nothing }) model, Api.saveCrops c.photoId c.rects CropSaved, Nothing )
+                    ( mapCrop (\x -> { x | saving = True, error = Nothing }) model, Api.saveCrops c.photoId (Dict.filter (\k r -> Dict.get k c.opened /= Just r) c.rects) CropSaved, Nothing )
 
                 Nothing ->
                     ( model, Cmd.none, Nothing )
