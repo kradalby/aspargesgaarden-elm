@@ -118,13 +118,15 @@ only: no module option, and `serve` refuses to start when `ASPARGES_DEV`,
 `ASPARGES_E2E_FIXTURES` or `ASPARGES_E2E_CLOCK` is set.
 
 State lives in the data directory: `asparges.db` (WAL mode),
-`originals/` (uploads as received), `variants/` (built sizes), `tmp/`,
+`originals/` (uploads as received), `variants/` (built sizes), `image.key`
+(the secret in every `/img/` address; made at first start), `tmp/`,
 `tsnet/`, and `calendar.json` (the last whole read of the booking calendar
 and its time: read every 5 minutes, shown up to 30 minutes after it). A
-restore needs
-only the database and `originals/`: at start
+restore needs only the database, `originals/` and `image.key`: at start
 `serve` queues every photo and builds the sizes that are missing, one photo at
-a time; until a size is built, its picture is missing on the page.
+a time; until a size is built, its picture is missing on the page. Without
+`image.key` every photo gets new addresses, and links to the old ones stop
+working.
 
 Old addresses (`/events`, `/christmas/2026`, `/gallery`, …) redirect to the
 Norwegian ones; a table test in `server/` covers every row.

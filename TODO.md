@@ -64,12 +64,15 @@ yet.
       poster strip) is refused as `unsupported_type`: WebP and AVIF stop at
       16383 px a side, and even its 480 px wide size is taller. Give it a
       reason code and a text of its own if it ever happens.
-- [ ] Crops are not redaction. Every built size of every stored photo, the
-      uncropped one included, is public, drafts and unused photos too, and
-      the uncropped one's `/img/` address follows from any crop's: every
-      address holds the photo's sha256, and the crop id hashes only the
-      rectangle, `0,0,W,H` for the whole photo. A photo that must not be
-      seen has to be deleted, not cropped.
+- [ ] Crops are not redaction. Every built size of every stored photo is
+      served to whoever has its `/img/` address, drafts and unused photos
+      too. The addresses are keyed with `image.key`, so a size no page links
+      (the whole frame of a photo shown only as a card, banner or share
+      picture) cannot be worked out from the ones pages do link. But a photo
+      shown whole anywhere (the gallery, an event's poster or its further
+      photos, and their lightbox) is public whole, and an address once shown
+      keeps working after the photo leaves that page. A photo that must not
+      be seen has to be deleted, not cropped.
 - [ ] On iPad, unsaved edits to a published event are lost when the tab is
       closed; a draft is saved when the tab is hidden, a published event is
       not (saving would put the edit live). Keep the unsaved form in the

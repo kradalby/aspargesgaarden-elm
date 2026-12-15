@@ -17,7 +17,7 @@ numbers.
 ```
 visitor ──▶ nginx vhost (TLS, ACME) ──▶ 127.0.0.1:<listenAddr>   public site
 admin   ──▶ tailnet ──▶ tsnet node <hostname>:80/443            /admin/, /static/, /img/, kra's /metrics, /debug, …
-state: /var/lib/asparges/{asparges.db, originals/, variants/, tmp/, tsnet/, calendar.json}
+state: /var/lib/asparges/{asparges.db, originals/, variants/, image.key, tmp/, tsnet/, calendar.json}
 ```
 
 - One systemd unit, `asparges.service`, from `services.asparges`
@@ -302,8 +302,9 @@ Follow `hvor` and `ghdl`, which run the same way on the same host:
   of it in `extraConfig.exclude`. The live `asparges.db`, `-wal` and `-shm`
   are excluded automatically (every litestream database is); restic takes
   the snapshot from `/var/backup/sqlite` instead, and `originals/`,
-  `variants/` and `tsnet/` from the data directory. Built sizes are backed
-  up on purpose, so a restore needs no rebuild. The restic source guard
+  `variants/`, `image.key` and `tsnet/` from the data directory. Built sizes
+  are backed up on purpose, so a restore needs no rebuild; `image.key` is
+  the secret in their names, and part of the backup. The restic source guard
   fails every job on the host while `/var/lib/asparges` is missing.
 - `machines/core.oracldn/monitoring.nix`:
   - `(scrapeJob "asparges-beta" [ "asparges-beta:80" ])` beside the ghdl job.
@@ -345,8 +346,8 @@ this step again.
 ### 5. Seed data — [you], before the first deploy
 
 The seed directory (the database with the old site's events and gallery,
-edited, plus `originals/` and `variants/`) goes to the host before the
-service ever starts:
+edited, plus `originals/`, `variants/` and `image.key`) goes to the host
+before the service ever starts:
 
 - The `sqlite-backup` unit for `asparges.db` fails if the file is missing,
   and every restic job on `core.oracldn` requires every snapshot unit: no
@@ -355,7 +356,9 @@ service ever starts:
   database and `tsnet/`, and the single-use key would be spent.
 
 The seed directory is the one last refreshed with the binary being
-deployed. Stop whatever has it open (`serve`, a `sqlite3` shell): an edit
+deployed: that run builds its sizes under its own `image.key`, and the two
+go to the host together, so the first start builds nothing. A seed copied
+without its key is built again at that start, under a key the host makes. Stop whatever has it open (`serve`, a `sqlite3` shell): an edit
 after the snapshot below is not in it. Take the database as one file with
 the whole WAL folded in, whatever a reader holds (a checkpoint can stop
 short of the end, and the copy would lose those rows while the source's
@@ -429,7 +432,9 @@ curl -s http://asparges-beta/metrics | grep '^asparges_images_queue_length'   # 
 
 The directory is `2770 asparges:asparges`; the database, `-wal` and `-shm`
 are `660 asparges:asparges`. At start the worker checks every photo; with
-the seed's `variants/` in place it only confirms them.
+the seed's `variants/` and `image.key` in place it only confirms them, and
+the journal has no `images: made a new image key`. `serve` makes
+`image.key` `0600` at every start.
 
 - [ ] `tailscale status` lists `asparges-beta` with `tag:asparges`.
 - [ ] `systemctl status acme-beta.aspargesgaarden.no` succeeded (otherwise
@@ -469,6 +474,10 @@ asparges`, commit, push, wait for CI, deploy as in step 6.
   rebuilds every size of every photo at start: tens of minutes on
   `core.oracldn`, and until a photo's sizes exist its pictures are missing
   on the pages. Deploy it when nobody needs the site.
+- A new `image.key` (lost, damaged and removed, or never there) does the
+  same, logged at start as `images: made a new image key`, and gives every
+  photo new addresses: links to the old ones (shared pictures) stop
+  working. The worker removes the old files as it reaches each photo.
 - A release that changes `db/schema.sql` migrates the database at start, and
   the previous binary then refuses to open it ("no update found for
   digest"). Take a snapshot before deploying it:
@@ -486,11 +495,15 @@ asparges`, commit, push, wait for CI, deploy as in step 6.
 | `/var/lib/asparges` | restic, hourly, to tjoda, ldn and Jotta (live db files excluded)       | `restic restore`     |
 
 `/var/backup/sqlite` keeps one day of hourly archives; older ones are in
-restic. The backup holds the built sizes, so a restore that brings back
-`variants/` needs no rebuild. Without them, the service rebuilds every size
+restic. The backup holds the built sizes and `image.key`, the secret in
+their names, so a restore that brings back `variants/` and `image.key`
+needs no rebuild. Without either, the service rebuilds every size
 at start: tens of minutes on `core.oracldn`, with pictures missing on the
 pages until their photo is done; `asparges_images_queue_length` is 0 when
-it is. A database and `originals/` alone are enough; `vm-basic` tests that.
+it is. A database, `originals/` and `image.key` alone bring every photo
+back at its old addresses; `vm-basic` tests that. Without the old
+`image.key`, every photo gets new addresses, and links to the old ones stop
+working.
 
 Every command below runs in a root shell on the host. They follow the
 weekly `litestream-restore-test` unit and the tools' own help, but have not
@@ -539,7 +552,8 @@ least of all.
      restic-tjoda snapshots --path /var/lib/asparges
      restic-tjoda restore <id> --target /root/asparges-restore \
        --include /var/lib/asparges/originals --include /var/lib/asparges/variants \
-       --include /var/lib/asparges/tsnet --include /var/backup/sqlite
+       --include /var/lib/asparges/image.key --include /var/lib/asparges/tsnet \
+       --include /var/backup/sqlite
      rsync -a /root/asparges-restore/var/lib/asparges/ /var/lib/asparges/
      ls -t /root/asparges-restore/var/backup/sqlite/asparges.db_backup_*.db.xz | head -1
      xz -dc <that archive> > /var/lib/asparges/asparges.db
