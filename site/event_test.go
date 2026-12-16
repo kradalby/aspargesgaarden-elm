@@ -512,6 +512,7 @@ func TestValidate(t *testing.T) {
 		{"ticket link", func(e *Event) { e.TicketURL = "https://ticketco.events/no/nb/e/julemarked" }, nil},
 		{"ticket link without scheme", func(e *Event) { e.TicketURL = "ticketco.events/x" }, ErrTicketURL},
 		{"ticket link javascript", func(e *Event) { e.TicketURL = "javascript:alert(1)" }, ErrTicketURL},
+		{"ticket link with a port but no host", func(e *Event) { e.TicketURL = "https://:443/billetter" }, ErrTicketURL},
 		{"photo twice", func(e *Event) {
 			e.MainPhoto = &Photo{ID: 1}
 			e.ExtraPhotos = []Photo{{ID: 1}}

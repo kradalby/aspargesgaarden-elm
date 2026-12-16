@@ -202,7 +202,7 @@ func (e Event) Validate() error {
 // pages put in an href must not run script or point nowhere.
 func validLink(s string) bool {
 	u, err := url.Parse(s)
-	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != ""
 }
 
 // Publishable lists what is missing before the event can go public: a title,

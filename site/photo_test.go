@@ -52,6 +52,7 @@ func TestPhotographerNormalize(t *testing.T) {
 		{"no name", Photographer{Name: " "}, Photographer{}, ErrPhotographerName},
 		{"other scheme", Photographer{Name: "A", URL: "javascript:alert(1)"}, Photographer{Name: "A", URL: "javascript:alert(1)"}, ErrPhotographerURL},
 		{"no host", Photographer{Name: "A", URL: "https://"}, Photographer{Name: "A", URL: "https://"}, ErrPhotographerURL},
+		{"a port but no host", Photographer{Name: "A", URL: "https://:443/x"}, Photographer{Name: "A", URL: "https://:443/x"}, ErrPhotographerURL},
 		{"bare host", Photographer{Name: "A", URL: "anitasaga.no"}, Photographer{Name: "A", URL: "anitasaga.no"}, ErrPhotographerURL},
 	}
 	for _, tt := range tests {
