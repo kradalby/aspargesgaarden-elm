@@ -158,7 +158,7 @@ func (s *Server) toEvent(ctx context.Context, in eventInput, strict bool) (site.
 	e := site.Event{
 		Slug:       strings.TrimSpace(in.Slug),
 		Title:      strings.TrimSpace(in.Title),
-		Summary:    in.Summary,
+		Summary:    strings.TrimSpace(in.Summary),
 		BodyMD:     in.Body,
 		StartTime:  in.StartTime,
 		EndTime:    in.EndTime,

@@ -359,7 +359,8 @@ photos as references:
 - An edit never takes the description off a photo a published event shows,
   whichever event the form is: `alt_required` with that photo's field.
 - Text fields are stored as sent, except that the server trims surrounding
-  whitespace from `title`, `slug`, `ticketUrl`, `menuLabel` and `priceText`.
+  whitespace from `title`, `slug`, `summary`, `ticketUrl`, `menuLabel` and
+  `priceText`.
 
 ## Routes
 

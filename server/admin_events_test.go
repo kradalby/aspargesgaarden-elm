@@ -32,7 +32,7 @@ func ref(p site.Photo, alt string) map[string]any {
 // julemarked is the form for a complete event with its main photo.
 func julemarked(main site.Photo) map[string]any {
 	return map[string]any{
-		"version": 0, "slug": "", "title": " Julemarked 2026 ", "summary": "Velkommen til årets julemarked.",
+		"version": 0, "slug": "", "title": " Julemarked 2026 ", "summary": " Velkommen til årets julemarked.\n",
 		"body": "## Når og hvor\n\nI Låven.", "start": "2026-11-14", "startTime": "12:00",
 		"end": "2026-11-15", "endTime": "16:00", "extraDates": []string{}, "priceText": "Gratis",
 		"ticketUrl": "", "showInMenu": true, "menuLabel": "Julemarked", "cancelled": false,
@@ -50,6 +50,7 @@ func TestAdminEventLifecycle(t *testing.T) {
 	e := decode[eventJSON](t, rec)
 	require.Equal(t, "draft", e.Status)
 	require.Equal(t, "Julemarked 2026", e.Title, "trimmed")
+	require.Equal(t, "Velkommen til årets julemarked.", e.Summary, "trimmed: a blank one is none, and the page takes the body's")
 	require.Equal(t, "julemarked-2026", e.Slug)
 	require.Equal(t, "/arrangementer/2026/julemarked-2026", e.Path)
 	require.Equal(t, "https://aspargesgaarden.no/arrangementer/2026/julemarked-2026", e.URL)
