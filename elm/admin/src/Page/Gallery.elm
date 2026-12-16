@@ -170,7 +170,7 @@ update msg model =
             in
             saveOrder order
                 ( { model | announce = Text.movedTo (clamp 1 (List.length order) (i + d + 1)) }
-                , focus (Ui.moveId (i + d) d)
+                , focus (Ui.movedFocus (List.length order) (i + d) d)
                 )
 
         GotCurrent (Ok current) ->

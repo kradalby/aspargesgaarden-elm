@@ -16,6 +16,7 @@ module Ui exposing
     , liveRegion
     , modal
     , moveId
+    , movedFocus
     , notice
     , primaryButton
     , progress
@@ -364,6 +365,19 @@ moveId i delta =
         "flytt-senere-"
     )
         ++ String.fromInt i
+
+
+{-| The move button to focus once an item of n has moved by delta to j:
+the one it moved with, or at either end, where that one is disabled, the
+other, so a second press never moves another item back.
+-}
+movedFocus : Int -> Int -> Int -> String
+movedFocus n j delta =
+    if j + delta < 0 || j + delta >= n then
+        moveId j -delta
+
+    else
+        moveId j delta
 
 
 

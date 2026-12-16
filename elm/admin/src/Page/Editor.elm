@@ -317,7 +317,7 @@ update msg model =
                     edit (\form -> { form | extraPhotos = Form.move i d form.extraPhotos }) model
             in
             ( { m | announce = Text.movedTo (clamp 1 (List.length model.form.extraPhotos) (i + d + 1)) }
-            , Cmd.batch [ cmd, focus (Ui.moveId (i + d) d) ]
+            , Cmd.batch [ cmd, focus (Ui.movedFocus (List.length model.form.extraPhotos) (i + d) d) ]
             , out
             )
 

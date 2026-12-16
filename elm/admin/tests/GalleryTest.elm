@@ -10,6 +10,7 @@ import Photos
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
 import Test.Html.Selector as Selector
+import Ui
 
 
 loaded : List Int -> Gallery.Model
@@ -49,6 +50,10 @@ suite =
             , test "her removal keeps another admin's move and addition" <|
                 \_ -> Gallery.merge { mine = [ 1, 3 ], known = [ 1, 2, 3 ], server = [ 3, 9, 2, 1 ] } |> Expect.equal [ 3, 9, 1 ]
             ]
+        , test "a photo moved to either end keeps focus on a button it can still use" <|
+            \_ ->
+                [ Ui.movedFocus 3 0 -1, Ui.movedFocus 3 2 1, Ui.movedFocus 3 1 -1 ]
+                    |> Expect.equal [ "flytt-senere-0", "flytt-tidligere-2", "flytt-tidligere-1" ]
         , describe "order saves"
             [ test "a second move waits for the save that is out" <|
                 \_ ->

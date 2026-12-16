@@ -1004,6 +1004,20 @@ test("gallery: several uploads, order, alt text, and a photo in use", async ({
   await expect(
     page.getByRole("button", { name: "Flytt bilde 2 tidligere" }),
   ).toBeFocused();
+  // At the first place "earlier" is disabled: focus takes "later", so a
+  // second press moves the same photo back, never another one.
+  await page.keyboard.press("Space");
+  await expect(
+    page.getByRole("button", { name: "Flytt bilde 1 senere" }),
+  ).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(
+    page.getByRole("button", { name: "Flytt bilde 2 senere" }),
+  ).toBeFocused();
+  await expect(page.locator("[data-photo]").nth(1)).toHaveAttribute(
+    "data-photo",
+    String(newId),
+  );
 
   // The kursholder photo is used by an event: explain, and offer the gentle way.
   await page.getByRole("button", { name: "Slett bilde 3" }).click();
