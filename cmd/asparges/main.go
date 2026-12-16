@@ -166,7 +166,7 @@ var (
 func (c serveConfig) validate() error {
 	u, err := url.Parse(c.baseURL)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" ||
-		u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.User != nil {
+		u.Path != "" || strings.ContainsAny(c.baseURL, "?#") || u.User != nil {
 		return fmt.Errorf("%w: %q", errBaseURL, c.baseURL)
 	}
 

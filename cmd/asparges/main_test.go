@@ -145,6 +145,8 @@ func TestServeConfigValidate(t *testing.T) {
 		{name: "base-no-scheme", baseURL: "aspargesgaarden.no", listen: "127.0.0.1:8090", wantErr: errBaseURL},
 		{name: "base-ftp", baseURL: "ftp://aspargesgaarden.no", listen: "127.0.0.1:8090", wantErr: errBaseURL},
 		{name: "base-query", baseURL: "https://aspargesgaarden.no?x=1", listen: "127.0.0.1:8090", wantErr: errBaseURL},
+		{name: "base-empty-query", baseURL: "https://aspargesgaarden.no?", listen: "127.0.0.1:8090", wantErr: errBaseURL},
+		{name: "base-empty-fragment", baseURL: "https://aspargesgaarden.no#", listen: "127.0.0.1:8090", wantErr: errBaseURL},
 	}
 
 	for _, tt := range tests {
