@@ -370,6 +370,12 @@ suite =
                         |> .crop
                         |> Maybe.map (\c -> ( c.rects, c.saving ))
                         |> Expect.equal (Maybe.map (\c -> ( c.rects, True )) sent.crop)
+            , test "a moved frame not yet applied counts as unsaved" <|
+                \_ ->
+                    withMain 1300 900
+                        |> step OpenCrop
+                        |> (\m -> ( Editor.isDirty m, Editor.isDirty (step (CropNudge 1 0) m) ))
+                        |> Expect.equal ( False, True )
             , test "«Bruk» with nothing moved closes without saving" <|
                 \_ -> withMain 1300 900 |> step OpenCrop |> step SaveCrop |> .crop |> Expect.equal Nothing
             , test "does not open for a photo too small for every crop" <|

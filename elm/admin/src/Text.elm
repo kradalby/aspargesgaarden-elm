@@ -14,6 +14,7 @@ module Text exposing
     , photoConflictChoice
     , photoConflictTitle
     , photoFailure
+    , photoRemovedElsewhere
     , photoWordsUnsaved
     , problem
     , sharp
@@ -365,6 +366,13 @@ photoWordsUnsaved =
 photoChanged : String
 photoChanged =
     "Noen andre har endret bildet mens du skrev. Trykk «Bruk min» for å lagre det du skrev over deres. Trykk «Bruk deres» for å se det de skrev."
+
+
+{-| In the gallery, when someone else took out a photo she had changed.
+-}
+photoRemovedElsewhere : String
+photoRemovedElsewhere =
+    "Noen andre har tatt et bilde du endret, ut av galleriet. Det du skrev om det, er ikke lagret."
 
 
 photoConflictTitle : String

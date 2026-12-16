@@ -234,6 +234,40 @@ suite =
                         |> step (PhotoSaved 1 (Ok (Fixture.photoWith { id = 1, width = 1300, height = 900, alt = "Hagen i juni", photographer = Nothing, state = "ready" })))
                         |> Gallery.isDirty
                         |> Expect.equal False
+            , test "a save still out counts as unsaved, even with the words typed back" <|
+                \_ ->
+                    loaded [ 1 ]
+                        |> step (SetAlt 1 "Ny")
+                        |> step (SavePhoto 1)
+                        |> step (SetAlt 1 "Bilde 1")
+                        |> Gallery.isDirty
+                        |> Expect.equal True
+            , test "a photo she deleted leaves nothing unsaved" <|
+                \_ ->
+                    loaded [ 1, 2 ]
+                        |> step (SetAlt 2 "Ny")
+                        |> step (AskDelete 2)
+                        |> step ConfirmDelete
+                        |> step (Deleted 2 (Ok ()))
+                        |> Gallery.isDirty
+                        |> Expect.equal False
+            , test "a photo she took out leaves nothing unsaved" <|
+                \_ ->
+                    loaded [ 1, 2 ]
+                        |> step (SetAlt 2 "Ny")
+                        |> step (RemoveFromGallery 2)
+                        |> step (GotCurrent (Ok (List.map Fixture.photo [ 1, 2 ])))
+                        |> step (OrderSaved (Ok [ Fixture.photo 1 ]))
+                        |> Gallery.isDirty
+                        |> Expect.equal False
+            , test "a photo someone else took out drops her change to it, and says so" <|
+                \_ ->
+                    loaded [ 1, 2, 3 ]
+                        |> step (SetAlt 3 "Ny")
+                        |> step (Move 0 1)
+                        |> step (GotCurrent (Ok (List.map Fixture.photo [ 1, 2 ])))
+                        |> (\m -> ( String.contains "tatt et bilde du endret" m.announce, m |> step (OrderSaved (Ok (List.map Fixture.photo [ 2, 1 ]))) |> Gallery.isDirty ))
+                        |> Expect.equal ( True, False )
             ]
         , test "a photo deleted elsewhere is no longer followed" <|
             \_ ->

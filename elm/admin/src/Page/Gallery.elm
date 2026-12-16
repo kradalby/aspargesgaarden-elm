@@ -113,6 +113,9 @@ isDirty model =
         || model.orderSave
         /= Idle
         || Photos.unsaved model.photos
+        -- A save still out may meet a conflict, or be followed by what she
+        -- typed meanwhile; leaving would lose either.
+        || List.any (\s -> s == Saving False || s == Saving True) (Dict.values model.saves)
         || List.any (\( id, alt ) -> Just (String.trim alt) /= Maybe.map .alt (Photos.get id model.photos)) (Dict.toList model.alts)
         || List.any (\( id, c ) -> Just (String.trim c) /= Maybe.map .caption (Photos.get id model.photos)) (Dict.toList model.captions)
         || List.any (\( id, ph ) -> Just ph /= Maybe.map storedCredit (Photos.get id model.photos)) (Dict.toList model.credits)
@@ -178,17 +181,27 @@ update msg model =
                 order =
                     merge { mine = model.order, known = model.savedOrder, server = ids }
 
-                photos =
-                    List.foldl Photos.remove (Photos.add current model.photos) (List.filter (\id -> not (List.member id order)) model.order)
+                gone =
+                    List.filter (\id -> not (List.member id order)) model.order
+
+                m =
+                    List.foldl forget { model | photos = List.foldl Photos.remove (Photos.add current model.photos) gone } gone
+                        |> (\x ->
+                                if List.any (\id -> pending id model) gone then
+                                    { x | announce = Text.photoRemovedElsewhere }
+
+                                else
+                                    x
+                           )
             in
             if order == ids then
-                ( { model | order = order, savedOrder = ids, orderSave = Idle, photos = photos }, Cmd.none )
+                ( { m | order = order, savedOrder = ids, orderSave = Idle }, Cmd.none )
 
             else
                 -- Her order now holds what this read showed, so the next
                 -- merge starts from it: a photo added since and then taken
                 -- out elsewhere must not come back as hers.
-                ( { model | order = order, savedOrder = ids, orderSave = Writing, photos = photos }, Api.setGallery { order = order, seen = ids } OrderSaved )
+                ( { m | order = order, savedOrder = ids, orderSave = Writing }, Api.setGallery { order = order, seen = ids } OrderSaved )
 
         GotCurrent (Err e) ->
             ( { model | orderSave = Idle, orderFailed = Just e }, Cmd.none )
@@ -318,7 +331,11 @@ update msg model =
                     ( model, Cmd.none )
 
         Deleted id (Ok ()) ->
-            ( { model
+            let
+                m =
+                    forget id model
+            in
+            ( { m
                 | delete = Nothing
                 , order = List.filter ((/=) id) model.order
                 , savedOrder = List.filter ((/=) id) model.savedOrder
@@ -335,8 +352,12 @@ update msg model =
             ( { model | delete = Just { id = id, state = DeleteFailed e } }, Cmd.none )
 
         RemoveFromGallery id ->
+            let
+                m =
+                    forget id model
+            in
             saveOrder (List.filter ((/=) id) model.order)
-                ( { model | delete = Nothing, announce = "Bildet er tatt ut av galleriet." }, focus "legg-til-bilder" )
+                ( { m | delete = Nothing, announce = "Bildet er tatt ut av galleriet." }, focus "legg-til-bilder" )
 
         CloseDelete ->
             ( { model | delete = Nothing }
@@ -498,6 +519,25 @@ started id model =
 
         _ ->
             model
+
+
+{-| A photo whose card is gone: what she changed on it has nowhere to be
+saved or undone, so it must not keep the page unsaved.
+-}
+forget : Int -> Model -> Model
+forget id model =
+    { model
+        | alts = Dict.remove id model.alts
+        , captions = Dict.remove id model.captions
+        , credits = Dict.remove id model.credits
+        , bases = Dict.remove id model.bases
+        , saves = Dict.remove id model.saves
+    }
+
+
+pending : Int -> Model -> Bool
+pending id model =
+    Dict.member id model.alts || Dict.member id model.captions || Dict.member id model.credits
 
 
 focus : String -> Cmd Msg

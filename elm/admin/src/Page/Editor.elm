@@ -146,11 +146,11 @@ eventId =
     .id
 
 
-{-| Unsaved typing, or a photo that leaving would lose.
+{-| Unsaved typing, a photo or a moved crop that leaving would lose.
 -}
 isDirty : Model -> Bool
 isDirty model =
-    model.form /= model.saved || Photos.unsaved model.photos
+    model.form /= model.saved || Photos.unsaved model.photos || Maybe.map (\c -> c.rects /= c.opened) model.crop == Just True
 
 
 status : Model -> String
