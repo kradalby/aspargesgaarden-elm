@@ -280,8 +280,9 @@ afterSave { sent, current, stored } =
 {-| Her photos over stored ones, where base is what her words were made
 from. A photo whose words are still base's takes stored's, someone else's
 change included. One she changed keeps her words, and moves to stored's
-version only while stored still has base's words; otherwise its save meets
-the other change as a conflict instead of writing over it.
+version only while stored still has base's words and base is at hers: after
+a keep mine, base is theirs, not what her words were made from. Otherwise
+her save meets the other change as a conflict instead of writing over it.
 -}
 rebasePhotos : { base : Form, stored : Form } -> Form -> Form
 rebasePhotos { base, stored } =
@@ -299,7 +300,7 @@ rebasePhotos { base, stored } =
                     if words r == words b then
                         s
 
-                    else if words s == words b then
+                    else if words s == words b && b.version == r.version then
                         { r | version = s.version }
 
                     else

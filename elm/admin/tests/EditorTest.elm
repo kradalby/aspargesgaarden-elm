@@ -123,6 +123,28 @@ suite =
                         |> step KeepMine
                         |> (\m -> m.form.mainPhoto |> Maybe.map (\r -> ( r.alt, r.version )))
                         |> Expect.equal (Just ( "Min tekst", 1 ))
+            , test "keeping hers twice still leaves her photo words at the version they were made from" <|
+                \_ ->
+                    withMain 1300 900
+                        |> step (SetAlt 2 "Min tekst")
+                        |> step (Run SaveDraft)
+                        |> step (Saved SaveDraft (Err (Api.Conflict (Just { mainEvent | version = 2, mainPhoto = Just changedPhoto }) [])))
+                        |> step KeepMine
+                        |> step (Saved SaveDraft (Err (Api.Conflict (Just { mainEvent | version = 3, mainPhoto = Just changedPhoto }) [])))
+                        |> step KeepMine
+                        |> (\m -> m.form.mainPhoto |> Maybe.map (\r -> ( r.alt, r.version )))
+                        |> Expect.equal (Just ( "Min tekst", 1 ))
+            , test "keeping hers, then hiding, leaves her photo words at the version they were made from" <|
+                \_ ->
+                    withMain 1300 900
+                        |> step (Done Publish (Ok (published { mainEvent | version = 2 })))
+                        |> step (SetAlt 2 "Min tekst")
+                        |> step (Run Unpublish)
+                        |> step (Done Unpublish (Err (Api.Conflict (Just (published { mainEvent | version = 3, mainPhoto = Just changedPhoto })) [])))
+                        |> step KeepMine
+                        |> step (Done Unpublish (Ok { mainEvent | version = 4, mainPhoto = Just changedPhoto }))
+                        |> (\m -> ( m.busy, m.form.mainPhoto |> Maybe.map (\r -> ( r.alt, r.version )) ))
+                        |> Expect.equal ( Just SaveDraft, Just ( "Min tekst", 1 ) )
             , test "taking theirs loads it" <|
                 \_ ->
                     loaded
