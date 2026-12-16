@@ -200,7 +200,8 @@ func (f *Feed) load() {
 		return
 	}
 
-	switch age := f.cfg.Now().Sub(c.Read); {
+	now := f.cfg.Now()
+	switch age := now.Sub(c.Read); {
 	case c.Source != source(f.cfg.URL) || age < 0:
 		f.cfg.Log.Error("calendar: the last copy is of another feed, or read in the future", "path", f.cfg.Path, "read", c.Read)
 		return
@@ -216,7 +217,9 @@ func (f *Feed) load() {
 		return
 	}
 
-	f.days, f.read = days, c.Read
+	// The same wall time, with now's monotonic reading: a decoded time has
+	// none, so a clock set back would make the copy younger.
+	f.days, f.read = days, now.Add(-now.Sub(c.Read))
 	metricEvents.Set(float64(bookings))
 }
 
