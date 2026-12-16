@@ -790,21 +790,21 @@ litestream and the backups.
    ```bash
    ( set -euo pipefail; trap 'echo "stopped at: $BASH_COMMAND" >&2' ERR
      test -f "$a/installed"   # step 4 ran to its end
-     systemctl start asparges litestream
-   )
-   ```
-
-   Start the backups once the service has the database open, so the first
-   snapshot, run as root, finds the `-wal` and `-shm` the service made; a
-   root-owned pair would keep the service from writing:
-
-   ```bash
-   ( set -euo pipefail; trap 'echo "stopped at: $BASH_COMMAND" >&2' ERR
-     test -f "$a/installed"
+     addr=$(systemctl show -p ExecStart --value asparges | grep -o -- '--listen-addr=[^ ;]*' | cut -d= -f2)
+     systemctl start asparges
+     n=0
+     until curl -fs -o /dev/null "http://$addr/"; do
+       n=$((n + 1))
+       if [ $n = 60 ]; then
+         echo "stopped: no answer on $addr in a minute: journalctl -u asparges -n 50 says why" >&2; exit 1
+       fi
+       sleep 1
+     done
      test -e /var/lib/asparges/asparges.db-wal
      test -e /var/lib/asparges/asparges.db-shm
-     systemctl start sqlite-backup-asparges.db.timer \
+     systemctl start litestream sqlite-backup-asparges.db.timer \
        restic-backups-tjoda.timer restic-backups-ldn.timer restic-backups-jotta.timer
+     touch $a/done
    )
    ```
 
