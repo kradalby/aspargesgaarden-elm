@@ -145,8 +145,9 @@ The photo fields of an event are `mainPhoto`, `extraPhotos` and `poster`.
   the public pages draw the kind in, so the narrowest picture that is sharp
   on every screen (`images.Kind.SharpWidth`). Both are the same for every
   photo; the app takes them from here instead of knowing them. `soft`: what
-  the pages draw for the kind now — its stored crop, or the whole photo where
-  it has none (or one under `minWidth`) — is narrower than `sharpWidth`.
+  the pages draw for the kind now — its stored crop (one under `minWidth` or
+  off the shape is cut from inside itself), or the centred one where it has
+  none, never the whole photo — is narrower than `sharpWidth`.
   `share` without a crop is never soft: the link preview then uses the
   banner. Soft never blocks anything; the app warns (for `full`: the photo is
   only shown smaller when opened large).

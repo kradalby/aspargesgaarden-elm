@@ -66,20 +66,14 @@ type qualityJSON struct {
 	Soft       bool `json:"soft"`
 }
 
-// quality judges what the public pages draw for each kind, as pages'
-// photoRef picks it: the kind's crop (images cuts a centred one where none
-// was chosen), or the whole photo where it has no variants.
-// Share has no such stand-in (the link preview uses the banner), so without
-// a crop it is never soft.
+// quality judges what the public pages draw for each kind: the kind's crop,
+// or a centred one where none was chosen. Without a share crop the link
+// preview uses the banner, so a missing share image is never soft.
 func quality(p site.Photo) map[string]qualityJSON {
 	out := map[string]qualityJSON{}
 
 	for _, k := range []images.Kind{images.Card, images.Banner, images.Share, images.Full} {
 		ref, err := images.RefFor(p.Image(), k)
-		if err != nil && k != images.Share {
-			ref, err = images.RefFor(p.Image(), images.Full)
-		}
-
 		out[string(k)] = qualityJSON{MinWidth: k.MinWidth(), SharpWidth: k.SharpWidth(), Soft: err == nil && k.Soft(ref.Width)}
 	}
 

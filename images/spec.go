@@ -34,9 +34,14 @@ const topSlack = 1.1
 
 // rungs are the widths a crop w pixels wide is cut into: the ladder's steps
 // up to w, never upscaling, and w itself on top when it lies between steps,
-// so the sharpest file is always the crop's own pixels. Adding a top rung
-// never renames or changes another file.
+// so the sharpest file is always the crop's own pixels. A crop narrower than
+// the first step gets w alone: soft, but the crop. Adding a top rung never
+// renames or changes another file.
 func rungs(w int) []int {
+	if w < widths[0] {
+		return []int{w}
+	}
+
 	var out []int
 	for _, r := range widths {
 		if r <= w {

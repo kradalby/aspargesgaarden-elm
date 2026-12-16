@@ -300,7 +300,8 @@ func TestAdminPhotoQualityNeverBlocks(t *testing.T) {
 
 	page := a.get(t, e.Path)
 	require.Equal(t, http.StatusOK, page.Code)
-	require.Contains(t, page.Body.String(), "/full-", "the banner under the floor is drawn as the whole photo, as before")
+	require.Contains(t, page.Body.String(), "/banner-", "the banner under the floor is drawn, soft")
+	require.NotContains(t, page.Body.String(), "/full-", "never the whole photo in its place")
 	require.Contains(t, a.get(t, "/arrangementer").Body.String(), "/card-", "the soft card is drawn")
 }
 

@@ -34,16 +34,11 @@ type Site struct {
 	Preview bool
 }
 
-// photoRef is what ui.Picture needs to show an uploaded photo as kind. A
-// photo with no variants of that kind (a stored crop today's rules refuse)
-// is shown whole rather than not at all; Intake refuses photos too small
-// for that.
+// photoRef is what ui.Picture needs to show an uploaded photo as kind. It
+// is never the whole photo in place of a crop: a photo with no variants of
+// kind (a line of pixels, a crop outside the photo) gets the zero Ref.
 func photoRef(p site.Photo, kind images.Kind) images.Ref {
-	ref, err := images.RefFor(p.Image(), kind)
-	if err != nil {
-		ref, _ = images.RefFor(p.Image(), images.Full)
-	}
-
+	ref, _ := images.RefFor(p.Image(), kind)
 	return ref
 }
 

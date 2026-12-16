@@ -60,8 +60,8 @@ func (k Kind) height(r Rect, w int) int {
 }
 
 // groups lists the variants a photo should have, Full first because the
-// admin preview shows it. A stored crop that no longer validates is skipped
-// rather than built wrong; the admin must set it again.
+// admin preview shows it; without Full, none. A kind never shows more of the
+// photo than its crop.
 func groups(p Photo) []group {
 	if !shaRE.MatchString(p.SHA256) {
 		return nil
@@ -80,8 +80,18 @@ func groups(p Photo) []group {
 		switch {
 		case k == Full:
 			r, err = DefaultCrop(Full, p.Width, p.Height)
+			if err != nil {
+				return nil
+			}
 		case ok:
 			r, err = stored, ValidateCrop(k, p.Width, p.Height, stored)
+			if err != nil && k != Share && stored.Within(p.Width, p.Height) {
+				// A crop older rules allowed, too narrow or a little off the
+				// shape: the shape cut from inside it, soft. Share is cut at
+				// its fixed size, which a narrow crop would overflow.
+				r, err = CentredCrop(k, stored.W, stored.H), nil
+				r.X, r.Y = r.X+stored.X, r.Y+stored.Y
+			}
 		case k == Share:
 			// Fixed size, never upscaled: no crop, no share image.
 			continue
@@ -102,8 +112,8 @@ func groups(p Photo) []group {
 			ws, fs = []int{shareWidth}, []Format{JPEG}
 		}
 
-		// Every format must exist at every width a page offers.
-		ws = slices.DeleteFunc(ws, func(w int) bool { return k.height(r, w) > maxSide })
+		// Every format must exist at every width a page offers, and have a row.
+		ws = slices.DeleteFunc(ws, func(w int) bool { h := k.height(r, w); return h > maxSide || h < 1 })
 
 		id := p.Key.id(p.SHA256, k, r) // a hash: once per group, not per file
 		for _, f := range fs {

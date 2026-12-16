@@ -206,6 +206,30 @@ func TestBuildSizes(t *testing.T) {
 	}
 }
 
+// A crop under the ladder's first step is the crop at its own pixels: the
+// magenta marker on top, the grey under it, nothing of the frame around.
+func TestBuildNarrowCrop(t *testing.T) {
+	t.Parallel()
+	v := newTestVips(t)
+	crop := Rect{X: 800, Y: 240, W: 160, H: 200}
+	p, orig := photoFromFixture(t, v, "upright.jpg", map[Kind]Rect{Card: crop})
+
+	out := t.TempDir()
+	files := buildAll(t, v, p, orig, out, Card)
+	require.Len(t, files, len(formats))
+
+	for _, f := range files {
+		w, h := dims(t, f)
+		require.Equal(t, [2]int{160, 200}, [2]int{w, h}, f)
+
+		img := look(t, f)
+		require.InDelta(t, 255, int(at(img, 80, 40).R), 12, f)
+		require.InDelta(t, 255, int(at(img, 80, 40).B), 12, f)
+		require.InDelta(t, 0, int(at(img, 80, 40).G), 12, f)
+		require.Less(t, int(at(img, 80, 190).B), 160, f)
+	}
+}
+
 // A photo taller than WebP and AVIF allow at its own width still gets every
 // size it lists, in every format.
 func TestBuildTall(t *testing.T) {

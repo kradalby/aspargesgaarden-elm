@@ -374,8 +374,8 @@ func TestAdminPhotoQuality(t *testing.T) {
 	large := a.storedPhoto(t, 'a') // 1600×1200
 	_, err = a.store.SetCrops(t.Context(), large.ID, map[images.Kind]images.Rect{
 		images.Card: {X: 0, Y: 0, W: 600, H: 750},
-		// Under the floor, as an old import may have it: the pages skip it
-		// and draw the whole photo, which is sharp.
+		// Under the floor, as an old import may have it: the pages draw it,
+		// soft.
 		images.Banner: {X: 0, Y: 0, W: 700, H: 394},
 		images.Share:  {X: 0, Y: 0, W: 1600, H: 840},
 	})
@@ -388,7 +388,7 @@ func TestAdminPhotoQuality(t *testing.T) {
 	}{
 		// The banner is the whole photo, 768 wide; there is no share image.
 		{"a photo sent on Messenger", small, map[string]bool{"card": false, "banner": true, "share": false, "full": true}},
-		{"a soft card", large, map[string]bool{"card": true, "banner": false, "share": false, "full": false}},
+		{"a soft card and banner", large, map[string]bool{"card": true, "banner": true, "share": false, "full": false}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

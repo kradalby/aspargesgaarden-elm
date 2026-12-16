@@ -156,6 +156,7 @@ func TestRungs(t *testing.T) {
 		crop int
 		want []int
 	}{
+		{400, []int{400}}, // under the first step: the crop alone
 		{480, []int{480}},
 		{500, []int{480}},             // within topSlack of 480
 		{768, []int{480, 768}},        // the old site's small originals
@@ -212,6 +213,42 @@ func TestGroupsSkipBadCrops(t *testing.T) {
 	}
 
 	require.Equal(t, []Kind{Full, Card}, got)
+}
+
+// A crop older rules allowed, too narrow or a little off the shape, is cut
+// from inside itself: soft, never more of the photo than the admin chose.
+func TestGroupsCutOldCropsInside(t *testing.T) {
+	narrow := Rect{X: 100, Y: 50, W: 704, H: 396} // under Banner's 800
+	tall := Rect{X: 10, Y: 10, W: 600, H: 700}    // 4:5 is 600×750
+	p := Photo{SHA256: testSHA, Width: 1000, Height: 800, Crops: map[Kind]Rect{Banner: narrow, Card: tall}}
+
+	got := map[Kind]Rect{}
+	for _, g := range groups(p) {
+		got[g.kind] = g.rect
+	}
+
+	require.Equal(t, narrow, got[Banner])
+	require.Equal(t, Rect{X: 30, Y: 10, W: 560, H: 700}, got[Card])
+
+	ref, err := RefFor(p, Banner)
+	require.NoError(t, err)
+	require.Equal(t, [2]int{704, 396}, [2]int{ref.Width, ref.Height})
+}
+
+// A crop narrower than the ladder's first step is built at its own width,
+// not swapped for the whole photo.
+func TestRefForNarrowCrop(t *testing.T) {
+	p := Photo{SHA256: testSHA, Width: 1200, Height: 500}
+
+	ref, err := RefFor(p, Card)
+	require.NoError(t, err)
+	require.Equal(t, [2]int{400, 500}, [2]int{ref.Width, ref.Height})
+	require.Len(t, ref.Variants, len(formats))
+	require.True(t, Card.Soft(ref.Width))
+
+	// A photo too thin to cut the shape from has no such kind at all.
+	_, err = RefFor(Photo{SHA256: testSHA, Width: 1200, Height: 1}, Banner)
+	require.ErrorIs(t, err, ErrNotFound)
 }
 
 func TestRefFor(t *testing.T) {

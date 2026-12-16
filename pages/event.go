@@ -30,7 +30,9 @@ func Event(s Site, e site.Event, now time.Time) *elem.Element {
 	}
 
 	if p := e.MainPhoto; p != nil {
-		kids = append(kids, ui.EventBanner(photoRef(*p, images.Banner), altOf(*p), credit(p.Photographer)))
+		if ref := photoRef(*p, images.Banner); len(ref.Variants) > 0 {
+			kids = append(kids, ui.EventBanner(ref, altOf(*p), credit(p.Photographer)))
+		}
 	}
 
 	facts := ui.EventFactsProps{DateLabel: e.DateLabel(), DateLine: e.DateLine(), Price: e.PriceText}
