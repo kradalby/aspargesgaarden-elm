@@ -1,6 +1,7 @@
 package booking
 
 import (
+	"bytes"
 	"os"
 	"slices"
 	"strings"
@@ -395,4 +396,20 @@ func TestDST(t *testing.T) {
 		takenIn(t, feed("DTSTART;TZID=Europe/Oslo:20271030T053000\nDURATION:P1D")))
 	assert.Equal(t, []string{"2027-10-30"},
 		takenIn(t, feed("DTSTART;TZID=Europe/Oslo:20271030T053000\nDURATION:PT24H")))
+}
+
+// The reader refuses what it cannot read; it must never panic on it. Feed
+// refuses a panic too, but a fuzz run finds the input that set it off.
+func FuzzParse(f *testing.F) {
+	for _, name := range []string{"testdata/google.ics", "testdata/google-repeats.ics"} {
+		b, err := os.ReadFile(name)
+		require.NoError(f, err)
+		f.Add(b)
+	}
+
+	f.Fuzz(func(_ *testing.T, b []byte) {
+		if spans, _, err := parse(bytes.NewReader(b), lo, hi); err == nil {
+			taken(spans, day("2026-01-01"), day("2028-12-31"))
+		}
+	})
 }

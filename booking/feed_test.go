@@ -341,3 +341,22 @@ func TestFeedTimesOut(t *testing.T) {
 	_, err := f.refresh(context.Background())
 	require.Error(t, err)
 }
+
+// A fault in the reader is a refused read: the days kept stay, and the
+// panic's words reach the log.
+func TestReaderPanicIsARefusal(t *testing.T) {
+	tf := newTestFeed(t)
+	tf.read()
+
+	// The reader asks the clock first: a clock that panics stands in for a
+	// fault no known feed sets off.
+	now := tf.cfg.Now
+	tf.cfg.Now = func() time.Time { panic("boom") }
+	result, err := tf.refresh(t.Context())
+	tf.cfg.Now = now
+
+	require.Equal(t, resultRefused, result)
+	require.ErrorIs(t, err, errPanic)
+	require.ErrorContains(t, err, "boom")
+	require.Len(t, tf.days, 3)
+}

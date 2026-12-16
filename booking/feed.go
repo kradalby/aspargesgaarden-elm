@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -105,6 +106,7 @@ func register[C prometheus.Collector](c C) C {
 var (
 	errStatus = errors.New("calendar feed answered")
 	errEmpty  = errors.New("the calendar has no bookings at all: more likely a sharing change or a fault than every booking gone")
+	errPanic  = errors.New("the calendar reader failed on this feed")
 )
 
 // Config configures a Feed.
@@ -412,7 +414,15 @@ func (f *Feed) fetch(ctx context.Context) ([]byte, error) {
 // end of four years ahead (the feed holds the past too, and nothing is
 // booked further out), and counts its bookings. A calendar without any is
 // refused.
-func (f *Feed) parse(body []byte) (Days, int, error) {
+func (f *Feed) parse(body []byte) (days Days, bookings int, err error) {
+	// A fault in the reader refuses the feed like any doubt: a panic would
+	// stop the site, and its restart would read the same feed again.
+	defer func() {
+		if p := recover(); p != nil {
+			days, bookings, err = nil, 0, fmt.Errorf("%w: %v\n%s", errPanic, p, debug.Stack())
+		}
+	}()
+
 	y := site.Today(f.cfg.Now()).Year
 	first, last := site.Date{Year: y - 1, Month: time.January, Day: 1}, site.Date{Year: y + 4, Month: time.December, Day: 31}
 
