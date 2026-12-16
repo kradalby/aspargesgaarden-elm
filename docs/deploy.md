@@ -579,11 +579,12 @@ litestream and the backups.
 
    It prints `this attempt: /var/lib/asparges-restore-…`. Nothing after
    `this attempt:` means it stopped, and the blocks below refuse to run.
-   In a new shell, set `a` again to the newest attempt, unless that one is
-   done (an earlier restore, when this step 1 stopped before its folder):
+   In a new shell, set `a` again to the exact path it printed: another
+   attempt's folder may hold marks for a database this one never checked.
+   If it printed none, paste step 1 again.
 
    ```bash
-   a=$(ls -d /var/lib/asparges-restore-* | tail -n 1)
+   a=/var/lib/asparges-restore-YYYYMMDD-HHMMSS-XXXX
    if [ -e "$a/done" ]; then echo "$a is done: take a new attempt from step 1"; a=; fi
    echo "this attempt: $a"
    ```
