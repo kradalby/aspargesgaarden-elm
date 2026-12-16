@@ -146,6 +146,19 @@ suite =
                         |> step (PhotoSaved 1 (Ok { saved | version = 2 }))
                         |> (\m -> ( Dict.get 1 m.saves, Photos.get 1 m.photos |> Maybe.map .version ))
                         |> Expect.equal ( Just (Saving False), Just 2 )
+            , test "an answer does not say saved while a later field is still unsent" <|
+                \_ ->
+                    let
+                        saved =
+                            Fixture.photoWith { id = 1, width = 1300, height = 900, alt = "Hagen", photographer = Nothing, state = "ready" }
+                    in
+                    loaded [ 1 ]
+                        |> step (SetAlt 1 "Hagen")
+                        |> step (SavePhoto 1)
+                        |> step (SetCaption 1 "Juni")
+                        |> step (PhotoSaved 1 (Ok { saved | version = 2 }))
+                        |> (\m -> ( Dict.get 1 m.saves, m.announce, Gallery.isDirty m ))
+                        |> Expect.equal ( Nothing, "", True )
             , test "someone else's change keeps what she typed, over their photo" <|
                 \_ ->
                     let

@@ -281,6 +281,11 @@ update msg model =
                         if Dict.get id model.saves == Just (Saving True) then
                             savePhoto id m
 
+                        else if pending id m then
+                            -- Typed while it was out and not sent yet: that
+                            -- is not saved, so the card must not say so.
+                            ( { m | saves = Dict.remove id m.saves, announce = "" }, Cmd.none )
+
                         else
                             ( m, Cmd.none )
                    )
