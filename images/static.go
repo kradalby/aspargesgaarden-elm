@@ -60,6 +60,11 @@ func BuildStatic(ctx context.Context, src, out, urlPrefix string) (map[string]Re
 			continue
 		}
 
+		// It could lead into the output, which the prune below empties.
+		if e.Type()&fs.ModeSymlink != 0 {
+			return nil, fmt.Errorf("master %s is a link: copy the file in", e.Name())
+		}
+
 		name := strings.TrimSuffix(e.Name(), filepath.Ext(e.Name()))
 		if _, dup := refs[name]; dup {
 			return nil, fmt.Errorf("two masters are named %q", name)

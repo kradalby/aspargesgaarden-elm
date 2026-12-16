@@ -50,6 +50,14 @@ func TestBuildStaticSparesMasters(t *testing.T) {
 		require.ErrorContains(t, err, "inside the output", "%v", tt)
 		require.FileExists(t, filepath.Join(src, "forside.jpg"))
 	}
+
+	// Or a master that is a link to a file in the output.
+	other := t.TempDir()
+	require.NoError(t, os.Symlink(filepath.Join(src, "forside.jpg"), filepath.Join(other, "forside.jpg")))
+
+	_, err := BuildStatic(context.Background(), other, out, "/static/photos/")
+	require.ErrorContains(t, err, "is a link")
+	require.FileExists(t, filepath.Join(src, "forside.jpg"))
 }
 
 func TestBuildStatic(t *testing.T) {
