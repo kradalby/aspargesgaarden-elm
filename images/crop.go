@@ -62,8 +62,8 @@ func (k Kind) SharpWidth() int {
 func (k Kind) Soft(w int) bool { return w < k.SharpWidth() }
 
 // The cropper rounds to whole pixels, so a crop may miss the exact ratio. The
-// pipeline cuts a window of the exact ratio from it, so the slack only
-// decides how much of the edge is lost, never stretches the picture.
+// pipeline cuts the shape from inside it (groups), so the slack only decides
+// how much of the edge is lost, never stretches the picture or adds to it.
 const (
 	aspectSlack   = 0.01
 	aspectSlackPx = 2
@@ -87,14 +87,9 @@ func ValidateCrop(k Kind, w, h int, r Rect) error {
 		return fmt.Errorf("%w: %dx%d for %s", ErrCropAspect, r.W, r.H, k)
 	}
 
-	// The exact-ratio window can be the slack taller than the crop; it must
-	// still fit the photo.
-	if int(math.Round(want)) > h {
-		return fmt.Errorf("%w: a %s %d wide needs %.0f rows, the photo has %d", ErrCropOutside, k, r.W, want, h)
-	}
-
-	if r.W < k.MinWidth() {
-		return fmt.Errorf("%w: %s needs a crop at least %d pixels wide, got %d", ErrTooSmall, k, k.MinWidth(), r.W)
+	// What the pages show is the shape cut from inside the crop.
+	if cw := CentredCrop(k, r.W, r.H).W; cw < k.MinWidth() {
+		return fmt.Errorf("%w: %s needs a crop at least %d pixels wide, got %d", ErrTooSmall, k, k.MinWidth(), cw)
 	}
 
 	return nil

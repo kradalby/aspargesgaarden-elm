@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"image"
 	"image/color"
+	"image/png"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -203,6 +204,57 @@ func TestBuildSizes(t *testing.T) {
 		}
 
 		require.InDelta(t, s.Kind.height(r, s.Width), h, 1, s.Name())
+	}
+}
+
+// A crop a little short of its shape and as wide as the photo, so its own
+// top rung: every file is cut from inside it, where the exact shape would
+// take rows from around it.
+func TestBuildNeverPastTheCrop(t *testing.T) {
+	t.Parallel()
+	v := newTestVips(t)
+
+	for _, tt := range []struct {
+		kind Kind
+		w, h int
+		crop Rect
+	}{
+		{Card, 600, 1000, Rect{X: 0, Y: 200, W: 600, H: 744}},
+		{Banner, 900, 1000, Rect{X: 0, Y: 300, W: 900, H: 502}},
+	} {
+		t.Run(string(tt.kind), func(t *testing.T) {
+			t.Parallel()
+			require.NoError(t, ValidateCrop(tt.kind, tt.w, tt.h, tt.crop))
+
+			// White inside the crop, red around it.
+			inside := image.Rect(tt.crop.X, tt.crop.Y, tt.crop.X+tt.crop.W, tt.crop.Y+tt.crop.H)
+			img := image.NewNRGBA(image.Rect(0, 0, tt.w, tt.h))
+			for y := range tt.h {
+				for x := range tt.w {
+					c := color.NRGBA{255, 0, 0, 255}
+					if image.Pt(x, y).In(inside) {
+						c = color.NRGBA{255, 255, 255, 255}
+					}
+
+					img.SetNRGBA(x, y, c)
+				}
+			}
+
+			orig := filepath.Join(t.TempDir(), "marked.png")
+			f, err := os.Create(orig)
+			require.NoError(t, err)
+			require.NoError(t, png.Encode(f, img))
+			require.NoError(t, f.Close())
+
+			p := Photo{SHA256: testSHA, MIME: "image/png", Width: tt.w, Height: tt.h, Crops: map[Kind]Rect{tt.kind: tt.crop}}
+			for _, f := range buildAll(t, v, p, orig, t.TempDir(), tt.kind) {
+				out := look(t, f)
+				b := out.Bounds()
+				for _, pt := range []image.Point{{b.Dx() / 2, 0}, {b.Dx() / 2, b.Dy() - 1}, {0, b.Dy() / 2}, {b.Dx() - 1, b.Dy() / 2}} {
+					require.Greater(t, int(at(out, pt.X, pt.Y).G), 200, "%s at %v is outside the crop", f, pt)
+				}
+			}
+		})
 	}
 }
 

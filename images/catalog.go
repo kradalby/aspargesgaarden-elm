@@ -70,27 +70,35 @@ func groups(p Photo) []group {
 	var out []group
 
 	for _, k := range []Kind{Full, Card, Banner, Share} {
-		var (
-			r   Rect
-			err error
-		)
+		var r Rect
 
 		stored, ok := p.Crops[k]
 
 		switch {
 		case k == Full:
-			r, err = DefaultCrop(Full, p.Width, p.Height)
-			if err != nil {
+			var err error
+			if r, err = DefaultCrop(Full, p.Width, p.Height); err != nil {
 				return nil
 			}
 		case ok:
-			r, err = stored, ValidateCrop(k, p.Width, p.Height, stored)
-			if err != nil && k != Share && stored.Within(p.Width, p.Height) {
-				// A crop older rules allowed, too narrow or a little off the
-				// shape: the shape cut from inside it, soft. Share is cut at
-				// its fixed size, which a narrow crop would overflow.
-				r, err = CentredCrop(k, stored.W, stored.H), nil
+			if !stored.Within(p.Width, p.Height) {
+				continue
+			}
+
+			// The build cuts the kind's height at the crop's width from its
+			// top. Where that would pass its bottom, the slack's short side
+			// or a crop older rules allowed, the shape is cut from inside it
+			// instead. The window, not the crop, names the files (Key.id),
+			// so bytes and name change together.
+			r = stored
+			if ValidateCrop(k, p.Width, p.Height, stored) != nil || k.height(stored, stored.W) > stored.H {
+				r = CentredCrop(k, stored.W, stored.H)
 				r.X, r.Y = r.X+stored.X, r.Y+stored.Y
+			}
+
+			// Share's fixed size would overflow a narrower window.
+			if k == Share && r.W < shareWidth {
+				continue
 			}
 		case k == Share:
 			// Fixed size, never upscaled: no crop, no share image.
@@ -100,10 +108,6 @@ func groups(p Photo) []group {
 			// kind's MinWidth: its centred crop, soft, still has the shape
 			// the page draws, where the whole photo would not.
 			r = CentredCrop(k, p.Width, p.Height)
-		}
-
-		if err != nil {
-			continue
 		}
 
 		g := group{kind: k, rect: r}

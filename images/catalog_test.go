@@ -235,6 +235,54 @@ func TestGroupsCutOldCropsInside(t *testing.T) {
 	require.Equal(t, [2]int{704, 396}, [2]int{ref.Width, ref.Height})
 }
 
+// A crop ValidateCrop takes a little off the shape, by the cropper's
+// rounding or a client's, is cut from inside itself too: the files' window
+// has the kind's height at its own width, so no rung reaches past the crop.
+func TestGroupsCutSlackCropsInside(t *testing.T) {
+	for _, tt := range []struct {
+		kind Kind
+		crop Rect
+	}{
+		{Card, Rect{X: 0, Y: 1143, W: 1500, H: 1857}}, // 4:5 wants 1875 rows
+		{Card, Rect{X: 3, Y: 0, W: 481, H: 601}},
+		{Card, Rect{X: 0, Y: 0, W: 1000, H: 1262}},
+		{Banner, Rect{X: 0, Y: 2442, W: 1000, H: 558}},
+		{Banner, Rect{X: 0, Y: 0, W: 2000, H: 1135}},
+		{Share, Rect{X: 0, Y: 0, W: 1300, H: 676}},
+	} {
+		require.NoError(t, ValidateCrop(tt.kind, 2000, 3000, tt.crop), "%s %+v", tt.kind, tt.crop)
+
+		p := Photo{SHA256: testSHA, Width: 2000, Height: 3000, Crops: map[Kind]Rect{tt.kind: tt.crop}}
+		i := slices.IndexFunc(groups(p), func(g group) bool { return g.kind == tt.kind })
+		require.GreaterOrEqual(t, i, 0, "%s %+v", tt.kind, tt.crop)
+
+		r, c := groups(p)[i].rect, tt.crop
+		require.True(t, r.X >= c.X && r.Y >= c.Y && r.X+r.W <= c.X+c.W && r.Y+r.H <= c.Y+c.H, "%s %+v cut as %+v", tt.kind, c, r)
+		require.LessOrEqual(t, tt.kind.height(r, r.W), r.H, "%s %+v cut as %+v", tt.kind, c, r)
+	}
+
+	// One the build stays inside is its own window: its files keep their
+	// names.
+	for _, k := range CropKinds {
+		for _, size := range [][2]int{{1000, 562}, {1000, 800}, {3000, 4000}, {1300, 683}, {2001, 1000}} {
+			c, err := DefaultCrop(k, size[0], size[1])
+			if err != nil {
+				continue
+			}
+
+			p := Photo{SHA256: testSHA, Width: size[0], Height: size[1], Crops: map[Kind]Rect{k: c}}
+			i := slices.IndexFunc(groups(p), func(g group) bool { return g.kind == k })
+			require.Equal(t, c, groups(p)[i].rect, "%s on %v", k, size)
+		}
+	}
+
+	// A stored share crop too short for its fixed size inside it gets no
+	// share image, never an overflowing one.
+	p := Photo{SHA256: testSHA, Width: 2000, Height: 3000, Crops: map[Kind]Rect{Share: {W: 1200, H: 629}}}
+	_, err := RefFor(p, Share)
+	require.ErrorIs(t, err, ErrNotFound)
+}
+
 // A crop narrower than the ladder's first step is built at its own width,
 // not swapped for the whole photo.
 func TestRefForNarrowCrop(t *testing.T) {
