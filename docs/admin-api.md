@@ -432,7 +432,8 @@ theirs (load `current`). When `current` is published and she was saving a
 draft, or the reverse, keep mine sends nothing: the app says what the event
 is now and lets her choose again, so draft text never goes live by it. A
 `DELETE` that meets a newer event deletes nothing; the app reads the list
-again, so she sees the event as it is before she is asked again. `copy`
+again, so she sees the event as it is before she is asked again (and after
+a `404`, that it is gone). `copy`
 needs no precondition: it reads the stored event.
 
 A save can also conflict on a photo it refers to (see

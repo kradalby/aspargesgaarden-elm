@@ -119,8 +119,12 @@ update msg model =
         Deleted _ (Err e) ->
             ( { model | working = False, confirmDelete = Nothing, failure = Just ("Arrangementet ble ikke slettet. " ++ Text.error e) }
             , case e of
-                -- She sees the event as it is now before she is asked again.
+                -- She sees the event as it is now, or gone if someone else
+                -- deleted it, before she is asked again.
                 Api.Conflict _ _ ->
+                    Api.getEvents Got
+
+                Api.Problems _ ->
                     Api.getEvents Got
 
                 _ ->
