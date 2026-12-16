@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 
 	"tailscale.com/cmd/nardump/nardump"
 )
@@ -62,16 +63,14 @@ func main() {
 func computeVendorSRI() (string, error) {
 	ctx := context.Background()
 
-	out, err := os.MkdirTemp("", "nar-vendor-")
+	tmp, err := os.MkdirTemp("", "nar-vendor-")
 	if err != nil {
 		return "", fmt.Errorf("create temp dir: %w", err)
 	}
-	// `go mod vendor -o` requires the destination to not already exist.
-	err = os.Remove(out)
-	if err != nil {
-		return "", fmt.Errorf("remove temp dir placeholder: %w", err)
-	}
-	defer os.RemoveAll(out) //nolint:errcheck
+	defer os.RemoveAll(tmp) //nolint:errcheck
+
+	// `go mod vendor -o` replaces its destination whole.
+	out := filepath.Join(tmp, "vendor")
 
 	cmd := exec.CommandContext(ctx, "go", "mod", "vendor", "-o", out) // #nosec G204
 
