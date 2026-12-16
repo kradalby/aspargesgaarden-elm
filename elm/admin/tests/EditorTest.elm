@@ -36,6 +36,11 @@ published e =
     { e | status = "published" }
 
 
+frozen : Api.Event -> Api.Event
+frozen e =
+    { e | status = "published", slugFrozen = True }
+
+
 mainEvent : Api.Event
 mainEvent =
     Fixture.eventWith (Just (Fixture.spec 2)) { id = 4, version = 1, summary = "" }
@@ -145,6 +150,18 @@ suite =
                         |> step (Done Unpublish (Ok { mainEvent | version = 4, mainPhoto = Just changedPhoto }))
                         |> (\m -> ( m.busy, m.form.mainPhoto |> Maybe.map (\r -> ( r.alt, r.version )) ))
                         |> Expect.equal ( Just SaveDraft, Just ( "Min tekst", 1 ) )
+            , test "keeping hers when theirs was published takes the address it has now" <|
+                -- The address field is gone once published; one she typed
+                -- before would fail every save.
+                \_ ->
+                    loaded
+                        |> step (Set Editor.Slug "min-adresse")
+                        |> step (Set Editor.Summary "Halvferdig")
+                        |> step (Run SaveDraft)
+                        |> step (Saved SaveDraft (Err (Api.Conflict (Just (frozen theirs)) [])))
+                        |> step KeepMine
+                        |> (\m -> ( m.form.slug, m.form.summary ))
+                        |> Expect.equal ( "kurs", "Halvferdig" )
             , test "taking theirs loads it" <|
                 \_ ->
                     loaded
@@ -225,6 +242,14 @@ suite =
             , test "a new one is created" <|
                 \_ -> Editor.init Nothing |> Tuple.first |> Editor.nextRequest SaveDraft |> Expect.equal Create
             ]
+        , test "an address typed while publishing gives way to the one published" <|
+            \_ ->
+                loaded
+                    |> step (Run Publish)
+                    |> step (Set Editor.Slug "min-adresse")
+                    |> step (Done Publish (Ok (frozen (Fixture.event { id = 4, version = 2, summary = "Hennes" }))))
+                    |> (\m -> ( m.form.slug, Editor.isDirty m ))
+                    |> Expect.equal ( "kurs", False )
         , describe "moving a published event to drafts"
             [ test "hides it first, so unsaved edits never go live" <|
                 \_ ->

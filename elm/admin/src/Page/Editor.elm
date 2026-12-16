@@ -584,6 +584,7 @@ keepMine c model =
                     model.form
                         |> Form.rebasePhotos { base = model.saved, stored = adopted.saved }
                         |> Form.withVersions c.photos
+                        |> withAddress adopted.event
             }
     in
     if status m /= status model then
@@ -634,6 +635,7 @@ afterSave e model =
 
         form =
             Form.afterSave { sent = model.sending, current = model.form, stored = stored }
+                |> withAddress (Just e)
     in
     { model
         | id = Just e.id
@@ -648,6 +650,24 @@ afterSave e model =
                 model.bodyKey
         , photos = Photos.add (eventPhotos e) model.photos
     }
+
+
+{-| Once published, the address is fixed and its field gone, so the form
+takes it as stored: one she typed before could never be saved, nor seen to
+be why.
+-}
+withAddress : Maybe Event -> Form -> Form
+withAddress event form =
+    case event of
+        Just e ->
+            if e.slugFrozen then
+                { form | slug = e.slug }
+
+            else
+                form
+
+        Nothing ->
+            form
 
 
 {-| The first request of an action: for a publish, a save when there is
