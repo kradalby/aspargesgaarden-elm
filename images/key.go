@@ -91,7 +91,8 @@ func LoadKey(root string, log *slog.Logger) (Key, error) {
 }
 
 // hasFile reports whether any file lies under dir: an empty folder a
-// removal or a restore left names no photo address.
+// removal or a restore left names no photo address. A stray file counts as a
+// built size; refusing a start beside one is the safe side.
 func hasFile(dir string) (bool, error) {
 	found := false
 	err := filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {

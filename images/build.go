@@ -28,7 +28,9 @@ func (v *vips) build(ctx context.Context, p Photo, orig string, g group, specs [
 	hmax := g.kind.height(r, wmax)
 
 	// Scale so the crop covers wmax×hmax. The extra pixel absorbs vips'
-	// rounding of the scaled height; the window loses at most that.
+	// rounding of the scaled height; the window loses at most that. The
+	// whole frame is scaled, so a crop's edge pixels may take a little of
+	// the photo just outside it.
 	sw := wmax
 	if g.kind != Full {
 		scale := max(float64(wmax)/float64(r.W), float64(hmax)/float64(r.H))
