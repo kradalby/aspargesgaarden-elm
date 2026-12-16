@@ -17,7 +17,7 @@ func EventPoster(photo images.Ref, alt string, by Photographer) elem.Node {
 	largest := slices.MaxFunc(img.variants, func(a, b images.Variant) int { return a.Width - b.Width })
 
 	return elem.Div(attrs.Props{attrs.Class: "my-8"},
-		PhotoCredit(by, elem.A(attrs.Props{attrs.Href: largest.URL, attrs.Class: "block"},
+		shownCredit(by, elem.A(attrs.Props{attrs.Href: largest.URL, attrs.Class: "block"},
 			Picture(PictureProps{
 				Photo: photo, Alt: alt, Layout: LayoutBanner,
 				Class: "block mx-auto h-auto max-w-full",

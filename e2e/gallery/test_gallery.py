@@ -227,6 +227,29 @@ def test_credit_strip_opens_the_lightbox_touch(phone):
     assert len(phone.ctx.pages) == 1, "no photographer's site opened"
 
 
+def test_banner_credit_on_a_phone(phone, browser):
+    """A banner opens no lightbox: on a touch screen its credit shows and its
+    name opens the photographer's site."""
+    if browser.browser_type.name == "firefox":
+        pytest.skip("Firefox has no mobile mode: its pointer is fine")
+    phone.ctx.route("https://luckythirteen.no/**", lambda r: r.fulfill(status=200, body=""))
+    page = phone.page("/arrangementer/2024/gourmetaften")
+    name = page.get_by_role("link", name="Foto: Lucky Thirteen")
+    expect(name.locator("xpath=..")).to_have_css("opacity", "1")
+    box = name.bounding_box()
+    with page.expect_popup() as popup:
+        page.touchscreen.tap(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    assert popup.value.url.startswith("https://luckythirteen.no")
+
+
+def test_banner_credit_waits_for_the_mouse(desktop):
+    page = desktop.page("/arrangementer/2024/gourmetaften")
+    bar = page.get_by_role("link", name="Foto: Lucky Thirteen").locator("xpath=..")
+    expect(bar).to_have_css("opacity", "0")
+    bar.locator("xpath=..").hover()
+    expect(bar).to_have_css("opacity", "1")
+
+
 def test_credit_is_reachable_by_keyboard(desktop):
     page = desktop.page("/galleri")
     i, name = credited(page)
