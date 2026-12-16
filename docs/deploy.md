@@ -503,9 +503,10 @@ asparges`, commit, push, wait for CI, deploy as in step 6.
   the previous binary then refuses to open it ("no update found for
   digest"). Take a snapshot before deploying it:
   `systemctl start sqlite-backup-asparges.db`. Rolling back across it means
-  going back to that snapshot, losing what was saved since: stop the
-  service, restore the snapshot as below, then deploy the previous release,
-  which starts it.
+  going back to that snapshot, losing what was saved since: restore it as
+  in [Backups and restore](#backups-and-restore), from its
+  `sqlite-backup` archive, and at step 4 deploy the previous release before
+  starting anything.
 
 ## Backups and restore
 
@@ -532,16 +533,24 @@ weekly `litestream-restore-test` unit and the tools' own help, but have not
 been run against this service's real backups; the steps marked _untested_
 least of all.
 
-1. Stop both services and move the old database aside, with its `-wal`,
-   `-shm` and litestream's state for it. A `-wal` left beside a restored
-   database is replayed into it.
+Each attempt starts at step 1 with a new folder of its own, so a second
+try never picks up a file the first one left. The first attempt's folder
+holds what the host had before; keep them all until the site is right.
+
+1. Stop both services and move the database aside, with its `-wal`, `-shm`
+   and litestream's state for it. A `-wal` left beside a restored database
+   is replayed into it.
 
    ```bash
    systemctl stop asparges litestream
-   mkdir -p /root/asparges-old
-   mv /var/lib/asparges/asparges.db* /root/asparges-old/
-   mv /var/lib/asparges/.asparges.db-litestream /root/asparges-old/   # untested: litestream starts afresh
+   a=/root/asparges-restore-$(date +%Y%m%d-%H%M%S)   # this attempt's folder
+   mkdir -p $a/old
+   mv /var/lib/asparges/asparges.db* $a/old/
+   mv /var/lib/asparges/.asparges.db-litestream $a/old/   # untested: litestream starts afresh
    ```
+
+   The steps below use `$a`. In a new shell, set it again to this
+   attempt's folder, the newest of `ls -d /root/asparges-restore-*`.
 
    Stopping litestream pauses replication of every database on the host;
    keep it short.
@@ -574,16 +583,17 @@ least of all.
 
      ```bash
      for f in originals variants image.key; do
-       if [ -e /var/lib/asparges/$f ]; then mv /var/lib/asparges/$f /root/asparges-old/; fi
+       if [ -e /var/lib/asparges/$f ]; then mv /var/lib/asparges/$f $a/old/; fi
      done
      restic-tjoda snapshots --path /var/lib/asparges
-     restic-tjoda restore <id> --target /root/asparges-restore \
+     restic-tjoda restore <id> --target $a/restore \
        --include /var/lib/asparges/originals --include /var/lib/asparges/variants \
        --include /var/lib/asparges/image.key --include /var/lib/asparges/tsnet \
-       --include /var/backup/sqlite
-     rsync -a /root/asparges-restore/var/lib/asparges/ /var/lib/asparges/
-     ls -t /root/asparges-restore/var/backup/sqlite/asparges.db_backup_*.db.xz | head -1
-     xz -dc <that archive> > /var/lib/asparges/asparges.db
+       --include /var/backup/sqlite &&
+       rsync -a $a/restore/var/lib/asparges/ /var/lib/asparges/
+     db=$(ls -t $a/restore/var/backup/sqlite/asparges.db_backup_*.db.xz | head -1)
+     echo "$db"   # empty: the snapshot has no archive; take another
+     xz -dc "$db" > /var/lib/asparges/asparges.db
      ```
 
      Without `tsnet/` the node needs a new auth key (step 4 of the runbook).
@@ -599,9 +609,13 @@ least of all.
 
    Each line it prints is a photo whose original is missing or not what was
    uploaded; nothing at start notices one whose sizes are there. Take an
-   older database or the files of a later snapshot, and check again. A photo
-   whose original is in no backup is lost: start, delete it in the admin,
-   and upload it again if a copy exists.
+   older database or the files of a later snapshot, as a new attempt from
+   step 1, and check again. A copy of the exact file kept anywhere else
+   (another snapshot, the camera) goes to the path the line names; check
+   again, and the photo keeps its crops, texts and places. A photo with no
+   copy is lost: after the start, give each event that shows it another
+   photo in the admin, which refuses to delete a photo an event shows, then
+   delete it.
 
    Files of photos the database does not name (uploaded after it, or kept
    from a later snapshot) are never removed by the service, and their sizes
@@ -609,11 +623,12 @@ least of all.
 
    ```bash
    cd /var/lib/asparges
-   nix shell nixpkgs#sqlite -c sqlite3 -readonly -noheader asparges.db 'SELECT sha256 FROM photos' > /root/asparges-known
-   wc -l < /root/asparges-known   # the database's photos; at 0, stop
+   nix shell nixpkgs#sqlite -c sqlite3 -readonly -noheader asparges.db 'SELECT sha256 FROM photos' > $a/known
+   wc -l < $a/known   # the database's photos; at 0, stop
+   shopt -s nullglob
    for f in originals/*/* variants/*/*/*; do
      sha=$(basename "${f%.*}")
-     grep -qx "$sha" /root/asparges-known || mv "$f" /root/asparges-old/
+     grep -qx "$sha" $a/known || mv "$f" $a/old/
    done
    ```
 
@@ -622,18 +637,32 @@ least of all.
    addresses.
 
 4. Ownership and mode, then start. Files a root shell made are root's and
-   `0644`; litestream, in the group, needs `0660` to replicate. The service
-   sets the database's mode at start too; the `chmod` keeps that from being
-   the only guard.
+   `0644`, also the `-wal` and `-shm` the checks in step 3 leave beside the
+   database; litestream, in the group, needs `0660` on all three to
+   replicate. The service sets the database's mode at start too; the
+   `chmod` keeps that from being the only guard.
 
    ```bash
    chown -R asparges:asparges /var/lib/asparges
-   chmod 0660 /var/lib/asparges/asparges.db
+   chmod 0660 /var/lib/asparges/asparges.db*
+   ```
+
+   A database more than a week old: the start deletes the photos it holds
+   unused for a week, with their files, though the days lost may have used
+   them. To keep them, `cp -a /var/lib/asparges/originals $a/` first.
+
+   Rolling back a release across a schema change: deploy the previous
+   release now (step 6 of the runbook), before the start below. The release
+   on the host would migrate the database again.
+
+   ```bash
    systemctl start asparges litestream
    journalctl -u litestream -n 50 --no-pager | grep -i asparges   # untested: no errors, replicating again
    ```
 
-Keep `/root/asparges-old` until the site is right.
+   Then reload every admin tab still open, on any device, before anyone
+   saves: a tab from before the restore can hold an event's number and
+   version that the restored database gives out again, to another event.
 
 ## Monitoring
 
