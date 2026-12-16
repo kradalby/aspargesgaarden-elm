@@ -1,9 +1,9 @@
 """Browser checks of the gallery: ui.Gallery's grid and the elm/gallery lightbox.
 
 run.sh imports the import tests' miniature old site and serves it at $BASE:
-/galleri with its $PHOTOS photos and the 2026 Christmas market with four
-more. Every test runs with the site's Content-Security-Policy and fails on a
-violation or a page error.
+/galleri with the $PHOTOS photos the import stored, and the 2026 Christmas
+market with four more. Every test runs with the site's Content-Security-Policy
+and fails on a violation or a page error.
 """
 
 import os

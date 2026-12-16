@@ -92,7 +92,13 @@ for u in $(grep -o '/img/[^"&, ]*' <<<"$pages" | sort -u); do
   curl -sf --max-time 30 --retry 300 --retry-delay 1 --retry-max-time 600 --retry-all-errors -o /dev/null "$base$u"
 done
 
-photos=$(curl -sf --max-time 30 "$base/galleri" | grep -o 'data-index="[0-9]*"' | sort -u | wc -l)
+# The photos the import stored, not the page under test's count of them.
+photos=$(sed -n 's/.*msg="gallery \(imported\|already there, kept as is\)" photos=\([0-9]*\).*/\2/p' "$work/import.log")
+if [ -z "$photos" ]; then
+  echo "the import log names no gallery count" >&2
+  cat "$work/import.log" >&2
+  exit 1
+fi
 shown=0
 BASE=$base OUT=$out PHOTOS=$photos "$py" -I -m pytest -p no:cacheprovider "$here/test_gallery.py" "$here/test_calendar.py" "$@" || shown=$?
 
