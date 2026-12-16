@@ -324,15 +324,23 @@ func TestDuration(t *testing.T) {
 		"P2W":       {days: 14},
 		"P1DT2H30M": {days: 1, clock: 2*time.Hour + 30*time.Minute},
 		"+PT90S":    {clock: 90 * time.Second},
+		"PT1H1S":    {clock: time.Hour + time.Second},
 	} {
 		got, err := duration(in)
 		require.NoError(t, err, in)
 		assert.Equal(t, want, got, in)
 	}
 
-	// The last, a line's worth of digits, is read once, not copied a digit
-	// at a time.
-	for _, in := range []string{"", "P", "PT", "P1DT", "P1M", "P1H", "PT1D", "PT6", "-PT1H", "P1X", "PT99999999H", "PT" + strings.Repeat("9", maxLine) + "H"} {
+	// A unit out of order or twice is refused: summed, enough of them pass
+	// time.Duration's range and a long booking reads as a short one. The
+	// last, a line's worth of digits, is read once, not copied a digit at a
+	// time.
+	for _, in := range []string{
+		"", "P", "PT", "P1DT", "P1M", "P1H", "PT1D", "PT6", "-PT1H", "P1X", "PT99999999H",
+		"PT3H3H", "PT1S1H", "P1DT1HT1M", "P1W1D", "P1D1W", "P1W2W", "P1DT1H1D", "PT1HT",
+		"PT" + strings.Repeat("99999H", 30),
+		"PT" + strings.Repeat("9", maxLine) + "H",
+	} {
 		_, err := duration(in)
 		assert.Error(t, err, in)
 	}

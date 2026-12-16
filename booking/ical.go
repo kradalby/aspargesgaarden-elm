@@ -551,8 +551,8 @@ func (d dur) after(t time.Time) time.Time {
 }
 
 // duration reads an RFC 5545 duration, "PT3H", "P1D", "P2W", "P1DT2H30M":
-// weeks and days before the T, hours, minutes and seconds after it. A
-// negative one is refused.
+// a week alone, or days, then T and hours, minutes and seconds, each once
+// and in that order. A negative one is refused.
 func duration(s string) (dur, error) {
 	bad := fmt.Errorf("duration %q", s)
 
@@ -561,47 +561,63 @@ func duration(s string) (dur, error) {
 		return dur{}, bad
 	}
 
-	dayUnits := map[byte]int{'W': 7, 'D': 1}
-	clockUnits := map[byte]time.Duration{'H': time.Hour, 'M': time.Minute, 'S': time.Second}
+	// Each unit at most once also bounds the sum within time.Duration's
+	// range.
+	const (
+		order = "WDTHMS"
+		week  = 0
+		day   = 1
+		tee   = 2
+	)
+
+	clock := [len(order)]time.Duration{tee + 1: time.Hour, time.Minute, time.Second}
 
 	var (
-		d      dur
-		inTime bool
-		seen   bool
+		d dur
+		// last is the index in order of the unit read last.
+		last = -1
 		// from is where the number being read starts.
 		from int
 	)
 
 	for i := range len(rest) {
-		c := rest[i]
+		if rest[i] >= '0' && rest[i] <= '9' {
+			continue
+		}
+
+		k := strings.IndexByte(order, rest[i])
 
 		switch {
-		case c == 'T' && !inTime && i == from:
-			inTime, seen, from = true, false, i+1
-			continue
-		case c >= '0' && c <= '9':
+		case k <= last, last == week, k > tee && last < tee:
+			return dur{}, bad
+		case k == tee:
+			if i != from {
+				return dur{}, bad
+			}
+
+			last, from = k, i+1
+
 			continue
 		}
 
 		n, err := strconv.Atoi(rest[from:i])
-		days, isDay := dayUnits[c]
-		unit, isClock := clockUnits[c]
-
-		switch {
-		case err != nil || n > 1e5:
-			return dur{}, bad
-		case isDay && !inTime:
-			d.days += n * days
-		case isClock && inTime:
-			d.clock += time.Duration(n) * unit
-		default:
+		if err != nil || n > 1e5 {
 			return dur{}, bad
 		}
 
-		from, seen = i+1, true
+		switch k {
+		case week:
+			d.days = 7 * n
+		case day:
+			d.days = n
+		default:
+			d.clock += time.Duration(n) * clock[k]
+		}
+
+		last, from = k, i+1
 	}
 
-	if from != len(rest) || !seen {
+	if from != len(rest) || last == tee {
 		return dur{}, bad
 	}
 
