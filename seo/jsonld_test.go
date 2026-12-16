@@ -279,6 +279,9 @@ func TestOffer(t *testing.T) {
 		{price: "Barn gratis, voksne betaler ved inngangen", want: &Offer{Type: "Offer", Description: "Barn gratis, voksne betaler ved inngangen"}},
 		{price: "Inngang er gratis.", want: &Offer{Type: "Offer", Price: "0", PriceCurrency: "NOK", Description: "Inngang er gratis."}, free: true},
 		{price: "Gratis for alle", want: &Offer{Type: "Offer", Price: "0", PriceCurrency: "NOK", Description: "Gratis for alle"}, free: true},
+		{price: "Fra 250 kr", want: &Offer{Type: "Offer", Description: "Fra 250 kr"}},
+		{price: "250 kr i depositum", want: &Offer{Type: "Offer", Description: "250 kr i depositum"}},
+		{price: "Ca. 400,-", want: &Offer{Type: "Offer", Description: "Ca. 400,-"}},
 		{price: "Se billettsiden", want: &Offer{Type: "Offer", Description: "Se billettsiden"}},
 		{price: "250", want: &Offer{Type: "Offer", Description: "250"}},
 	}

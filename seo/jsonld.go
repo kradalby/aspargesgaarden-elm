@@ -260,7 +260,9 @@ var (
 	amountRE = regexp.MustCompile(`\d+(?:[ .]\d{3})*`)
 	// currencyRE marks a number as money: "kr", "NOK" or the trailing ",-".
 	currencyRE = regexp.MustCompile(`(?i)\bkr\b|\bnok\b|\d,-`)
-	freeRE     = regexp.MustCompile(`(?i)\bgratis\b`)
+	// doubtRE is a free part, or a word that makes the one number not
+	// what everyone pays to get in.
+	doubtRE = regexp.MustCompile(`(?i)\b(?:gratis|fra|depositum|ca|cirka|minst|opptil)\b`)
 	// allFreeRE is the whole text saying everyone gets in free; a group
 	// named ("barn gratis") leaves the rest unknown.
 	allFreeRE = regexp.MustCompile(`(?i)^\s*(?:(?:gratis|fri) (?:inngang|adgang|entré)|(?:inngang|adgang|entré)(?: er)? (?:gratis|fri)|gratis)(?: for alle)?\s*[.!]?\s*$`)
@@ -270,8 +272,9 @@ var (
 // The price text is free-form Norwegian, so it is parsed only when there is
 // no doubt: "Gratis inngang" is free; "Kr 1650,- (inkluderer lunsj)" is 1650
 // kroner. Anything with more than one number ("Voksne 250,-, barn 100,-",
-// "690,- inkl. 1 glass") or a free part ("250,-, barn gratis", "Barn
-// gratis") has its text as the description and no price.
+// "690,- inkl. 1 glass"), a free part ("250,-, barn gratis", "Barn
+// gratis") or a word of doubt ("Fra 250 kr", "250 kr i depositum") has its
+// text as the description and no price.
 func offer(priceText, ticketURL string) (*Offer, bool) {
 	if priceText == "" && ticketURL == "" {
 		return nil, false
@@ -284,7 +287,7 @@ func offer(priceText, ticketURL string) (*Offer, bool) {
 	case allFreeRE.MatchString(priceText):
 		o.Price, o.PriceCurrency = "0", "NOK"
 		return o, true
-	case len(amounts) == 1 && currencyRE.MatchString(priceText) && !freeRE.MatchString(priceText):
+	case len(amounts) == 1 && currencyRE.MatchString(priceText) && !doubtRE.MatchString(priceText):
 		o.Price, o.PriceCurrency = strings.NewReplacer(" ", "", ".", "").Replace(amounts[0]), "NOK"
 	}
 
