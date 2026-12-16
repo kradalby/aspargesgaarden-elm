@@ -737,7 +737,8 @@ litestream and the backups.
 
    ```bash
    ( set -euo pipefail; trap 'echo "stopped at: $BASH_COMMAND" >&2' ERR
-     test -f "$a/checked"   # step 3 ran to its end on this database
+     test -f "$a/checked"     # step 3 ran to its end on this database
+     test ! -e "$a/installed" # this attempt is done: take a new one
      c=$a/new/var/lib/asparges
      if systemctl is-active -q asparges litestream sqlite-backup-asparges.db.timer \
        restic-backups-tjoda.timer restic-backups-ldn.timer restic-backups-jotta.timer; then
