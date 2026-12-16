@@ -37,12 +37,8 @@ func (s *Server) preview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	e, err := s.toEvent(ctx, in.Event, false)
-	if err != nil {
-		s.apiFail(w, r, err, nil)
-		return
-	}
-
+	// The event first: deleted, its photos may be gone too, and the app
+	// must hear the event is.
 	var prev *site.Event
 	if in.ID != 0 {
 		p, err := s.cfg.Store.Event(ctx, in.ID)
@@ -52,6 +48,12 @@ func (s *Server) preview(w http.ResponseWriter, r *http.Request) {
 		}
 
 		prev = &p
+	}
+
+	e, err := s.toEvent(ctx, in.Event, false)
+	if err != nil {
+		s.apiFail(w, r, err, nil)
+		return
 	}
 
 	e = site.Apply(prev, e)

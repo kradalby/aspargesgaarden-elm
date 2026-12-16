@@ -110,6 +110,14 @@ func TestAdminPreviewRefused(t *testing.T) {
 	}})
 	require.Equal(t, http.StatusNotFound, rec.Code)
 	require.Equal(t, []problem{{Code: "not_found", Field: "mainPhoto", PhotoID: 42}}, errorsOf(t, rec))
+
+	// A deleted event is said first, though its photo went with it: the
+	// app then says the event was deleted, not that the preview failed.
+	rec = a.do(t, "POST", "/admin/api/preview", req{body: map[string]any{
+		"view": "page", "id": 7, "event": map[string]any{"mainPhoto": map[string]any{"id": 42, "alt": "x"}},
+	}})
+	require.Equal(t, http.StatusNotFound, rec.Code)
+	require.Equal(t, []problem{{Code: "not_found"}}, errorsOf(t, rec))
 }
 
 // assetRE finds what a page loads: images and sources, and its <link>s
