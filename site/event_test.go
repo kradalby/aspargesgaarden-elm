@@ -551,7 +551,7 @@ func TestPublish(t *testing.T) {
 	first := oslo("2026-10-10 12:00")
 
 	_, err := Event{}.Publish(first)
-	for _, want := range []error{ErrTitleRequired, ErrStartRequired, ErrSlugInvalid, ErrMainPhotoRequired} {
+	for _, want := range []error{ErrTitleRequired, ErrStartRequired, ErrSlugRequired, ErrMainPhotoRequired} {
 		require.ErrorIs(t, err, want)
 	}
 

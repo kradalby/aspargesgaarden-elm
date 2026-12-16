@@ -113,6 +113,7 @@ var codes = []struct {
 	{site.ErrInvalidTime, "invalid_time", http.StatusUnprocessableEntity, ""},
 	{site.ErrSkippedTime, "skipped_time", http.StatusUnprocessableEntity, ""},
 	{site.ErrSlugInvalid, "slug_invalid", http.StatusUnprocessableEntity, "slug"},
+	{site.ErrSlugRequired, "slug_required", http.StatusUnprocessableEntity, "slug"},
 	{site.ErrSlugReserved, "slug_reserved", http.StatusUnprocessableEntity, "slug"},
 	{site.ErrSlugTaken, "slug_taken", http.StatusUnprocessableEntity, "slug"},
 	{site.ErrSlugFrozen, "slug_frozen", http.StatusUnprocessableEntity, "slug"},

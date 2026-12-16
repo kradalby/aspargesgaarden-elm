@@ -239,7 +239,7 @@ func (e Event) Publishable() error {
 	}
 
 	if e.Slug == "" {
-		errs = append(errs, fieldErr(FieldSlug, fmt.Errorf("%w: empty", ErrSlugInvalid)))
+		errs = append(errs, fieldErr(FieldSlug, ErrSlugRequired))
 	}
 
 	if e.MainPhoto == nil {

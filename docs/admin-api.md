@@ -70,6 +70,7 @@ Any `4xx`/`5xx` from `/admin/api/` has this body:
 | `invalid_time`                                                             | 422         | `ErrInvalidTime`       | `startTime` or `endTime`             | The server checks the two times one by one so it knows which.                                                                                                                |
 | `skipped_time`                                                             | 422         | `ErrSkippedTime`       | `startTime` or `endTime`             | The time does not exist in Oslo on one of the event's days (start, run or extra date): the night summer time starts.                                                         |
 | `slug_invalid`                                                             | 422         | `ErrSlugInvalid`       | `slug`                               |                                                                                                                                                                              |
+| `slug_required`                                                            | 422         | `ErrSlugRequired`      | `slug`                               | Publish of an event without an address: its title makes none, and none was typed.                                                                                            |
 | `slug_reserved`                                                            | 422         | `ErrSlugReserved`      | `slug`                               |                                                                                                                                                                              |
 | `slug_taken`                                                               | 422         | `ErrSlugTaken`         | `slug`                               |                                                                                                                                                                              |
 | `slug_frozen`                                                              | 422         | `ErrSlugFrozen`        | `slug`                               |                                                                                                                                                                              |
@@ -408,7 +409,7 @@ break a live page. `409 conflict` on a stale `version`.
 
 `POST /admin/api/events/{id}/publish` with `{ "version": 4 }` → `200`
 Event. `422` lists what is missing (`title_required`, `start_required`,
-`main_photo_required`, `alt_required` per photo, `slug_invalid`). `409
+`main_photo_required`, `alt_required` per photo, `slug_required`). `409
 conflict` on a stale `version`. The app saves first when the form has
 changes, then publishes with the `version` from that save.
 

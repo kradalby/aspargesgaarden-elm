@@ -253,7 +253,7 @@ func TestAdminPublishRules(t *testing.T) {
 	require.Equal(t, []problem{
 		{Code: "title_required", Field: "title"},
 		{Code: "start_required", Field: "start"},
-		{Code: "slug_invalid", Field: "slug"},
+		{Code: "slug_required", Field: "slug"},
 		{Code: "main_photo_required", Field: "mainPhoto"},
 		{Code: "alt_required", Field: "extraPhotos", PhotoID: extra.ID},
 	}, errorsOf(t, rec))

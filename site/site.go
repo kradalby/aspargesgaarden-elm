@@ -13,6 +13,7 @@ var (
 	ErrInvalidTime       = errors.New("invalid time, want HH:MM")
 	ErrSkippedTime       = errors.New("time does not exist in Oslo that day")
 	ErrSlugInvalid       = errors.New("invalid slug")
+	ErrSlugRequired      = errors.New("address is required")
 	ErrSlugReserved      = errors.New("slug is a fixed address")
 	ErrSlugTaken         = errors.New("slug is already used that year")
 	ErrSlugFrozen        = errors.New("slug cannot change after first publish")

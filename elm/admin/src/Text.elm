@@ -60,6 +60,9 @@ problem p =
         ( "slug_invalid", _ ) ->
             "Adressen kan bare ha små bokstaver uten æ, ø og å, tall og bindestrek, og kan ikke bare være tall."
 
+        ( "slug_required", _ ) ->
+            "Skriv en adresse før du publiserer."
+
         ( "slug_reserved", _ ) ->
             "Denne adressen brukes av en fast side på nettsiden. Velg en annen."
 

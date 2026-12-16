@@ -267,7 +267,7 @@ func TestStoreDraftTitleAddressTaken(t *testing.T) {
 	require.Empty(t, autumn.Slug)
 
 	_, err = s.Publish(ctx, autumn.ID, autumn.Version)
-	require.ErrorIs(t, err, ErrSlugInvalid, "publishing asks for one")
+	require.ErrorIs(t, err, ErrSlugRequired, "publishing asks for one")
 
 	spring.Title, spring.Slug = "Vårens loppemarked", ""
 	_, err = s.UpdateEvent(ctx, spring, spring.Version)
