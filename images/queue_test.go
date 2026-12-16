@@ -640,6 +640,11 @@ func TestAdminURLs(t *testing.T) {
 	require.Equal(t, fmt.Sprintf("/img/v%d/%s/full-%s-1200.jpg", PipelineVersion, testSHA, p.Key.id(testSHA, Full, Rect{W: 3000, H: 2000})), PreviewURL(p))
 	require.Equal(t, fmt.Sprintf("/img/v%d/%s/full-%s-480.jpg", PipelineVersion, testSHA, p.Key.id(testSHA, Full, Rect{W: 3000, H: 2000})), ThumbURL(p))
 
+	// Too thin for rows at 480 or 800: the thumb is the narrowest JPEG built.
+	thin := Photo{SHA256: testSHA, MIME: "image/jpeg", Width: 1900, Height: 1}
+	require.NotEmpty(t, PreviewURL(thin))
+	require.Equal(t, PreviewURL(thin), ThumbURL(thin))
+
 	bad := Photo{SHA256: "nope", Width: 3000, Height: 2000}
 	require.Empty(t, PreviewURL(bad))
 	require.Empty(t, ThumbURL(bad))

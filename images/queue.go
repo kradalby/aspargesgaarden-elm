@@ -367,19 +367,22 @@ func previewSpec(p Photo) (VariantSpec, bool) {
 	return best, best.Width > 0
 }
 
-// thumbSpec is the Full JPEG at the ladder's first width.
+// thumbSpec is the narrowest Full JPEG: the ladder's first width, or a wider
+// one when a photo so thin has no rows at that width.
 func thumbSpec(p Photo) (VariantSpec, bool) {
 	gs := groups(p)
 	if len(gs) == 0 || gs[0].kind != Full {
 		return VariantSpec{}, false
 	}
 
-	i := slices.IndexFunc(gs[0].specs, func(s VariantSpec) bool { return s.Format == JPEG && s.Width == widths[0] })
-	if i < 0 {
-		return VariantSpec{}, false
+	var best VariantSpec
+	for _, s := range gs[0].specs {
+		if s.Format == JPEG && (best.Width == 0 || s.Width < best.Width) {
+			best = s
+		}
 	}
 
-	return gs[0].specs[i], true
+	return best, best.Width > 0
 }
 
 // PreviewURL is the address of the crop tool's picture of p, and ThumbURL
@@ -442,8 +445,9 @@ func (s *Store) Status(p Photo) Status {
 	s.mu.Unlock()
 
 	st := Status{Width: p.Width, Height: p.Height}
+	// A photo with a preview always has a thumb.
 	if pv, ok := previewSpec(p); ok && exists(s.path(pv)) {
-		if th, ok := thumbSpec(p); !ok || exists(s.path(th)) {
+		if th, _ := thumbSpec(p); exists(s.path(th)) {
 			st.Preview = pv.URL()
 		}
 	}

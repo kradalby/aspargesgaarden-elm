@@ -134,7 +134,8 @@ The photo fields of an event are `mainPhoto`, `extraPhotos` and `poster`.
 - `previewUrl`: the server's own uncropped, upright JPEG, the widest of its
   sizes up to 1200 px (smaller for a smaller photo) — never the original. The
   crop editor draws on it; it exists once `status.previewReady` is `true`.
-  `thumbUrl`: the same at 480 px wide, for lists; the upload builds both.
+  `thumbUrl`: the same at 480 px wide (wider for a photo too thin to have
+  rows at 480), for lists; the upload builds both.
   Before `previewReady` the app shows a placeholder and requests neither.
 - `crops`: always all three kinds. A kind that was never set, or that the
   photo is too small for (see [Crops](#crops)), holds the largest centred
