@@ -86,6 +86,16 @@ func TestWeekendsAheadAfterTheMonthsLast(t *testing.T) {
 	assert.Equal(t, "Januar 2027", got[1].Name())
 }
 
+// A weekend under way offers only the days left of it.
+func TestWeekendUnderWay(t *testing.T) {
+	status := func(taken Days, now string) string {
+		return NewCalendar(taken, noon(now), noon(now)).WeekendsAhead(1)[0].Weekends[0].Status()
+	}
+
+	assert.Equal(t, "Opptatt", status(days("2026-12-13"), "2026-12-13"))
+	assert.Equal(t, "Ledig lørdag og søndag", status(Days{}, "2026-12-12"))
+}
+
 func TestWeekendDates(t *testing.T) {
 	assert.Equal(t, "30. april – 2. mai", Weekend{Friday: day("2027-04-30")}.Dates())
 	assert.Equal(t, "Ledig fredag og søndag", Weekend{Free: [3]bool{true, false, true}}.Status())
