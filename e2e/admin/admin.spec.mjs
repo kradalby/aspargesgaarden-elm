@@ -395,10 +395,14 @@ test("warns before leaving with unsaved changes", async ({ page, seed }) => {
     "Takkebakstkurs med Anita",
   );
 
-  // The browser's back button too.
+  // The browser's back button too, also pressed again while she is asked.
   await page.goBack();
   await expect(leave).toBeVisible();
+  await page.goBack();
+  await expect(leave).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/arrangementer/${seed.course}$`));
   await leave.getByRole("button", { name: "Bli her og lagre" }).click();
+  await expect(page).toHaveURL(new RegExp(`/arrangementer/${seed.course}$`));
   await expect(page.getByLabel("Tittel")).toHaveValue(
     "Takkebakstkurs med Anita",
   );
@@ -409,6 +413,31 @@ test("warns before leaving with unsaved changes", async ({ page, seed }) => {
   const d = await dialog;
   expect(d.type()).toBe("beforeunload");
   await d.dismiss();
+});
+
+test("the browser's forward button asks first and keeps the address", async ({
+  page,
+  seed,
+}) => {
+  const editor = new RegExp(`/arrangementer/${seed.course}$`);
+  await page.goto(`/admin/arrangementer/${seed.course}`);
+  await expect(page.getByLabel("Tittel")).toHaveValue("Takkebakstkurs");
+  await page.getByRole("link", { name: "Galleri" }).click();
+  await expect(page).toHaveURL(/[/]admin[/]galleri$/);
+  await page.goBack();
+  await page.getByLabel("Tittel").fill("Takkebakstkurs med Anita");
+
+  await page.goForward();
+  const leave = page.getByRole("dialog", {
+    name: "Du har endringer som ikke er lagret",
+  });
+  await expect(leave).toBeVisible();
+  await expect(page).toHaveURL(editor);
+  await leave.getByRole("button", { name: "Bli her og lagre" }).click();
+  await expect(page).toHaveURL(editor);
+  await expect(page.getByLabel("Tittel")).toHaveValue(
+    "Takkebakstkurs med Anita",
+  );
 });
 
 test("going back to another event's editor asks first", async ({

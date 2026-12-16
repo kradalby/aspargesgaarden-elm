@@ -184,15 +184,15 @@ update msg model =
             if savedHere then
                 ( { model | url = url }, Cmd.none )
 
-            else if url.path == model.url.path || model.leave == Just url then
-                -- Nav.forward reports the address it leaves at once,
-                -- before the browser has moved; that is not a new request.
+            else if url.path == model.url.path then
                 ( model, Cmd.none )
 
             else if isDirty page && not model.leaving then
-                -- The browser's back button: the address has already
-                -- changed, so step forward again and ask first.
-                ( { model | leave = Just url }, Nav.forward model.key 1 )
+                -- The browser's back or forward button, by one entry or
+                -- several, also while she is being asked: the address has
+                -- already changed. Nothing says which way it went, so the
+                -- page's own address goes back on top, and she is asked.
+                ( { model | leave = Just url }, Nav.pushUrl model.key (Url.toString model.url) )
 
             else
                 go url route model
