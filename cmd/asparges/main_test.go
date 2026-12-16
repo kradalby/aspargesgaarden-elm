@@ -124,11 +124,12 @@ func TestIndexNowEndpoint(t *testing.T) {
 
 func TestServeConfigValidate(t *testing.T) {
 	tests := []struct {
-		name    string
-		baseURL string
-		listen  string
-		dev     bool
-		wantErr error
+		name     string
+		baseURL  string
+		listen   string
+		dev      bool
+		calendar string
+		wantErr  error
 	}{
 		{name: "prod", baseURL: "https://aspargesgaarden.no", listen: "127.0.0.1:8090"},
 		{name: "prod-any-addr", baseURL: "https://aspargesgaarden.no", listen: ":8090"},
@@ -147,11 +148,14 @@ func TestServeConfigValidate(t *testing.T) {
 		{name: "base-query", baseURL: "https://aspargesgaarden.no?x=1", listen: "127.0.0.1:8090", wantErr: errBaseURL},
 		{name: "base-empty-query", baseURL: "https://aspargesgaarden.no?", listen: "127.0.0.1:8090", wantErr: errBaseURL},
 		{name: "base-empty-fragment", baseURL: "https://aspargesgaarden.no#", listen: "127.0.0.1:8090", wantErr: errBaseURL},
+		{name: "base-port-only", baseURL: "http://:8090", listen: "127.0.0.1:8090", wantErr: errBaseURL},
+		{name: "calendar", baseURL: "https://aspargesgaarden.no", listen: "127.0.0.1:8090", calendar: "https://calendar.example/a%40b/basic.ics"},
+		{name: "calendar-port-only", baseURL: "https://aspargesgaarden.no", listen: "127.0.0.1:8090", calendar: "https://:443/basic.ics", wantErr: errCalendarURL},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := serveConfig{baseURL: tt.baseURL, listenAddr: tt.listen, dev: tt.dev}.validate()
+			err := serveConfig{baseURL: tt.baseURL, listenAddr: tt.listen, dev: tt.dev, calendarURL: tt.calendar}.validate()
 			require.ErrorIs(t, err, tt.wantErr)
 		})
 	}

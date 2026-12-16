@@ -63,7 +63,7 @@ in
     };
 
     baseURL = lib.mkOption {
-      type = lib.types.strMatching "https?://[^/?#]+";
+      type = lib.types.strMatching "https?://[A-Za-z0-9.-]+(:[0-9]+)?";
       default = "https://aspargesgaarden.no";
       description = "Public origin used for absolute links, without a trailing slash.";
     };
@@ -101,7 +101,9 @@ in
     };
 
     calendarURL = lib.mkOption {
-      type = lib.types.nullOr (lib.types.strMatching "https?://.+");
+      type = lib.types.nullOr (
+        lib.types.strMatching "https?://[A-Za-z0-9.-]+(:[0-9]+)?([/?#][^[:space:]]*)?"
+      );
       default = null;
       example = "https://calendar.google.com/calendar/ical/…/public/basic.ics";
       description = ''

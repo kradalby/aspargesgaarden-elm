@@ -35,6 +35,7 @@ let
   failedIn =
     extra: cfg: map (a: a.message) (lib.filter (a: !a.assertion) (configWith extra cfg).assertions);
   failedAssertions = failedIn { };
+  refused = cfg: !(builtins.tryEval (unitFor ({ enable = true; } // cfg)).ExecStart).success;
 
   # A host nixpkgs with the Elm before 0.19.2.
   oldElm.nixpkgs.overlays = [
@@ -200,4 +201,12 @@ assert check (
     package = pkgs.hello;
   } == [ ]
 ) "a package set by hand must pass on a host with Elm 0.19.1";
+assert check (lib.all refused [
+  { baseURL = "http://:8090"; }
+  { baseURL = "https://u@aspargesgaarden.no"; }
+  { baseURL = "https://aspargesgaarden.no x"; }
+  { calendarURL = "https:///basic.ics"; }
+  { calendarURL = "https://u@calendar.example/a"; }
+  { calendarURL = "https://calendar.example/a b"; }
+]) "the module must refuse an address serve refuses";
 pkgs.runCommand "asparges-module-eval-ok" { } "touch $out"

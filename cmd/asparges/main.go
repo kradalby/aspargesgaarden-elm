@@ -165,7 +165,7 @@ var (
 
 func (c serveConfig) validate() error {
 	u, err := url.Parse(c.baseURL)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" ||
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" ||
 		u.Path != "" || strings.ContainsAny(c.baseURL, "?#") || u.User != nil {
 		return fmt.Errorf("%w: %q", errBaseURL, c.baseURL)
 	}
@@ -182,7 +182,7 @@ func (c serveConfig) validate() error {
 
 	if c.calendarURL != "" {
 		u, err := url.Parse(c.calendarURL)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
 			return fmt.Errorf("%w: %q", errCalendarURL, c.calendarURL)
 		}
 	}
