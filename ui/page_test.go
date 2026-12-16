@@ -65,8 +65,8 @@ func TestPagePreloadsOnlyFontsInUse(t *testing.T) {
 	require.Equal(t, len(all)-1, preloads(Backdrop("Forside", testPhoto())))
 }
 
-// The old site rendered the Umami tag as an empty <p>, so it never loaded;
-// then the rebuild copied v1's /umami.js, which the v2 server no longer has.
+// Umami's script comes from Umami's own host, the one origin the CSP allows
+// for it.
 func TestPageLoadsUmami(t *testing.T) {
 	require.Contains(t, testPage("/"),
 		`<script data-domains="aspargesgaarden.no" data-website-id="00000000-0000-4000-8000-000000000000" defer src="https://umami.kradalby.no/script.js"></script>`)

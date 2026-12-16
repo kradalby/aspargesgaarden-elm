@@ -47,7 +47,8 @@ var evergreen = map[string]string{
 type Config struct {
 	// BaseURL is the public origin, without a trailing slash.
 	BaseURL string
-	// Dev serves metrics on the public handler; see Public.
+	// Dev runs without tsnet: the public handler also serves metrics and the
+	// admin, signed in as tsauth's dev user; see Public.
 	Dev    bool
 	Store  *site.Store
 	Images Images

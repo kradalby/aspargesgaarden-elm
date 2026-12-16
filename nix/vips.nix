@@ -1,5 +1,5 @@
 # libvips with only what the images package needs. Every loader dropped here
-# is one a hostile upload can no longer reach, and the closure halves.
+# is one a hostile upload can no longer reach, and the closure shrinks.
 { lib, vips }:
 (vips.override {
   # Loaders the pipeline never calls.
