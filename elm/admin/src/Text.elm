@@ -394,13 +394,13 @@ photoConflict alts =
 
         ( which, used ) =
             if n == 1 then
-                ( named |> List.map ((++) "bildet ") |> List.head |> Maybe.withDefault "et av bildene her", "Bildet brukes også et annet sted." )
+                ( named |> List.map ((++) "bildet ") |> List.head |> Maybe.withDefault "et av bildene her", "Bildet kan også vises andre steder på nettsiden." )
 
             else if List.length named == n then
-                ( "bildene " ++ String.join ", " (List.take (n - 1) named) ++ " og " ++ String.concat (List.drop (n - 1) named), "Bildene brukes også andre steder." )
+                ( "bildene " ++ String.join ", " (List.take (n - 1) named) ++ " og " ++ String.concat (List.drop (n - 1) named), "Bildene kan også vises andre steder på nettsiden." )
 
             else
-                ( String.fromInt n ++ " av bildene her", "Bildene brukes også andre steder." )
+                ( String.fromInt n ++ " av bildene her", "Bildene kan også vises andre steder på nettsiden." )
     in
     "Mens du skrev, har noen andre endret beskrivelsen, bildeteksten eller fotografen til "
         ++ which
@@ -409,9 +409,18 @@ photoConflict alts =
         ++ " Det du har skrevet er ikke borte."
 
 
-photoConflictChoice : String
-photoConflictChoice =
-    "Vil du bruke din beskrivelse, bildetekst og fotograf, eller deres? Resten av det du har skrevet lagres uansett."
+{-| eventChanged: someone saved the event too, so the rest is asked about
+next instead of saved.
+-}
+photoConflictChoice : Bool -> String
+photoConflictChoice eventChanged =
+    "Vil du bruke din beskrivelse, bildetekst og fotograf, eller deres? "
+        ++ (if eventChanged then
+                "Noen har også endret arrangementet, så etterpå får du velge for resten."
+
+            else
+                "Resten av det du har skrevet lagres uansett."
+           )
 
 
 {-| Under the address field. site is where the public site is, slug what

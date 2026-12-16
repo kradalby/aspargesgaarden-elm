@@ -1866,7 +1866,7 @@ conflictDialog model =
             if not (List.isEmpty c.photos) then
                 Ui.modal { id = "konflikt-dialog", title = Text.photoConflictTitle, onClose = CloseConflict, wide = False }
                     [ p [ class "text-lg" ] [ text (Text.photoConflict (List.map .alt c.photos)) ]
-                    , p [ class "text-lg" ] [ text Text.photoConflictChoice ]
+                    , p [ class "text-lg" ] [ text (Text.photoConflictChoice (eventChangedToo c model)) ]
                     , div [ class "flex flex-col sm:flex-row gap-3 justify-end" ]
                         [ Ui.secondaryButton [] TakeTheirs "Bruk deres"
                         , Ui.primaryButton [ A.autofocus True ] KeepMine "Bruk min"

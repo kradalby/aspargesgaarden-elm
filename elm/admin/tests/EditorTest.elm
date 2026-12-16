@@ -412,6 +412,14 @@ suite =
                 \_ -> Text.photoConflict [ "Låven", "Tunet" ] |> String.contains "bildene «Låven» og «Tunet»" |> Expect.equal True
             , test "or counts them when one has none" <|
                 \_ -> Text.photoConflict [ "Låven", "" ] |> String.contains "2 av bildene her" |> Expect.equal True
+            , test "claims no other page it may not be on" <|
+                -- The other admin may have changed it through this event.
+                \_ -> Text.photoConflict [ "Låven" ] |> String.contains "kan også vises andre steder" |> Expect.equal True
+            , test "promises the rest is saved only when the event itself is unchanged" <|
+                \_ ->
+                    [ Text.photoConflictChoice False, Text.photoConflictChoice True ]
+                        |> List.map (String.contains "lagres uansett")
+                        |> Expect.equal [ True, False ]
             ]
         , test "calling it off is an edit like any other, saved with the rest" <|
             \_ ->
