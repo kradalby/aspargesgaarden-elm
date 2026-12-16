@@ -82,8 +82,8 @@ older, or never read, `/kontakt` says "Kalenderen er ikke tilgjengelig
 akkurat nå. Ring … for å spørre om en dato." and `/llms.txt` leaves them
 out. Both change the moment the limit is crossed, either way, even while
 a read hangs; a restart judges the copy by the read time inside it, and
-takes it only if it is of the configured feed and not read in the
-future.
+takes it only if it is of the configured feed, not read in the future and
+under 30 minutes old.
 
 `/kontakt` and `/llms.txt` are made again after every read while the
 calendar is shown, failed reads too, and the page tells the calendar app

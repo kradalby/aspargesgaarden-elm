@@ -200,8 +200,13 @@ func (f *Feed) load() {
 		return
 	}
 
-	if c.Source != source(f.cfg.URL) || c.Read.After(f.cfg.Now()) {
+	switch age := f.cfg.Now().Sub(c.Read); {
+	case c.Source != source(f.cfg.URL) || age < 0:
 		f.cfg.Log.Error("calendar: the last copy is of another feed, or read in the future", "path", f.cfg.Path, "read", c.Read)
+		return
+	case age >= MaxAge:
+		// Left out, not kept hidden: a clock set back would show it again.
+		f.cfg.Log.Info("calendar: the last copy is too old to show", "path", f.cfg.Path, "read", c.Read)
 		return
 	}
 

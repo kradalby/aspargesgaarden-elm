@@ -263,6 +263,12 @@ func TestRestartTrustsOnlyItsOwnCopy(t *testing.T) {
 	tf.clock.advance(-time.Minute)
 	tf.open()
 	require.False(t, tf.shown(), "read in the future")
+
+	// Too old at the start, it stays out when the clock is set back after.
+	tf.clock.advance(time.Minute + MaxAge)
+	tf.open()
+	tf.clock.advance(-time.Minute)
+	require.False(t, tf.shown(), "too old at the start")
 }
 
 func TestRefusedReadsKeepTheCopyAndCountAsRefused(t *testing.T) {
