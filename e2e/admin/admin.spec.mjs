@@ -746,6 +746,36 @@ test("a second main photo wins over a first still on its way", async ({
   await expect(page.locator("input[id^=alt-]")).toHaveCount(1);
 });
 
+// The dialog crops the photo it opened on; one replaced under it would be
+// cropped in place of the new one.
+test("«Beskjær» waits while a new main photo is on its way", async ({
+  page,
+  seed,
+}) => {
+  await page.goto(`/admin/arrangementer/${seed.course}`);
+  const crop = page.getByRole("button", { name: "Beskjær" });
+  await expect(crop).toBeEnabled();
+  let release;
+  const held = new Promise((r) => (release = r));
+  await page.route(
+    "**/admin/api/photos",
+    async (route) => {
+      await held;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await choose(
+    page,
+    page.getByRole("button", { name: "Bytt bilde" }),
+    fixture("konsert.jpg"),
+  );
+  await expect(crop).toBeDisabled();
+  release();
+  await expect(page.locator('[data-upload="konsert.jpg"]')).toHaveCount(0);
+  await expect(crop).toBeEnabled();
+});
+
 test("photographer: add in place, correct once, shown on every photo", async ({
   page,
   seed,

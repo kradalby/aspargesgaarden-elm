@@ -5,6 +5,7 @@ module Photos exposing
     , Slot(..)
     , Upload
     , add
+    , arriving
     , busySummary
     , dialog
     , get
@@ -204,6 +205,14 @@ pendingIds model =
 uploadsFor : Slot -> Model -> List Upload
 uploadsFor slot model =
     List.filter (\u -> u.slot == slot) model.uploads
+
+
+{-| An upload for slot is on its way: what is in the slot now is about to
+be replaced.
+-}
+arriving : Slot -> Model -> Bool
+arriving slot =
+    uploadsFor slot >> List.any (\u -> u.state == Sending || u.state == Checking)
 
 
 {-| Uploads that leaving the page would lose: on their way, or stopped by a

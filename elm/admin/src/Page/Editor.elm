@@ -1368,7 +1368,9 @@ mainPhotoView model =
                                 text ""
 
                               else
-                                Ui.secondaryButton [ A.id "beskjaer", A.disabled (not photo.status.previewReady) ] OpenCrop "Beskjær"
+                                -- Not while a new photo is on its way: the dialog would crop
+                                -- the one it replaces.
+                                Ui.secondaryButton [ A.id "beskjaer", A.disabled (not photo.status.previewReady || Photos.arriving Photos.Main model.photos) ] OpenCrop "Beskjær"
                             , Ui.quietButton [] RemoveMain "Ta bort bildet"
                             ]
                         , if not photo.status.previewReady then
