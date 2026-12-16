@@ -96,6 +96,10 @@ func TestEventDraftPreview(t *testing.T) {
 	require.Contains(t, empty, "<h1")
 	require.NotContains(t, empty, "<picture>")
 
+	undated := Event(testSite, site.Event{Title: "Kladd", TicketURL: "https://fabnite.com/kladd"}, testNow).Render()
+	require.NotContains(t, undated, "Arrangementet er over")
+	require.Contains(t, undated, "fabnite.com/kladd")
+
 	undescribed := testPhoto('a', "")
 	got := Event(testSite, site.Event{Title: "Kladd", MainPhoto: &undescribed, ExtraPhotos: []site.Photo{undescribed}}, testNow).Render()
 	require.Equal(t, 2, strings.Count(got, `alt="`+fallbackAlt+`"`))

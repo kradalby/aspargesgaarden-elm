@@ -337,9 +337,10 @@ func (e Event) LastDay() Date {
 }
 
 // IsOver reports whether the event's last day has ended in Oslo. Until then,
-// including during the last day, it counts as upcoming.
+// including during the last day, it counts as upcoming; so does a draft
+// without a date, where its date will put it.
 func (e Event) IsOver(now time.Time) bool {
-	return Today(now).After(e.LastDay())
+	return !e.Start.IsZero() && Today(now).After(e.LastDay())
 }
 
 // NextDate is the day the event next starts: the first of its days that is
@@ -371,9 +372,7 @@ func (e Event) NextDate(now time.Time) Date {
 // dropped a multi-day event to past after its first day.
 func Split(events []Event, now time.Time) (upcoming, past []Event) {
 	for _, e := range events {
-		// Only a draft in the admin's preview lacks a date: it is shown
-		// first among what is coming, where its date will put it.
-		if !e.Start.IsZero() && e.IsOver(now) {
+		if e.IsOver(now) {
 			past = append(past, e)
 		} else {
 			upcoming = append(upcoming, e)

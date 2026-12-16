@@ -242,6 +242,7 @@ func TestIsOverAfterTheLastDay(t *testing.T) {
 
 	require.False(t, market.IsOver(oslo("2026-11-15 23:59")))
 	require.True(t, market.IsOver(oslo("2026-11-16 00:00")))
+	require.False(t, Event{}.IsOver(oslo("2026-11-16 00:00")), "a draft without a date")
 }
 
 func TestDates(t *testing.T) {
