@@ -40,6 +40,20 @@ func TestEventPoster(t *testing.T) {
 	require.Regexp(t, `<meta content="https://aspargesgaarden.no/img/v[0-9]+/`+strings.Repeat("f", 64)+`/full-[0-9a-f]{16}-1600.jpg" property="og:image">`, got)
 }
 
+// A photo stored before too tall ones were refused has no whole size: as
+// poster or further photo it is left out, and the page still renders.
+func TestEventSkipsAPhotoWithoutSizes(t *testing.T) {
+	e := testEvents()[0]
+	tall := testPhoto('9', "For høy")
+	tall.Width, tall.Height, tall.Crops = 480, 20000, nil
+	e.Poster = &tall
+	e.ExtraPhotos = append([]site.Photo{tall}, e.ExtraPhotos...)
+
+	got := Event(testSite, e, testNow).Render()
+	require.NotContains(t, got, strings.Repeat("9", 64)+"/full-")
+	require.Contains(t, got, `data-gallery="`, "the other photos stay")
+}
+
 // Further photos are a gallery with its lightbox; an event without them
 // loads no script.
 func TestEventGallery(t *testing.T) {

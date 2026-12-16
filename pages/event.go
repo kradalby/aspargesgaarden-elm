@@ -49,7 +49,9 @@ func Event(s Site, e site.Event, now time.Time) *elem.Element {
 	// After the opening words, where the old pages had it: the poster
 	// repeats the facts above it, and the text below goes on from it.
 	if p := e.Poster; p != nil {
-		kids = append(kids, ui.EventPoster(photoRef(*p, images.Full), altOf(*p), credit(p.Photographer)))
+		if ref := photoRef(*p, images.Full); len(ref.Variants) > 0 {
+			kids = append(kids, ui.EventPoster(ref, altOf(*p), credit(p.Photographer)))
+		}
 	}
 
 	kids = append(kids, markdown.RenderEvent(e.BodyMD)...)

@@ -60,7 +60,8 @@ func (k Kind) height(r Rect, w int) int {
 }
 
 // groups lists the variants a photo should have, Full first because the
-// admin preview shows it; without Full, none. A kind never shows more of the
+// admin preview shows it; a photo too narrow for Full has none, one too
+// tall for any of its sizes has no Full. A kind never shows more of the
 // photo than its crop.
 func groups(p Photo) []group {
 	if !shaRE.MatchString(p.SHA256) {

@@ -32,15 +32,23 @@ func Galleri(s Site, photos []site.Photo) *elem.Element {
 const fallbackAlt = "Bilde fra Aspargesgården"
 
 // galleryPhotos is what ui.Gallery shows of stored photos, in their order:
-// the whole photo, its alt text and its photographer.
+// the whole photo, its alt text and its photographer. A photo with no
+// whole size (one stored before uploads too tall for any were refused) is
+// left out, not the page with it.
 func galleryPhotos(photos []site.Photo) []ui.GalleryPhoto {
-	out := make([]ui.GalleryPhoto, len(photos))
+	out := make([]ui.GalleryPhoto, 0, len(photos))
 
-	for i, p := range photos {
-		out[i] = ui.GalleryPhoto{Photo: photoRef(p, images.Full), Alt: p.Alt, Caption: p.Caption, By: credit(p.Photographer)}
-		if out[i].Alt == "" {
-			out[i].Alt = fallbackAlt
+	for _, p := range photos {
+		g := ui.GalleryPhoto{Photo: photoRef(p, images.Full), Alt: p.Alt, Caption: p.Caption, By: credit(p.Photographer)}
+		if len(g.Photo.Variants) == 0 {
+			continue
 		}
+
+		if g.Alt == "" {
+			g.Alt = fallbackAlt
+		}
+
+		out = append(out, g)
 	}
 
 	return out
