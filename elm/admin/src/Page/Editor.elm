@@ -181,6 +181,7 @@ type Msg
     | RetryLoad
     | Set Field String
     | SetMenu Bool
+    | SetCancelled Bool
     | AddDate
     | SetDate Int String
     | RemoveDate Int
@@ -234,6 +235,9 @@ update msg model =
 
         SetMenu b ->
             edit (\form -> { form | showInMenu = b }) model
+
+        SetCancelled b ->
+            edit (\form -> { form | cancelled = b }) model
 
         AddDate ->
             let
@@ -1257,6 +1261,15 @@ formView siteUrl model =
         ]
     , posterView model
     , extraPhotosView model
+    , Ui.card []
+        [ Ui.checkbox
+            { id = "avlyst"
+            , label = "Arrangementet er avlyst"
+            , help = "Siden blir liggende med beskjed om at det er avlyst, så lenker som er delt fortsatt virker. Lenken til billetter tas bort, og i listen står det «Avlyst»."
+            , checked = f.cancelled
+            , onCheck = SetCancelled
+            }
+        ]
     , Ui.card []
         [ Ui.checkbox
             { id = "meny"

@@ -1450,6 +1450,40 @@ test("a photo changed elsewhere stops no save of hers", async ({
   ]);
 });
 
+test("a cancelled event keeps its page, says so and sells no tickets", async ({
+  page,
+  request,
+  seed,
+}) => {
+  const ticketUrl = "https://billett.example.no/hostmarked";
+  const draft = await (
+    await request.post("/admin/api/events", {
+      data: draftInput(seed, { ticketUrl }),
+    })
+  ).json();
+  const published = await (
+    await request.post(`/admin/api/events/${draft.id}/publish`, {
+      data: { version: draft.version },
+    })
+  ).json();
+  expect((await publicText(request, published.path)).text).toContain(ticketUrl);
+
+  await page.goto(`/admin/arrangementer/${published.id}`);
+  await page.getByLabel("Arrangementet er avlyst").check();
+  await expect(
+    page
+      .frameLocator("#forhandsvisning iframe")
+      .getByText("Arrangementet er avlyst."),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Lagre endringene" }).click();
+  await expect(page.getByText("Endringene er lagret").first()).toBeVisible();
+
+  const shown = await publicText(request, published.path);
+  expect(shown.status).toBe(200);
+  expect(shown.text).toContain("Arrangementet er avlyst.");
+  expect(shown.text).not.toContain(ticketUrl);
+});
+
 test("a draft's address follows its title until she chooses one", async ({
   page,
 }) => {

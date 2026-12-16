@@ -413,6 +413,12 @@ suite =
             , test "or counts them when one has none" <|
                 \_ -> Text.photoConflict [ "Låven", "" ] |> String.contains "2 av bildene her" |> Expect.equal True
             ]
+        , test "calling it off is an edit like any other, saved with the rest" <|
+            \_ ->
+                loaded
+                    |> step (SetCancelled True)
+                    |> (\m -> ( Editor.isDirty m, step (Run SaveDraft) m |> Editor.sent |> .cancelled ))
+                    |> Expect.equal ( True, True )
         , test "the form is what was loaded" <|
             \_ -> loaded.form |> Expect.equal (Form.fromEvent (Fixture.event { id = 4, version = 1, summary = "Hennes" }))
         ]
