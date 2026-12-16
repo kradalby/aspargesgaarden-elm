@@ -615,7 +615,7 @@ func eventFromRow(r dbsqlc.Event) (Event, error) {
 		Slug:          r.Slug,
 		SlugFromTitle: r.SlugFromTitle != 0,
 		Title:         r.Title,
-		Summary:       r.Summary,
+		Summary:       strings.TrimSpace(r.Summary), // a blank one is none, whatever stored it
 		BodyMD:        r.BodyMd,
 		StartTime:     r.StartTime,
 		EndTime:       r.EndTime,

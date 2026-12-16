@@ -303,6 +303,19 @@ func TestStoreCreatePublished(t *testing.T) {
 	require.Equal(t, e, got)
 }
 
+// A blank summary, whatever stored it, is none: the list and the page take
+// the opening of the text instead.
+func TestStoreBlankSummaryIsNone(t *testing.T) {
+	s, _ := newTestStore(t, oslo("2026-10-10 12:00"))
+
+	e, err := s.CreateEvent(t.Context(), Event{Title: "Kurs", Summary: "  \n", BodyMD: "Velkommen!"})
+	require.NoError(t, err)
+
+	got, err := s.Event(t.Context(), e.ID)
+	require.NoError(t, err)
+	require.Empty(t, got.Summary)
+}
+
 func TestStoreEventPhotoErrors(t *testing.T) {
 	s, _ := newTestStore(t, oslo("2026-10-10 12:00"))
 	ctx := t.Context()
