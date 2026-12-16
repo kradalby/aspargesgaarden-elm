@@ -81,6 +81,10 @@ yet.
       words typed for its photos (the hidden-tab save keeps only the
       event's own fields). Keep the unsaved form in the browser and offer
       it back.
+- [ ] In the admin, with unsaved text, a jump of two or more history
+      entries at once (a long press on Back, the history list) answered
+      with «Bli her og lagre» leaves the browser's place in its history off:
+      the next Back lands further back than expected. No text is lost.
 - [ ] Headings in `text-tre` on the tinted public background have a contrast
       of 3.0, under WCAG AA for text below large size. Darken the colour or
       the background where headings sit.
