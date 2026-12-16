@@ -526,7 +526,9 @@ view model =
     div [ class "flex flex-col gap-8" ]
         [ div [ class "flex flex-wrap gap-4 items-center justify-between" ]
             [ Ui.h1 "Galleri"
-            , Ui.primaryButton [ A.id "legg-til-bilder" ] (PhotosMsg (Photos.pick Photos.Gallery True)) "+ Legg til bilder"
+            , -- An upload before the gallery is read would be dropped from
+              -- the order when the read answers.
+              Ui.primaryButton [ A.id "legg-til-bilder", A.disabled (model.loading /= Ready) ] (PhotosMsg (Photos.pick Photos.Gallery True)) "+ Legg til bilder"
             ]
         , Ui.help [] "Bildene vises på galleri-siden i denne rekkefølgen. Alt du endrer her, lagres med en gang."
         , Ui.liveRegion model.announce

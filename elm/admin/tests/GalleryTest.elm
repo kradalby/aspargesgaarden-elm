@@ -4,9 +4,12 @@ import Api
 import Dict
 import Expect
 import Fixture
+import Html.Attributes as A
 import Page.Gallery as Gallery exposing (Msg(..), OrderSave(..), Save(..))
 import Photos
 import Test exposing (Test, describe, test)
+import Test.Html.Query as Query
+import Test.Html.Selector as Selector
 
 
 loaded : List Int -> Gallery.Model
@@ -22,7 +25,15 @@ step msg model =
 suite : Test
 suite =
     describe "Gallery"
-        [ describe "merge"
+        [ test "adds no photo before the gallery is read" <|
+            \_ ->
+                Gallery.init
+                    |> Tuple.first
+                    |> Gallery.view
+                    |> Query.fromHtml
+                    |> Query.find [ Selector.id "legg-til-bilder" ]
+                    |> Query.has [ Selector.attribute (A.disabled True) ]
+        , describe "merge"
             [ test "a photo someone else added is kept, at the end" <|
                 \_ -> Gallery.merge { mine = [ 2, 1 ], known = [ 1, 2 ], server = [ 1, 2, 9 ] } |> Expect.equal [ 2, 1, 9 ]
             , test "her own new photo is kept" <|
