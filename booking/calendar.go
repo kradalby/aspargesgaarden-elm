@@ -152,11 +152,12 @@ func (c Calendar) WeekendsAhead(months int) []WeekendMonths {
 			continue
 		}
 
-		// A day of it already gone is no more free than a taken one.
+		// A day of it already gone, or past Last, is no more free than a
+		// taken one.
 		w := Weekend{Friday: fri}
 		for j := range w.Free {
 			d := fri.AddDays(j)
-			w.Free[j] = !c.Taken[d] && !d.Before(c.Today)
+			w.Free[j] = !c.Taken[d] && !d.Before(c.Today) && !d.After(c.Last)
 		}
 
 		byMonth[i].Weekends = append(byMonth[i].Weekends, w)

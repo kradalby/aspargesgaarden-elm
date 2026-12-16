@@ -96,6 +96,14 @@ func TestWeekendUnderWay(t *testing.T) {
 	assert.Equal(t, "Ledig lørdag og søndag", status(Days{}, "2026-12-12"))
 }
 
+// The calendar ends Saturday 31 July 2027: its Sunday is not known free.
+func TestWeekendPastTheLastDay(t *testing.T) {
+	got := NewCalendar(days("2027-07-30"), noon("2026-08-10"), noon("2026-08-10")).WeekendsAhead(MinMonths)
+	july := got[len(got)-1]
+	require.Equal(t, "Juli 2027", july.Name())
+	assert.Equal(t, "Ledig lørdag", july.Weekends[len(july.Weekends)-1].Status())
+}
+
 func TestWeekendDates(t *testing.T) {
 	assert.Equal(t, "30. april – 2. mai", Weekend{Friday: day("2027-04-30")}.Dates())
 	assert.Equal(t, "Ledig fredag og søndag", Weekend{Free: [3]bool{true, false, true}}.Status())
