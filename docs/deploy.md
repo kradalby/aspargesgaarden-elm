@@ -677,10 +677,11 @@ increase(asparges_calendar_reads_total{result="refused"}[15m]) > 0
   or (asparges_calendar_reads_total{result="refused"} > 0
       unless asparges_calendar_reads_total{result="refused"} offset 15m)
 # warning, for 15m: half the taken days ahead gone within a day, while
-# shown (hidden already pages): cancellations, or a fault; a day passing
-# takes one at most, so more than one gone is not the clock
+# shown (hidden already pages): cancellations, or a fault; the clock takes
+# two days at most in a day (Oslo's midnights are 23 hours apart in
+# spring), so more than two gone is not the clock
 asparges_calendar_taken_dates_ahead < 0.5 * max_over_time(asparges_calendar_taken_dates_ahead[1d])
-  and max_over_time(asparges_calendar_taken_dates_ahead[1d]) - asparges_calendar_taken_dates_ahead > 1
+  and max_over_time(asparges_calendar_taken_dates_ahead[1d]) - asparges_calendar_taken_dates_ahead > 2
   and asparges_calendar_shown == 1
 # critical, for 15m: the host is up and its calendar metrics are gone, so
 # the alerts above are blind; scoped to the job, or another host's gauge
