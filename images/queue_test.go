@@ -124,6 +124,15 @@ func TestStatus(t *testing.T) {
 		Preview: o.Preview, Width: 1200, Height: 800,
 	}, st)
 
+	// A restore that lost the thumb: not ready for the admin's lists.
+	th, ok := thumbSpec(p)
+	require.True(t, ok)
+	thumb, err := os.ReadFile(s.path(th))
+	require.NoError(t, err)
+	require.NoError(t, os.Remove(s.path(th)))
+	require.Empty(t, statusOf(t, s, p.SHA256).Preview)
+	require.NoError(t, os.WriteFile(s.path(th), thumb, 0o600))
+
 	// The worker's view while it builds.
 	cat.onPhoto = func(string) {
 		st := statusOf(t, s, p.SHA256)

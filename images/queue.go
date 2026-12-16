@@ -423,8 +423,8 @@ type Status struct {
 	State        State
 	Ready, Total int    // variant files present and expected
 	Reason       Reason // set when State is StateFailed
-	// Preview is the URL of the crop tool's picture once it exists; Width
-	// and Height are the upright size crops are given in.
+	// Preview is the URL of the crop tool's picture once it and the lists'
+	// thumb exist; Width and Height are the upright size crops are given in.
 	Preview       string
 	Width, Height int
 }
@@ -443,7 +443,9 @@ func (s *Store) Status(p Photo) Status {
 
 	st := Status{Width: p.Width, Height: p.Height}
 	if pv, ok := previewSpec(p); ok && exists(s.path(pv)) {
-		st.Preview = pv.URL()
+		if th, ok := thumbSpec(p); !ok || exists(s.path(th)) {
+			st.Preview = pv.URL()
+		}
 	}
 
 	for _, sp := range Expected(p) {
