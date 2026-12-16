@@ -865,23 +865,32 @@ func (s *Store) SetGallery(ctx context.Context, photoIDs, seen []int64) error {
 			}
 		}
 
+		if err := recordChange(ctx, q, galleryChangedSetting, now); err != nil {
+			return err
+		}
+
 		return releasePhotos(ctx, q, before, now)
 	})
 }
 
-// GalleryUpdatedAt is the last change to the gallery page, for the sitemap;
-// zero for an empty gallery.
+// GalleryUpdatedAt is the last change to the gallery page, for the sitemap:
+// to its photos, or the last taken out of it; zero for one never filled.
 func (s *Store) GalleryUpdatedAt(ctx context.Context) (time.Time, error) {
 	ts, err := s.db.Queries().GalleryUpdatedAt(ctx)
 	if err != nil {
 		return time.Time{}, fmt.Errorf("gallery lastmod: %w", err)
 	}
 
-	if ts == 0 {
-		return time.Time{}, nil
+	at, err := s.changedAt(ctx, galleryChangedSetting)
+	if err != nil {
+		return time.Time{}, err
 	}
 
-	return fromUnix(ts), nil
+	if t := fromUnix(ts); ts != 0 && t.After(at) {
+		at = t
+	}
+
+	return at, nil
 }
 
 // Photographers lists every photographer for the admin's picker,

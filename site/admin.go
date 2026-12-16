@@ -91,8 +91,8 @@ func (s *Store) RemovePhoto(ctx context.Context, id int64) ([]Event, error) {
 		}
 
 		if inGallery > 0 {
-			if err := q.TouchGallery(ctx, s.now().Unix()); err != nil {
-				return fmt.Errorf("touching the gallery: %w", err)
+			if err := recordChange(ctx, q, galleryChangedSetting, s.now()); err != nil {
+				return err
 			}
 		}
 

@@ -663,6 +663,13 @@ func TestStoreGallery(t *testing.T) {
 	gallery, err = s.Gallery(ctx)
 	require.NoError(t, err)
 	require.Equal(t, []int64{b.ID}, photoIDs(gallery))
+
+	// Emptied, the gallery keeps the time it was emptied.
+	clock.t = start.Add(3 * time.Hour)
+	require.NoError(t, s.SetGallery(ctx, nil, []int64{b.ID}))
+	at, err = s.GalleryUpdatedAt(ctx)
+	require.NoError(t, err)
+	require.Equal(t, clock.t.UTC(), at)
 }
 
 func TestStorePhotographers(t *testing.T) {

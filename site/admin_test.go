@@ -316,6 +316,14 @@ func TestStoreRemovePhotoMovesGalleryLastmod(t *testing.T) {
 	at, err = s.GalleryUpdatedAt(ctx)
 	require.NoError(t, err)
 	require.Equal(t, clock.t.UTC(), at)
+
+	// The last photo leaving empties the page: that is its last change.
+	clock.t = start.Add(3 * time.Hour)
+	_, err = s.RemovePhoto(ctx, b.ID)
+	require.NoError(t, err)
+	at, err = s.GalleryUpdatedAt(ctx)
+	require.NoError(t, err)
+	require.Equal(t, clock.t.UTC(), at)
 }
 
 func TestStoreDeleteUnusedPhotos(t *testing.T) {

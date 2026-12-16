@@ -14,8 +14,9 @@ import (
 )
 
 const (
-	indexNowKeySetting = "indexnow_key"
-	listChangedSetting = "events_list_changed_at"
+	indexNowKeySetting    = "indexnow_key"
+	listChangedSetting    = "events_list_changed_at"
+	galleryChangedSetting = "gallery_changed_at"
 )
 
 // IndexNowKey is the site's IndexNow key, made on first use and kept: search
@@ -44,17 +45,22 @@ func (s *Store) IndexNowKey(ctx context.Context) (string, error) {
 // (hidden or deleted); zero if none has. The list's lastmod needs it: the
 // events left on it do not show that one went.
 func (s *Store) EventListChangedAt(ctx context.Context) (time.Time, error) {
-	v, err := s.db.Queries().GetSetting(ctx, listChangedSetting)
+	return s.changedAt(ctx, listChangedSetting)
+}
+
+// changedAt is the time recorded under name; zero if none is.
+func (s *Store) changedAt(ctx context.Context, name string) (time.Time, error) {
+	v, err := s.db.Queries().GetSetting(ctx, name)
 	if errors.Is(err, sql.ErrNoRows) {
 		return time.Time{}, nil
 	}
 	if err != nil {
-		return time.Time{}, fmt.Errorf("reading %s: %w", listChangedSetting, err)
+		return time.Time{}, fmt.Errorf("reading %s: %w", name, err)
 	}
 
 	ts, err := strconv.ParseInt(v, 10, 64)
 	if err != nil {
-		return time.Time{}, fmt.Errorf("reading %s %q: %w", listChangedSetting, v, err)
+		return time.Time{}, fmt.Errorf("reading %s %q: %w", name, v, err)
 	}
 
 	return fromUnix(ts), nil
@@ -63,9 +69,15 @@ func (s *Store) EventListChangedAt(ctx context.Context) (time.Time, error) {
 // listChanged records, in the transaction that hid or deleted a published
 // event, that the event list changed at now.
 func listChanged(ctx context.Context, q *dbsqlc.Queries, now time.Time) error {
-	err := q.SetSetting(ctx, dbsqlc.SetSettingParams{Name: listChangedSetting, Value: strconv.FormatInt(now.Unix(), 10)})
+	return recordChange(ctx, q, listChangedSetting, now)
+}
+
+// recordChange records under name, in a write's transaction, a change at
+// now that no row left may show: a page that lost an event or a photo.
+func recordChange(ctx context.Context, q *dbsqlc.Queries, name string, now time.Time) error {
+	err := q.SetSetting(ctx, dbsqlc.SetSettingParams{Name: name, Value: strconv.FormatInt(now.Unix(), 10)})
 	if err != nil {
-		return fmt.Errorf("recording event list change: %w", err)
+		return fmt.Errorf("recording %s: %w", name, err)
 	}
 
 	return nil

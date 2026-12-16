@@ -92,10 +92,6 @@ WHERE id IN (sqlc.slice('ids'))
     AND NOT EXISTS (SELECT 1 FROM event_photos WHERE event_photos.photo_id = photos.id)
     AND NOT EXISTS (SELECT 1 FROM gallery_photos WHERE gallery_photos.photo_id = photos.id);
 
--- name: TouchGallery :exec
--- A photo gone from the gallery changes its page, though no row left says so.
-UPDATE gallery_photos SET updated_at = ?;
-
 -- name: ListDeletedPhotos :many
 -- Photos deleted whose files the photo store has not removed yet.
 SELECT sha256 FROM deleted_photos ORDER BY sha256;

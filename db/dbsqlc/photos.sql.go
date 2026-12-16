@@ -524,16 +524,6 @@ func (q *Queries) ReleasePhotos(ctx context.Context, arg ReleasePhotosParams) er
 	return err
 }
 
-const touchGallery = `-- name: TouchGallery :exec
-UPDATE gallery_photos SET updated_at = ?
-`
-
-// A photo gone from the gallery changes its page, though no row left says so.
-func (q *Queries) TouchGallery(ctx context.Context, updatedAt int64) error {
-	_, err := q.db.ExecContext(ctx, touchGallery, updatedAt)
-	return err
-}
-
 const touchPhoto = `-- name: TouchPhoto :exec
 UPDATE photos SET updated_at = ? WHERE id = ?
 `
