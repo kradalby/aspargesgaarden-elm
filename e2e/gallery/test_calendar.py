@@ -94,6 +94,21 @@ def test_without_javascript(browser):
     ctx.close()
 
 
+def test_free_weekends_in_llms_txt(desktop):
+    # A request, not a page: WebKit's text viewer styles inline, which the CSP
+    # rightly refuses.
+    text = desktop.ctx.request.get(BASE + "/llms.txt").text()
+    assert "## Ledige helger" in text
+    assert "- November 2026: 20.–22. november (fredag og søndag), 27.–29. november\n" in text
+
+
+def test_the_weekend_list_stays_on_the_servers_day(desktop):
+    page = desktop.page("/kontakt")
+    expect(page.get_by_role("button", name="Neste")).to_be_visible()
+    expect(page.locator("#kalender details")).to_have_count(1)
+    expect(page.locator("#kalender details")).to_contain_text("13.–15. november")
+
+
 def test_scripts(desktop):
     page = desktop.page("/kontakt")
     assert page.locator("script[src*='/static/calendar.js']").count() == 1
