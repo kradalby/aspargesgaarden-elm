@@ -66,9 +66,10 @@ yet.
       reason code and a text of its own if it ever happens.
 - [ ] Crops are not redaction. Every built size of every stored photo is
       served to whoever has its `/img/` address, drafts and unused photos
-      too. The addresses are keyed with `image.key`, so a size no page links
-      (the whole frame of a photo shown only as a card, banner or share
-      picture) cannot be worked out from the ones pages do link. But a photo
+      too. The addresses are keyed with `image.key` per crop, so a crop no
+      page links (the whole frame of a photo shown only as a card, banner or
+      share picture) cannot be worked out from the ones pages do link; every
+      size of a linked crop can, wider ones included. But a photo
       shown whole anywhere (the gallery, an event's poster or its further
       photos, and their lightbox) is public whole, and an address once shown
       keeps working after the photo leaves that page. A photo that must not

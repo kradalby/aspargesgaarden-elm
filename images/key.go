@@ -25,8 +25,10 @@ const (
 
 // Key keys every variant's name (see Key.id), so no address follows from
 // another without it: a photo the pages show only cropped keeps the rest of
-// its frame to itself. The zero Key is for pictures public whole, as
-// BuildStatic's, and for tests.
+// its frame to itself. It keys a crop, not a file: every width and format
+// of one crop share its id, so one of them gives away the others, never
+// another crop or the whole frame. The zero Key is for pictures public
+// whole, as BuildStatic's, and for tests.
 type Key string
 
 // String keeps the key out of logs and error texts that print a Photo.
