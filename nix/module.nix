@@ -7,7 +7,7 @@
 #     tailscaleKeyPath = config.age.secrets.asparges-tskey.path;
 #   };
 # callApp builds the package on the host's pkgs with the flake's pinned Go.
-# The Elm apps need Elm 0.19.2; a host whose nixpkgs has an older one sets
+# The Elm apps need Elm 0.19.2; a host whose nixpkgs has another one sets
 # package to the flake's own build, as above.
 callApp:
 {
@@ -146,7 +146,7 @@ in
         # package.elm-lang.org, which names no version.
         assertion =
           options.services.asparges.package.highestPrio < (lib.mkOptionDefault null).priority
-          || lib.versionAtLeast pkgs.elmPackages.elm.version "0.19.2";
+          || pkgs.elmPackages.elm.version == "0.19.2";
         message = "services.asparges.package: the default builds the Elm apps with this nixpkgs' Elm ${pkgs.elmPackages.elm.version}, and they need 0.19.2; set package to the flake's packages.${pkgs.stdenv.hostPlatform.system}.default";
       }
     ];

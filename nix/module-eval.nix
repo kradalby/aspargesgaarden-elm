@@ -37,16 +37,16 @@ let
   failedAssertions = failedIn { };
   refused = cfg: !(builtins.tryEval (unitFor ({ enable = true; } // cfg)).ExecStart).success;
 
-  # A host nixpkgs with the Elm before 0.19.2.
-  oldElm.nixpkgs.overlays = [
-    (_: prev: {
-      elmPackages = prev.elmPackages // {
-        elm = prev.elmPackages.elm // {
-          version = "0.19.1";
-        };
+  # A host nixpkgs with an Elm other than 0.19.2.
+  elmAt = version: _: prev: {
+    elmPackages = prev.elmPackages // {
+      elm = prev.elmPackages.elm // {
+        inherit version;
       };
-    })
-  ];
+    };
+  };
+  oldElm.nixpkgs.overlays = [ (elmAt "0.19.1") ];
+  newElm.nixpkgs.overlays = [ (elmAt "0.19.3") ];
 
   default = unitFor { enable = true; };
   tmpfiles = (configFor { enable = true; }).systemd.tmpfiles.rules;
@@ -195,6 +195,13 @@ assert check (
 assert check (lib.any (lib.hasInfix "Elm 0.19.1") (
   failedIn oldElm { enable = true; }
 )) "the default package on a host with Elm 0.19.1 must fail an assertion that names it";
+assert check (lib.any (lib.hasInfix "Elm 0.19.3") (
+  failedIn newElm { enable = true; }
+)) "the default package on a host with Elm 0.19.3 must fail an assertion that names it";
+assert check (
+  !(builtins.tryEval (pkgs.extend (lib.composeExtensions (elmAt "0.19.1") self.overlays.default))
+    .asparges.drvPath).success
+) "the overlay on a host with Elm 0.19.1 must refuse to build";
 assert check (
   failedIn oldElm {
     enable = true;

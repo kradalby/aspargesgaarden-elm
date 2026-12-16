@@ -100,8 +100,12 @@ let
     "calendar"
     "admin"
   ];
+  # Elm 0.19.2 exactly, as the apps' elm.json and the package cache below
+  # say; another fails offline naming no version.
   elmHome =
     app:
+    assert lib.assertMsg (elmPackages.elm.version == "0.19.2")
+      "asparges: the Elm apps need Elm 0.19.2, and this nixpkgs has ${elmPackages.elm.version}; build the flake's packages.<system>.default instead";
     elmPackages.fetchElmDeps {
       elmVersion = "0.19.2";
       elmPackages = import (./elm + "/${app}/elm-srcs.nix");
