@@ -1,5 +1,5 @@
 # The service's own sandbox on a real kernel: import, then serve building
-# every variant, under systemd-run with the module's hardening, so a syscall,
+# and serving every kind of variant, under systemd-run with the module's hardening, so a syscall,
 # W^X mapping or decoder path that only one architecture takes fails here and
 # not on deploy. It needs root and a running systemd, so it is a program CI
 # runs on the runner, not a check inside the nix sandbox.
@@ -104,9 +104,12 @@ pkgs.writeShellApplication {
     systemd-run --unit=asparges-smoke --collect --quiet ${props} --setenv=TS_NO_LOGS_NO_SUPPORT=1 -- \
       ${asparges} serve --data-dir=${data} --listen-addr=127.0.0.1:8099
     trap 'systemctl stop asparges-smoke.service; journalctl -u asparges-smoke.service --no-pager | tail -n 50' EXIT
-    curl -fsS --retry 30 --retry-delay 1 --retry-all-errors -o /dev/null http://127.0.0.1:8099/
-    # serve builds every size at start; each gallery picture answers once built.
-    urls=$(curl -fsS http://127.0.0.1:8099/galleri | grep -o '/img/[^"&, ]*' | sort -u || true)
+    # --max-time: a server that takes the connection and never answers
+    # must not hold the runner.
+    get() { curl -fsS --max-time 30 "$@"; }
+    get --retry 30 --retry-delay 1 --retry-all-errors -o /dev/null http://127.0.0.1:8099/
+    # serve builds every size at start; each picture answers once built.
+    urls=$(get http://127.0.0.1:8099/galleri | grep -o '/img/[^"&, ]*' | sort -u || true)
     # The tree's three gallery photos, each in every format: an empty or
     # short list would pass the loop below without checking those photos.
     for ext in avif webp jpg; do
@@ -116,8 +119,18 @@ pkgs.writeShellApplication {
         exit 1
       fi
     done
-    for u in $urls; do
-      curl -fsS --retry 120 --retry-delay 1 --retry-all-errors -o /dev/null "http://127.0.0.1:8099$u"
+    # The event's card, banner and share image: the cropped kinds.
+    event=$(get http://127.0.0.1:8099/arrangementer | grep -o '/arrangementer/[0-9][^"#]*' | head -n 1 || true)
+    crops=$( { get http://127.0.0.1:8099/arrangementer; get "http://127.0.0.1:8099$event"; } |
+      grep -o '/img/[^"&, ]*' | grep -v /full- | sort -u || true)
+    for kind in card banner share; do
+      if ! grep -q "/$kind-" <<<"$crops"; then
+        echo "the event lists no $kind picture:" "$crops" >&2
+        exit 1
+      fi
+    done
+    for u in $urls $crops; do
+      get --retry 120 --retry-delay 1 --retry-all-errors -o /dev/null "http://127.0.0.1:8099$u"
     done
     systemctl is-active --quiet asparges-smoke.service
     echo "hardening smoke passed"

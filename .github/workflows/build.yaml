@@ -24,6 +24,7 @@ jobs:
   # the flake itself, so a new check cannot be left out of CI.
   checks:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     outputs:
       x86: ${{ steps.list.outputs.x86 }}
       arm: ${{ steps.list.outputs.arm }}
@@ -50,6 +51,8 @@ jobs:
   check:
     needs: checks
     runs-on: ubuntu-latest
+    # Room for a cold cache; a hang otherwise holds a runner for 6 h.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -73,6 +76,7 @@ jobs:
   check-aarch64:
     needs: checks
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -92,6 +96,7 @@ jobs:
 
   hardening-smoke-aarch64:
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
