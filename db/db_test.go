@@ -85,6 +85,32 @@ func TestSettingKeepsFirstValue(t *testing.T) {
 	require.Equal(t, "first", v)
 }
 
+// A probe that meets another connection's lock (litestream's, a backup's)
+// waits for it, rather than calling the database not this site's.
+func TestMadeWaitsForALock(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "test.db")
+
+	d, err := Open(ctx, path)
+	require.NoError(t, err)
+	require.NoError(t, d.Close())
+
+	w, err := sql.Open("sqlite", path)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = w.Close() })
+	conn, err := w.Conn(ctx)
+	require.NoError(t, err)
+	// In rollback mode an exclusive lock keeps every reader out.
+	_, err = conn.ExecContext(ctx, "PRAGMA journal_mode=DELETE; BEGIN EXCLUSIVE")
+	require.NoError(t, err)
+	time.AfterFunc(200*time.Millisecond, func() {
+		_, _ = conn.ExecContext(ctx, "COMMIT")
+		_ = conn.Close()
+	})
+
+	require.NoError(t, Made(ctx, path))
+}
+
 // The litestream tables appear in a replicated database at runtime; squibble
 // must not treat them as drift.
 func TestOpenIgnoresLitestreamTables(t *testing.T) {

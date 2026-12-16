@@ -250,9 +250,10 @@ func Open(ctx context.Context, path string) (*DB, error) {
 // file and only reads, so a refused file keeps its committed content. It
 // opens read-write all the same: only then does SQLite roll back a write cut
 // short, and remove the -wal and -shm it made, which would keep the mode the
-// database had before the start sets it.
+// database had before the start sets it. Another connection's lock is
+// waited out as Open waits it out: busy is not "not ours".
 func Made(ctx context.Context, path string) error {
-	sqlDB, err := sql.Open("sqlite", "file:"+path+"?mode=rw")
+	sqlDB, err := sql.Open("sqlite", fmt.Sprintf("file:%s?mode=rw&_pragma=busy_timeout(%d)", path, sqliteconfig.DefaultBusyTimeout))
 	if err != nil {
 		return fmt.Errorf("opening sqlite: %w", err)
 	}
