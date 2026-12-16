@@ -29,6 +29,9 @@ func newTestStore(t *testing.T, cat Catalog, opts ...Option) *Store {
 	s, err := New(t.TempDir(), cat, opts...)
 	require.NoError(t, err, "the tests run the real vips: it must be on PATH")
 
+	// Most tests drive the worker's steps by hand, as after Run's scan.
+	s.scanned = true
+
 	return s
 }
 

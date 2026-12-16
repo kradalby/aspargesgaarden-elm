@@ -157,6 +157,10 @@ func (s *Store) Run(ctx context.Context) error {
 		s.push(p.SHA256, false)
 	}
 
+	s.mu.Lock()
+	s.scanned = true
+	s.mu.Unlock()
+
 	for {
 		for ctx.Err() == nil {
 			if !s.step(ctx) {
@@ -441,7 +445,7 @@ func (s *Store) Status(p Photo) Status {
 	// is then running with its last file maybe missed, never missing files
 	// with nobody on them.
 	s.mu.Lock()
-	running, queued, failed := s.running == sha, slices.Contains(s.queue, sha), s.failed[sha]
+	running, queued, failed := s.running == sha, slices.Contains(s.queue, sha) || !s.scanned, s.failed[sha]
 	s.mu.Unlock()
 
 	st := Status{Width: p.Width, Height: p.Height}

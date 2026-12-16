@@ -47,7 +47,10 @@ type Store struct {
 	// runningAsked says whether someone asked for running; see yield.
 	runningAsked bool
 	failed       map[string]error // a photo's last failure, until a success or Enqueue
-	wake         chan struct{}
+	// scanned says Run has queued every photo: until then a photo with
+	// files missing is about to be built, not failed.
+	scanned bool
+	wake    chan struct{}
 
 	// files orders Intake's storing of an original against forget.
 	files sync.Mutex

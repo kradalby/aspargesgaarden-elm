@@ -227,6 +227,31 @@ func TestStatusMissingIsFailed(t *testing.T) {
 	require.Equal(t, ReasonInternal, st.Reason)
 }
 
+// Before Run has queued every photo, files missing after a restore are
+// about to be built: the admin keeps waiting instead of offering a retry.
+func TestStatusBeforeTheScan(t *testing.T) {
+	t.Parallel()
+	cat := newFakeCatalog()
+	s := newTestStore(t, cat)
+	s.scanned = false
+
+	p := photoOf(intake(t, s, "upright.jpg"))
+	cat.put(p)
+	require.Equal(t, StateQueued, statusOf(t, s, p.SHA256).State)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+
+	go func() { done <- s.Run(ctx) }()
+
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		assert.Equal(c, StateReady, statusOf(c, s, p.SHA256).State)
+	}, time.Minute, 50*time.Millisecond)
+
+	cancel()
+	require.NoError(t, <-done)
+}
+
 // A panic while preparing one photo fails that photo; the worker goes on
 // with the next.
 func TestPanicFailsOnlyItsPhoto(t *testing.T) {
