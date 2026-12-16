@@ -50,21 +50,28 @@ func expand(events []*event, lo, hi time.Time) ([]span, error) {
 	replaced := map[string]occurrences{}
 
 	for _, e := range events {
-		series := repeating[e.uid]
-		if !e.recurrenceID.set || series == nil {
+		if !e.recurrenceID.set {
 			continue
 		}
 
-		_, allDay, _, err := series.times()
-		if err != nil {
-			return nil, err
+		// With no series an ID stands in for nothing, but is read all the
+		// same: one that is no time is a feed the reader does not understand.
+		into, allDay := occurrences{}, false
+
+		if series := repeating[e.uid]; series != nil {
+			var err error
+			if _, allDay, _, err = series.times(); err != nil {
+				return nil, err
+			}
+
+			if replaced[e.uid] == nil {
+				replaced[e.uid] = occurrences{}
+			}
+
+			into = replaced[e.uid]
 		}
 
-		if replaced[e.uid] == nil {
-			replaced[e.uid] = occurrences{}
-		}
-
-		if err := replaced[e.uid].add(e.recurrenceID, allDay); err != nil {
+		if err := into.add(e.recurrenceID, allDay); err != nil {
 			return nil, e.fail("RECURRENCE-ID:%s: %v", e.recurrenceID.value, err)
 		}
 	}

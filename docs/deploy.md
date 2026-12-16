@@ -107,7 +107,7 @@ what has one reading that can only add taken days is read that way:
   line that is not `NAME;PARAM=…:VALUE`; a parameter without `=`, or
   twice, on a property the reader uses; an event with two of `UID`,
   `DTSTART`, `DTEND`, `DURATION`, `RECURRENCE-ID` or `STATUS`, both
-  `DTEND` and `DURATION`, or a `RECURRENCE-ID` of more than one time; an
+  `DTEND` and `DURATION`, or a `RECURRENCE-ID` that is not one time; an
   event whose start or end cannot be read, ends before it starts, or mixes
   a day with a time; a `TZID` the binary does not know, `Local` or empty, or one
   on a UTC time; a time without a zone in a calendar without

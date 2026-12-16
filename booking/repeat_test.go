@@ -379,6 +379,12 @@ func TestStandIns(t *testing.T) {
 	_, _, err := parseAll(feed(series, series))
 	require.ErrorIs(t, err, errUnreadable)
 	assert.Contains(t, err.Error(), "a second repeating event")
+
+	// With no series an ID stands in for nothing, but one that is no time
+	// is a feed the reader does not understand.
+	_, _, err = parseAll(feed(moved(":2027011")))
+	require.ErrorIs(t, err, errUnreadable)
+	assert.Contains(t, err.Error(), "RECURRENCE-ID")
 }
 
 // What Kristine did wrong must be in the journal, and the calendar stays.
