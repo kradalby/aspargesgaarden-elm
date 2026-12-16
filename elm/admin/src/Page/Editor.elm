@@ -1378,7 +1378,7 @@ mainPhotoView model =
                                 Ui.secondaryButton [ A.id "beskjaer", A.disabled (not photo.status.previewReady || Photos.arriving Photos.Main model.photos) ] OpenCrop "Beskjær"
                             , Ui.quietButton [] RemoveMain "Ta bort bildet"
                             ]
-                        , if not photo.status.previewReady then
+                        , if Photos.isPending photo && not photo.status.previewReady then
                             Ui.help [] "Du kan beskjære bildet så snart det vises."
 
                           else

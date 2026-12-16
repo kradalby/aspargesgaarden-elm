@@ -454,6 +454,17 @@ suite =
                     |> step (SetCancelled True)
                     |> (\m -> ( Editor.isDirty m, step (Run SaveDraft) m |> Editor.sent |> .cancelled ))
                     |> Expect.equal ( True, True )
+        , test "a ready photo without a preview is not waited for" <|
+            -- An old photo too thin for one: none is coming.
+            \_ ->
+                let
+                    p =
+                        Fixture.photo 2
+
+                    s =
+                        p.status
+                in
+                Photos.isPending { p | status = { s | previewReady = False } } |> Expect.equal False
         , test "the form is what was loaded" <|
             \_ -> loaded.form |> Expect.equal (Form.fromEvent (Fixture.event { id = 4, version = 1, summary = "Hennes" }))
         ]

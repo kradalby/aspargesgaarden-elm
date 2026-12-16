@@ -199,17 +199,12 @@ get id model =
     Dict.get id model.photos
 
 
+{-| Sizes are still to come. A ready photo without a preview has none to
+come: an old one too thin for it.
+-}
 isPending : Photo -> Bool
 isPending p =
-    case p.status.state of
-        Api.Preparing ->
-            True
-
-        Api.Ready ->
-            not p.status.previewReady
-
-        Api.Failed _ ->
-            False
+    p.status.state == Api.Preparing
 
 
 pendingIds : Model -> List Int
@@ -878,11 +873,11 @@ image attrs photo =
     else
         div (class "flex items-center justify-center bg-kalk/40 text-center text-sm p-2" :: attrs)
             [ text
-                (if isFailed photo then
-                    "Ingen forhåndsvisning"
+                (if isPending photo then
+                    "Bildet klargjøres …"
 
                  else
-                    "Bildet klargjøres …"
+                    "Ingen forhåndsvisning"
                 )
             ]
 

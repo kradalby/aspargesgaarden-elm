@@ -187,6 +187,8 @@ polling (see [Photo status](#photo-status)).
   "Klargjør bildet … 12 av 46" from them.
 - `previewReady`: the preview and thumb sizes exist. The upload builds them,
   so the user can see and crop the photo while the rest is still being made.
+  A `ready` photo without them has none to come (an old photo too thin for
+  a preview); the app shows a placeholder.
 - `reason`: `""` unless `failed`. What is wrong with the photo itself has
   the upload's code for it (see [Photos](#photos)): `damaged` (the file
   could not be read as a picture: truncated, corrupt), `too_small` (smaller
@@ -542,8 +544,8 @@ request (discard the partial file in `tmp/`).
 Cheap: one photo lookup per id and file metadata, no crops or URLs. Unknown
 ids are left out. Up to 100 ids per call; more, or an id that is not a
 number, is `400 bad_request`. The app polls it every 2 s while at least one
-photo it shows is `preparing` (or has `previewReady: false`), with every such
-id in one call, and stops when none is. The URLs and crops in the Photo it
+photo it shows is `preparing`, with up to 100 such ids in one call, and
+stops when none is. The URLs and crops in the Photo it
 already has stay valid, so a status change needs no further request.
 
 `POST /admin/api/photos/{id}/prepare` (no body) → `202` PhotoStatus. Starts
