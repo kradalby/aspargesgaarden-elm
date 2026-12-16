@@ -225,7 +225,7 @@ view model =
 
                       else
                         text ""
-                    , Ui.help [] "Bildene blir liggende, så de kan brukes igjen."
+                    , Ui.help [] "Bilder som også brukes andre steder, blir liggende. Bilder som bare brukes her, slettes etter hvert."
                     , div [ class "flex flex-wrap gap-3 justify-end" ]
                         [ Ui.secondaryButton [ A.autofocus True, A.disabled model.working ] CancelDelete "Nei, behold det"
                         , Ui.dangerButton [ A.disabled model.working ]
