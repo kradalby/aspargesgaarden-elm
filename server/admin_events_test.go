@@ -469,8 +469,8 @@ func TestAdminCreatePhotoConflict(t *testing.T) {
 	require.Equal(t, []string{"Boder", "Fjøset"}, []string{got.Photos[0].Alt, got.Photos[1].Alt})
 }
 
-// The app sends the stored slug back with every save; while it is the
-// title's, a corrected title moves it, so a typo never becomes the address.
+// While the address field is empty, a corrected title moves the address, so
+// a typo never becomes it; any address she types is hers, the title's too.
 func TestAdminDraftSlugFollowsTheTitle(t *testing.T) {
 	a := newAdmin(t, false)
 
@@ -479,9 +479,13 @@ func TestAdminDraftSlugFollowsTheTitle(t *testing.T) {
 	require.Equal(t, "julemarkd", e.Slug)
 	require.True(t, e.SlugFromTitle)
 
-	form["version"], form["slug"], form["title"] = e.Version, e.Slug, "Julemarked"
+	form["version"], form["title"] = e.Version, "Julemarked"
 	e = decode[eventJSON](t, a.do(t, "PUT", "/admin/api/events/"+itoa(e.ID), req{body: form}))
 	require.Equal(t, "/arrangementer/2026/julemarked", e.Path)
+
+	form["version"], form["slug"] = e.Version, e.Slug
+	e = decode[eventJSON](t, a.do(t, "PUT", "/admin/api/events/"+itoa(e.ID), req{body: form}))
+	require.False(t, e.SlugFromTitle, "the title's, typed, is hers")
 
 	form["version"], form["slug"] = e.Version, "jul"
 	e = decode[eventJSON](t, a.do(t, "PUT", "/admin/api/events/"+itoa(e.ID), req{body: form}))

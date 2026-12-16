@@ -95,10 +95,9 @@ func Revise(prev *Event, next Event) (Event, error) {
 // Apply is Revise without the rules: the event as it would be stored. The
 // admin previews drafts with it, which may break any rule while being typed.
 //
-// Before first publish the slug is made from the title when next has none,
-// and follows the title when it came from the title and next sends it back
-// unchanged (the editor did not touch it). Any other slug is one she chose,
-// and stays until she empties it.
+// Before first publish the slug is made from the title, and follows it, while
+// next has none. Any slug next has is one she chose, the title's own
+// included, and stays until she empties it.
 func Apply(prev *Event, next Event) Event {
 	if prev == nil {
 		next.Status, next.PublishedAt = Draft, time.Time{}
@@ -109,8 +108,7 @@ func Apply(prev *Event, next Event) Event {
 	if next.SlugFrozen() {
 		next.Slug, next.Year, next.SlugFromTitle = prev.Slug, prev.Year, prev.SlugFromTitle
 	} else {
-		untouched := prev != nil && prev.SlugFromTitle && next.Slug == prev.Slug
-		next.SlugFromTitle = next.Slug == "" || untouched
+		next.SlugFromTitle = next.Slug == ""
 		if next.SlugFromTitle {
 			next.Slug = Slugify(next.Title)
 			// A title that makes no address of its own ("Galleri", "2026")

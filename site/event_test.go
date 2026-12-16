@@ -364,9 +364,9 @@ func TestRevise(t *testing.T) {
 		require.Equal(t, "julemarkd", prev.Slug)
 		require.True(t, prev.SlugFromTitle)
 
-		// The app sends the stored slug back with the corrected title.
+		// The app sends the field as she left it: empty.
 		next := prev
-		next.Title = "Julemarked"
+		next.Title, next.Slug = "Julemarked", ""
 		fixed, err := Revise(&prev, next)
 		require.NoError(t, err)
 		require.Equal(t, "julemarked", fixed.Slug)
@@ -385,6 +385,13 @@ func TestRevise(t *testing.T) {
 		kept, err := Revise(&chosen, next)
 		require.NoError(t, err)
 		require.Equal(t, "jul", kept.Slug)
+
+		// Typing the address the title made keeps it, too.
+		next = fixed
+		next.Slug = "julemarked"
+		typed, err := Revise(&fixed, next)
+		require.NoError(t, err)
+		require.False(t, typed.SlugFromTitle)
 
 		// Emptying the field gives the address back to the title.
 		next = kept
