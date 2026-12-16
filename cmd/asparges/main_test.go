@@ -580,6 +580,11 @@ func TestOpenDataGroupWritable(t *testing.T) {
 				}
 
 				require.NoError(t, os.Chmod(filepath.Join(dir, "asparges.db"), 0o644))
+
+				// With a photo beside it, the start first checks the database.
+				orig := filepath.Join(dir, "originals", "ab", strings.Repeat("ab", 32)+".jpg")
+				require.NoError(t, os.MkdirAll(filepath.Dir(orig), 0o750))
+				require.NoError(t, os.WriteFile(orig, []byte("x"), 0o600))
 			}
 
 			d, _, lock, err := openData(t.Context(), slog.New(slog.DiscardHandler), dir)
@@ -673,6 +678,43 @@ func TestOpenDataRefusesPhotosWithoutADatabase(t *testing.T) {
 		require.NoError(t, d.Close())
 
 		d, _, lock, err := openData(t.Context(), slog.New(slog.DiscardHandler), dir)
+		require.NoError(t, err)
+		require.NoError(t, d.Close())
+		require.NoError(t, lock.Close())
+	})
+
+	// A copy taken mid-write holds a hot journal, which only a writable
+	// open rolls back.
+	t.Run("this site's database, a write cut short", func(t *testing.T) {
+		ctx := t.Context()
+		src := filepath.Join(t.TempDir(), "asparges.db")
+		d, err := db.Open(ctx, src)
+		require.NoError(t, err)
+		require.NoError(t, d.Close())
+
+		w, err := sql.Open("sqlite", src)
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = w.Close() })
+		conn, err := w.Conn(ctx)
+		require.NoError(t, err)
+		// A small cache spills the write to the file before its commit.
+		_, err = conn.ExecContext(ctx, "PRAGMA journal_mode=DELETE; PRAGMA cache_size=1")
+		require.NoError(t, err)
+		_, err = conn.ExecContext(ctx, "BEGIN; CREATE TABLE cut (x); INSERT INTO cut VALUES (randomblob(1 << 20))")
+		require.NoError(t, err)
+
+		dir := t.TempDir()
+		orig := filepath.Join(dir, "originals", "ab", strings.Repeat("ab", 32)+".jpg")
+		require.NoError(t, os.MkdirAll(filepath.Dir(orig), 0o750))
+		require.NoError(t, os.WriteFile(orig, []byte("x"), 0o600))
+
+		for _, name := range []string{"asparges.db", "asparges.db-journal"} {
+			b, err := os.ReadFile(filepath.Join(filepath.Dir(src), name))
+			require.NoError(t, err)
+			require.NoError(t, os.WriteFile(filepath.Join(dir, name), b, 0o600))
+		}
+
+		d, _, lock, err := openData(ctx, slog.New(slog.DiscardHandler), dir)
 		require.NoError(t, err)
 		require.NoError(t, d.Close())
 		require.NoError(t, lock.Close())

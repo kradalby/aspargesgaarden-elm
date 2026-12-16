@@ -246,10 +246,13 @@ func Open(ctx context.Context, path string) (*DB, error) {
 }
 
 // Made reports an error unless the file at path is a database this
-// application made: one with squibble's schema history. It opens read-only,
-// so a missing, empty or foreign file is left as it is.
+// application made: one with squibble's schema history. It never creates the
+// file and only reads, so a refused file keeps its committed content. It
+// opens read-write all the same: only then does SQLite roll back a write cut
+// short, and remove the -wal and -shm it made, which would keep the mode the
+// database had before the start sets it.
 func Made(ctx context.Context, path string) error {
-	sqlDB, err := sql.Open("sqlite", "file:"+path+"?mode=ro")
+	sqlDB, err := sql.Open("sqlite", "file:"+path+"?mode=rw")
 	if err != nil {
 		return fmt.Errorf("opening sqlite: %w", err)
 	}
