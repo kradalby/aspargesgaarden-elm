@@ -328,6 +328,15 @@ func TestRevise(t *testing.T) {
 		require.Zero(t, got.Year)
 	})
 
+	t.Run("a title that makes no usable address makes none", func(t *testing.T) {
+		for _, title := range []string{"Galleri", "Om oss", "2026"} {
+			got, err := Revise(nil, Event{Title: title})
+			require.NoError(t, err, title)
+			require.Empty(t, got.Slug, title)
+			require.True(t, got.SlugFromTitle, title)
+		}
+	})
+
 	t.Run("hand-made slug is checked", func(t *testing.T) {
 		_, err := Revise(nil, Event{Title: "x", Slug: "galleri"})
 		require.ErrorIs(t, err, ErrSlugReserved)

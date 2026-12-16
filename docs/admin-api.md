@@ -319,7 +319,9 @@ photos as references:
 
 - `version`: the event's as last loaded; ignored on create and preview (send
   `0`).
-- `slug`: until first publish, `""` means "make it from the title", and the
+- `slug`: until first publish, `""` means "make it from the title" (none
+  while the title makes no address one could choose, such as `galleri` or
+  `2026`: the draft saves, and publish asks for one), and the
   stored slug sent back unchanged while `slugFromTitle` keeps following the
   title: a corrected title corrects the address. Any other slug is one the
   user chose, and stays when the title changes until she empties the field.

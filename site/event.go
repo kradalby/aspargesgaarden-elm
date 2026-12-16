@@ -113,6 +113,11 @@ func Apply(prev *Event, next Event) Event {
 		next.SlugFromTitle = next.Slug == "" || untouched
 		if next.SlugFromTitle {
 			next.Slug = Slugify(next.Title)
+			// A title that makes no address of its own ("Galleri", "2026")
+			// makes none: the draft still saves, and publishing asks for one.
+			if ValidateSlug(next.Slug) != nil {
+				next.Slug = ""
+			}
 		}
 		next.Year = next.Start.Year
 	}
