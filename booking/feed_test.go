@@ -187,19 +187,30 @@ func TestSettleBetweenReads(t *testing.T) {
 
 // A read that hangs past the deadline does not hold the calendar shown.
 func TestRunHidesWhileAReadHangs(t *testing.T) {
+	var reading atomic.Bool
+
 	block := make(chan struct{})
-	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-block }))
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		reading.Store(true)
+		<-block
+	}))
 	t.Cleanup(srv.Close)
 	t.Cleanup(func() { close(block) })
 
+	clk := &clock{t: time.Date(2026, 11, 11, 12, 0, 0, 0, time.UTC)}
 	path := filepath.Join(t.TempDir(), FileName)
-	require.NoError(t, writeCopy(path, copyFile{Read: time.Now().Add(200*time.Millisecond - MaxAge), Source: source(srv.URL), Feed: weekend}))
+	require.NoError(t, writeCopy(path, copyFile{Read: clk.now().Add(time.Second - MaxAge), Source: source(srv.URL), Feed: weekend}))
 
 	var changes atomic.Int32
 
-	f := Open(Config{URL: srv.URL, Path: path, Client: &http.Client{}, Changed: func() { changes.Add(1) }})
+	f := Open(Config{URL: srv.URL, Path: path, Client: &http.Client{}, Now: clk.now, Changed: func() { changes.Add(1) }})
 	_, _, ok := f.Shown()
 	require.True(t, ok)
+
+	// At the deadline before Run starts, on the test's clock, not a real one
+	// a loaded runner overshoots: only Run's timer can tell the site, as the
+	// read never ends.
+	clk.advance(time.Second)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -209,6 +220,7 @@ func TestRunHidesWhileAReadHangs(t *testing.T) {
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
 		_, _, ok := f.Shown()
 		assert.False(c, ok)
+		assert.True(c, reading.Load())
 		assert.Equal(c, int32(1), changes.Load(), "the site told while the read hangs")
 	}, 5*time.Second, 20*time.Millisecond)
 }
