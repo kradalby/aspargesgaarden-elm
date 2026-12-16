@@ -105,11 +105,12 @@ func buildDashboard() (dashboard.Dashboard, error) {
 			"Variant files written in the last hour, by photo kind and format.",
 			units.Short,
 			query(`sum by (kind, format) (increase(asparges_images_variants_built_total{`+job+`}`+hour+`))`, "{{kind}} {{format}}"))).
-		WithPanel(panel("Build errors (1h)",
-			"Photo groups left with a size unbuilt in the last hour; the page shows "+
-				"that picture as missing. The cause is in journalctl -u asparges.",
+		WithPanel(panel("Build errors since start",
+			"Photo groups left with a size unbuilt since the service started; the page "+
+				"shows that picture as missing. A step up is a new failure, also one before "+
+				"the first scrape. The cause is in journalctl -u asparges.",
 			units.Short,
-			query(`sum by (kind) (increase(asparges_images_build_errors_total{`+job+`}`+hour+`))`, "{{kind}}"))).
+			query(`sum by (kind) (asparges_images_build_errors_total{`+job+`})`, "{{kind}}"))).
 		WithPanel(panel("Build time p95 (1h)",
 			"95th percentile time to build one photo's missing sizes for one kind. "+
 				"Gaps are hours with no builds.",

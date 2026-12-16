@@ -317,7 +317,11 @@ Follow `hvor` and `ghdl`, which run the same way on the same host:
   - `"asparges-beta" = "core-oracldn";` in the VIP backing map.
   - `"https://beta.aspargesgaarden.no"` in the HTTPS probes.
   - Alerts, each with a promtool test in `checks/prometheus-rules/tests.yaml`:
-    `increase(asparges_images_build_errors_total[1h]) > 0`; the queue stuck,
+    build errors,
+    `increase(asparges_images_build_errors_total[1h]) > 0 or (asparges_images_build_errors_total > 0 unless asparges_images_build_errors_total offset 1h)`
+    (every kind starts at 0, but a build that fails at start, before the
+    first scrape, makes the first sample 1, which `increase` cannot see;
+    test a series that starts at 1); the queue stuck,
     `asparges_images_queue_length > 0 unless on() increase(asparges_images_variants_built_total[1h]) > 0`
     for 15 minutes (a full rebuild keeps the queue up for longer than an
     hour while it builds); and the `absent(asparges_images_queue_length)`
