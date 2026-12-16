@@ -7,6 +7,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/chasefleming/elem-go"
@@ -66,7 +67,35 @@ func (s *Server) Run(ctx context.Context) error {
 		return nil
 	}
 
+	var wg sync.WaitGroup
+	defer wg.Wait()
+
+	wg.Go(func() { s.notifyAtMidnight(ctx) })
+
 	return s.indexNow.Run(ctx)
+}
+
+// notifyAtMidnight tells IndexNow at each Oslo midnight: an event that
+// ended moves its page and the list (lastMod) with no write to call Changed.
+func (s *Server) notifyAtMidnight(ctx context.Context) {
+	day := site.Today(s.cfg.Now())
+
+	for {
+		next := day.AddDays(1)
+		midnight := time.Date(next.Year, next.Month, next.Day, 0, 0, 0, 0, site.Oslo)
+
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(midnight.Sub(s.cfg.Now())):
+		}
+
+		// A timer may wake before the clock reads midnight; then it waits again.
+		if today := site.Today(s.cfg.Now()); today != day {
+			day = today
+			s.indexNow.Notify()
+		}
+	}
 }
 
 func text(w http.ResponseWriter, ctype string, body []byte) {

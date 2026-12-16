@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -247,6 +248,72 @@ func TestChangedPingsIndexNow(t *testing.T) {
 			"https://aspargesgaarden.no/arrangementer/2027/varkonsert",
 		})
 	}, 5*time.Second, 10*time.Millisecond)
+}
+
+// An event ending changes its page with no write: IndexNow hears of it at
+// the Oslo midnight it ended.
+func TestMidnightPingsIndexNow(t *testing.T) {
+	var (
+		mu  sync.Mutex
+		got []string
+	)
+
+	engine := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		var body struct {
+			URLList []string `json:"urlList"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+
+		mu.Lock()
+		got = append(got, body.URLList...)
+		mu.Unlock()
+	}))
+	t.Cleanup(engine.Close)
+
+	sent := func(path string) bool {
+		mu.Lock()
+		defer mu.Unlock()
+
+		return slices.Contains(got, "https://aspargesgaarden.no"+path)
+	}
+
+	f := newFixture(t, false, func(c *Config) {
+		c.IndexNowKey, c.IndexNowEndpoint = "0123456789abcdef0123456789abcdef", engine.URL
+	})
+	v := f.publish(t, site.Event{Title: "Vårkonsert", Start: date("2026-11-10")})
+	// Close enough to midnight that the worker's wait for it is short.
+	f.clock.set(oslo("2026-11-10 23:59").Add(59*time.Second + 950*time.Millisecond))
+
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error)
+
+	go func() { done <- f.srv.Run(ctx) }()
+
+	t.Cleanup(func() {
+		cancel()
+		require.NoError(t, <-done)
+	})
+
+	// Publish until one is sent: the worker then has its starting point.
+	var added []string
+
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		e, err := f.store.CreatePublished(t.Context(), site.Event{
+			Title: "Konsert " + strconv.Itoa(len(added)), Start: date("2027-05-19"), MainPhoto: v.MainPhoto,
+		})
+		if assert.NoError(c, err) {
+			added = append(added, e.Path())
+		}
+		f.srv.Changed()
+
+		assert.True(c, slices.ContainsFunc(added, sent))
+	}, 5*time.Second, 20*time.Millisecond)
+
+	// Long enough for a Notify the loop left behind to run before midnight.
+	require.Never(t, func() bool { return sent(v.Path()) }, 300*time.Millisecond, 10*time.Millisecond)
+
+	f.clock.set(oslo("2026-11-11 00:01"))
+	require.Eventually(t, func() bool { return sent(v.Path()) }, 5*time.Second, 10*time.Millisecond)
 }
 
 // Crawlers and arrivals from assistants show up in /metrics with bounded
