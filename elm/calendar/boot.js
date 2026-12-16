@@ -25,8 +25,12 @@ document.querySelectorAll("[data-calendar]").forEach((node) => {
   const oslo = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Oslo" });
   const tick = () => {
     const now = new Date();
+    const today = oslo.format(now);
+    // The weekend list is the server's day's: on a later day it can offer
+    // one gone.
+    if (today > flags.today) list?.remove();
     app.ports.tick.send({
-      today: oslo.format(now),
+      today,
       now: now.getTime(),
       elapsed: performance.now() - loaded,
     });

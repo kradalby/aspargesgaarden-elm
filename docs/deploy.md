@@ -94,7 +94,9 @@ which setting the clock back does not change), whichever comes first:
 with a browser clock behind the server's, that is at most one read
 interval (5 minutes, plus a hanging read's 30 seconds) late. A browser
 clock ahead of the server's by more than the time left hides the
-calendar at load. Other pages are not made again by the calendar.
+calendar at load. On a later day than the page's, the tab moves today on
+in the months and drops the weekend list, which is of the page's day.
+Other pages are not made again by the calendar.
 
 A read either takes the whole feed or fails. What is uncertain fails it;
 what has one reading that can only add taken days is read that way:

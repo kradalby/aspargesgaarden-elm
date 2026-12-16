@@ -7,6 +7,8 @@ change with the date the suite runs on.
 """
 
 import datetime
+import html
+import json
 import re
 
 import pytest
@@ -221,6 +223,30 @@ def test_the_open_tab(desktop):
     # By the time since loading, not the clock set back nine days.
     page.clock.fast_forward("31:00")
     unavailable(page)
+
+
+def rewrite_flags(ctx, **flags):
+    """Serves /kontakt with the calendar app's flags changed."""
+
+    q = "(?:&#34;|&quot;)"
+
+    def change(route):
+        body = route.fetch().text()
+        for name, value in flags.items():
+            body, n = re.subn(f"{q}{name}{q}:[^,}}]*", html.escape(f'"{name}":{json.dumps(value)}'), body)
+            assert n == 1, name
+        route.fulfill(body=body, content_type="text/html")
+
+    ctx.route(BASE + "/kontakt", change)
+
+
+def test_the_weekend_list_goes_on_a_later_day(desktop):
+    """The server's weekend list is of its day: a tab past midnight drops it,
+    while the months, which move today on, stay."""
+    rewrite_flags(desktop.ctx, today="2026-11-09")
+    page = desktop.page("/kontakt")
+    expect(page.locator("#kalender td[aria-current=date]")).to_have_text(re.compile(r"^10"))
+    assert page.locator("#kalender details").count() == 0
 
 
 def test_a_page_past_its_deadline(browser):
