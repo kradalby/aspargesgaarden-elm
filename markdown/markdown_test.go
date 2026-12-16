@@ -119,6 +119,16 @@ func TestExcerpt(t *testing.T) {
 			want: "Aspargesgården…",
 		},
 		{
+			name: "one-long-word-cut-within-the-limit", max: 5,
+			src:  "ØØØØØØ",
+			want: "ØØØØ…",
+		},
+		{
+			name: "space-at-the-limit", max: 6,
+			src:  "Ord ord",
+			want: "Ord…",
+		},
+		{
 			name: "stops-once-there-is-enough", max: 20,
 			src:  "Første avsnitt her.\n\nAndre.",
 			want: "Første avsnitt her.",

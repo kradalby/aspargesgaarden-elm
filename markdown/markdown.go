@@ -260,8 +260,9 @@ func (r renderer) link(dest []byte, kids []elem.Node) []elem.Node {
 
 // Excerpt is the opening of src as plain text, for a list or a meta
 // description when no summary was written: whole paragraphs until there is
-// enough to give the gist, cut at a word before maxRunes. A paragraph that
-// only introduces a list ("Kursdatoer:") says nothing alone and is skipped.
+// enough to give the gist, cut at a word to at most maxRunes with its
+// ellipsis. A paragraph that only introduces a list ("Kursdatoer:") says
+// nothing alone and is skipped.
 func Excerpt(src string, maxRunes int) string {
 	r := renderer{src: []byte(src)}
 
@@ -287,7 +288,8 @@ func Excerpt(src string, maxRunes int) string {
 		return string(out)
 	}
 
-	cut := string(out[:maxRunes])
+	// One rune left for the ellipsis.
+	cut := string(out[:max(maxRunes-1, 0)])
 	if i := strings.LastIndexByte(cut, ' '); i > 0 {
 		cut = cut[:i]
 	}
