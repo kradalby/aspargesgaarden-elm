@@ -503,10 +503,10 @@ asparges`, commit, push, wait for CI, deploy as in step 6.
   the previous binary then refuses to open it ("no update found for
   digest"). Take a snapshot before deploying it:
   `systemctl start sqlite-backup-asparges.db`. Rolling back across it means
-  going back to that snapshot, losing what was saved since: restore it as
-  in [Backups and restore](#backups-and-restore), from its
-  `sqlite-backup` archive, and at step 4 deploy the previous release before
-  starting anything.
+  going back to that snapshot, losing what was saved since: deploy the
+  previous release, then restore the snapshot as in
+  [Backups and restore](#backups-and-restore), from its `sqlite-backup`
+  archive.
 
 ## Backups and restore
 
@@ -529,30 +529,44 @@ addresses; `vm-basic` tests that. Without the old `image.key`, the service
 refuses to start beside `variants/`; with both gone every photo gets new
 addresses, and links to the old ones stop working.
 
-Every block below is bash, pasted whole into a root shell on the host
-(`sudo -i`). Each runs in a subshell that stops at its first failed
-command and names it (`stopped at: …`); nothing after that line runs.
-Steps 1 to 3 write only into this attempt's folder, `$a`; step 4 alone
-changes `/var/lib/asparges`, and only with a database step 3 checked. A
-block of steps 1 to 3 that stopped can be pasted again once the cause is
-fixed. The blocks follow the weekly `litestream-restore-test` unit and the
-tools' own help, but have not been run against this service's real backups;
-the lines marked _untested_ least of all.
+Root's shell on the host is fish, and every block below is bash: open a
+root bash first, `sudo -i bash`, and paste each block whole into it. Each
+runs in a subshell that stops at its first failed command and names it
+(`stopped at: …`); nothing after that line runs. Each block also checks
+that the one before it ran to its end: that block's last act is a file in
+this attempt's folder, `$a` (`fetched`, `checked`, `installed`), so after
+a block that stopped, the blocks below it refuse. Steps 1 to 3 write only
+into `$a`; step 4 alone changes `/var/lib/asparges`, and only with a
+database step 3 checked; nothing starts before step 4 ran to its end. The
+service itself refuses to start beside `originals/` with no database, so a
+start with the database lost makes no empty one for litestream to
+replicate. The blocks follow the weekly `litestream-restore-test` unit and
+the tools' own help, but have not been run against this service's real
+backups; the lines marked _untested_ least of all.
 
 Each attempt starts at step 1 with a new folder of its own, so a second
-try never picks up a file the first one left. The first attempt's `old/`
-holds what the host had before; keep every attempt's folder until the site
-is right.
+try never picks up a file or a mark the first one left. The first
+attempt's `old/` holds what the host had before; keep every attempt's
+folder until the site is right.
 
-1. Stop the service, litestream, and the backups that would read the
-   database while it is replaced: the hourly `sqlite-backup` and the restic
-   jobs, which run it first. Then make this attempt's folder, on the data's
-   own disk, so moves are renames.
+Rolling back a release across a schema change: deploy the previous
+release (step 6 of the runbook) before step 1. It refuses the newer
+database and fails to start until step 1 stops it. No deploy, and no
+reboot, from step 1 until the start in step 4: either starts the service,
+litestream and the backups.
+
+1. Stop the service, litestream and the backups that would read the
+   database while it is replaced: the timers of the hourly `sqlite-backup`
+   and of the restic jobs, which run it first, and any of those jobs
+   running now, which a stopped timer leaves running. Then make this
+   attempt's folder, on the data's own disk, so moves are renames.
 
    ```bash
    a=$( set -euo pipefail; trap 'echo "stopped at: $BASH_COMMAND" >&2' ERR
      systemctl stop asparges litestream sqlite-backup-asparges.db.timer \
        restic-backups-tjoda.timer restic-backups-ldn.timer restic-backups-jotta.timer
+     systemctl stop sqlite-backup-asparges.db.service \
+       restic-backups-tjoda.service restic-backups-ldn.service restic-backups-jotta.service
      mktemp -d /var/lib/asparges-restore-$(date +%Y%m%d-%H%M%S)-XXXX
    ); echo "this attempt: $a"
    ```
@@ -568,7 +582,9 @@ is right.
 2. A database into `$a/new/var/lib/asparges`, from where the photos it
    names are. Only `originals/` brings a photo back (its sizes are rebuilt
    from it), so the database must not be newer than the originals beside
-   it:
+   it. Each block here starts `$a/new` afresh, so pasting one again, or
+   another, after it stopped never mixes two sources (a restic restore
+   downloads again); once step 4 has begun, take a new attempt.
    - Only the database is lost, `originals/` is on the host: the newest
      database from litestream. The credentials are only in the unit's
      environment file:
@@ -576,12 +592,14 @@ is right.
      ```bash
      ( set -euo pipefail; trap 'echo "stopped at: $BASH_COMMAND" >&2' ERR
        test -d "$a"
+       test ! -e $a/old   # step 4 has begun: take a new attempt
+       rm -rf $a/fetched $a/checked $a/lost $a/new
        c=$a/new/var/lib/asparges
-       rm -f $a/checked $c/asparges.db
        mkdir -p $c
        set -a; . /run/agenix/litestream; set +a
        litestream restore -config /etc/litestream.yml -integrity-check full \
          -o $c/asparges.db /var/lib/asparges/asparges.db
+       touch $a/fetched
      )
      ```
 
@@ -596,11 +614,12 @@ is right.
      archive=/var/backup/sqlite/asparges.db_backup_YYYYMMDD_HHMMSS.db.xz
      ( set -euo pipefail; trap 'echo "stopped at: $BASH_COMMAND" >&2' ERR
        test -d "$a"
+       test ! -e $a/old   # step 4 has begun: take a new attempt
+       rm -rf $a/fetched $a/checked $a/lost $a/new
        c=$a/new/var/lib/asparges
-       rm -f $a/checked $c/asparges.db
        mkdir -p $c
-       xz -dc $archive > $c/asparges.db.part
-       mv $c/asparges.db.part $c/asparges.db
+       xz -dc $archive > $c/asparges.db
+       touch $a/fetched
      )
      ```
 
@@ -618,16 +637,17 @@ is right.
      id=SNAPSHOT_ID
      ( set -euo pipefail; trap 'echo "stopped at: $BASH_COMMAND" >&2' ERR
        test -d "$a"
+       test ! -e $a/old   # step 4 has begun: take a new attempt
+       rm -rf $a/fetched $a/checked $a/lost $a/new
        c=$a/new/var/lib/asparges
-       rm -f $a/checked $c/asparges.db
        restic-tjoda restore $id --target $a/new \
          --include /var/lib/asparges/originals --include /var/lib/asparges/variants \
          --include /var/lib/asparges/image.key --include /var/lib/asparges/tsnet \
          --include '/var/backup/sqlite/asparges.db_backup_*'
        archives=($a/new/var/backup/sqlite/asparges.db_backup_*.db.xz)
        test -f "${archives[-1]}"   # the snapshot holds no archive: take another
-       xz -dc "${archives[-1]}" > $c/asparges.db.part
-       mv $c/asparges.db.part $c/asparges.db
+       xz -dc "${archives[-1]}" > $c/asparges.db
+       touch $a/fetched
      )
      ```
 
@@ -640,7 +660,9 @@ is right.
 
    ```bash
    ( set -euo pipefail; trap 'echo "stopped at: $BASH_COMMAND" >&2' ERR
-     test -d "$a"
+     test -f "$a/fetched"   # step 2 ran to its end
+     test ! -e $a/old       # step 4 has begun: take a new attempt
+     rm -f $a/checked $a/lost
      c=$a/new/var/lib/asparges
      # immutable: the checks leave no -wal or -shm beside it
      sql() { nix shell nixpkgs#sqlite -c sqlite3 -bail -readonly -noheader -list "file:$c/asparges.db?immutable=1" "$1"; }
@@ -656,8 +678,11 @@ is right.
        if [ -z "${known[${s%.*}]-}" ]; then echo "$f"; fi
      done > $a/stray.list
      echo "files of photos not in it, for step 4 to move aside: $(wc -l < $a/stray.list)"
+     if ! sha256sum -c --quiet $a/originals > $a/hashes; then
+       cat $a/hashes; mv $a/hashes $a/lost
+       echo "stopped: $(wc -l < $a/lost) photos without their original" >&2; exit 1
+     fi
      touch $a/checked
-     sha256sum -c --quiet $a/originals   # prints nothing
    )
    ```
 
@@ -665,15 +690,30 @@ is right.
    database or one with no photos: take another, as a new attempt from
    step 1.
 
-   Each line the last command prints is a photo whose original is missing
-   or not what was uploaded; nothing at start notices one whose sizes are
-   there. Take an older database or the files of a later snapshot, as a new
-   attempt from step 1. A copy of the exact file kept anywhere else
-   (another snapshot, the camera) goes to the path the line names, below
-   the folder checked; paste this step again, and the photo keeps its
-   crops, texts and places. A photo with no copy is lost: go on, and after
-   the start give each event that shows it another photo in the admin,
-   which refuses to delete a photo an event shows, then delete it.
+   It stops too at a photo whose original is missing or not what was
+   uploaded, one line each, and the count; nothing at start notices one
+   whose sizes are there. Take an older database or the files of a later
+   snapshot, as a new attempt from step 1. A copy of the exact file kept
+   anywhere else (another snapshot, the camera) goes to the path the line
+   names, below the folder checked; paste this step again, and the photo
+   keeps its crops, texts and places. A photo with no copy is lost. To go
+   on without them, set `lost` to the count it printed, by hand; the block
+   refuses any other number:
+
+   ```bash
+   lost=COUNT
+   ( set -euo pipefail; trap 'echo "stopped at: $BASH_COMMAND" >&2' ERR
+     test -s "$a/lost"   # step 3 named the photos lost
+     test ! -e $a/old
+     test "$lost" = "$(wc -l < $a/lost)"
+     echo "going on without $lost photos: $a/lost"
+     touch $a/checked
+   )
+   ```
+
+   After the start, give each event that shows one of them another photo
+   in the admin, which refuses to delete a photo an event shows, then
+   delete it.
 
    Files of photos the database does not name (uploaded after it, or kept
    from a later snapshot) are never removed by the service, and their sizes
@@ -693,9 +733,12 @@ is right.
 
    ```bash
    ( set -euo pipefail; trap 'echo "stopped at: $BASH_COMMAND" >&2' ERR
-     test -f "$a/checked"   # step 3 ran on this database
+     test -f "$a/checked"   # step 3 ran to its end on this database
      c=$a/new/var/lib/asparges
-     if systemctl is-active -q asparges litestream; then echo "running: stop them (step 1)"; exit 1; fi
+     if systemctl is-active -q asparges litestream sqlite-backup-asparges.db.timer \
+       restic-backups-tjoda.timer restic-backups-ldn.timer restic-backups-jotta.timer; then
+       echo "running: stop them (step 1)"; exit 1
+     fi
      mkdir -p $a/old $a/stray /var/lib/asparges
      cd /var/lib/asparges
      for f in asparges.db-wal asparges.db-shm asparges.db-journal .asparges.db-litestream; do
@@ -716,6 +759,7 @@ is right.
      done < $a/stray.list
      chown -R asparges:asparges /var/lib/asparges
      chmod 0660 asparges.db
+     touch $a/installed
    )
    ```
 
@@ -723,12 +767,11 @@ is right.
    unused for a week, with their files, though the days lost may have used
    them. To keep them, `cp -a /var/lib/asparges/originals $a/` first.
 
-   Rolling back a release across a schema change: deploy the previous
-   release now (step 6 of the runbook), before the start below. The release
-   on the host would migrate the database again.
-
    ```bash
-   systemctl start asparges litestream
+   ( set -euo pipefail; trap 'echo "stopped at: $BASH_COMMAND" >&2' ERR
+     test -f "$a/installed"   # step 4 ran to its end
+     systemctl start asparges litestream
+   )
    ```
 
    Start the backups once the service has the database open, so the first
@@ -737,6 +780,7 @@ is right.
 
    ```bash
    ( set -euo pipefail; trap 'echo "stopped at: $BASH_COMMAND" >&2' ERR
+     test -f "$a/installed"
      test -e /var/lib/asparges/asparges.db-wal
      test -e /var/lib/asparges/asparges.db-shm
      systemctl start sqlite-backup-asparges.db.timer \
