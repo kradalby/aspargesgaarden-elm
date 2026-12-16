@@ -152,10 +152,18 @@ looks saved while the older text is about to be.
 -}
 isDirty : Model -> Bool
 isDirty model =
-    (model.form /= model.saved)
+    changed model.form model.saved
         || (model.busy /= Nothing && model.form /= model.sending)
         || Photos.unsaved model.photos
         || (Maybe.map (\c -> c.rects /= c.opened) model.crop == Just True)
+
+
+{-| The forms would store different things: an empty date row is not sent,
+so it is no change to save.
+-}
+changed : Form -> Form -> Bool
+changed a b =
+    Form.toInput 0 [] a /= Form.toInput 0 [] b
 
 
 status : Model -> String
@@ -521,7 +529,7 @@ update msg model =
             -- Only a draft: saving a published event would put half-done
             -- changes on the live page. Not while she has to choose again
             -- either: the event is not what her text was meant for.
-            if eventOnly /= asStored model.saved && model.busy == Nothing && model.conflict == Nothing && not model.statusChanged && status model /= "published" then
+            if changed eventOnly (asStored model.saved) && model.busy == Nothing && model.conflict == Nothing && not model.statusChanged && status model /= "published" then
                 let
                     ( m, cmd, out ) =
                         run SaveDraft { model | form = eventOnly, result = Nothing, failure = Nothing }

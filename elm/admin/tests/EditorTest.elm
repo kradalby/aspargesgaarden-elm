@@ -333,6 +333,8 @@ suite =
         , describe "a hidden tab"
             [ test "saves a draft with changes" <|
                 \_ -> loaded |> step (Set Editor.Summary "Ny") |> step Hidden |> .busy |> Expect.equal (Just SaveDraft)
+            , test "makes no empty draft of a new event with only an empty date row" <|
+                \_ -> Editor.init Nothing |> Tuple.first |> step AddDate |> step Hidden |> .busy |> Expect.equal Nothing
             , test "leaves a draft without changes alone" <|
                 \_ -> loaded |> step Hidden |> .busy |> Expect.equal Nothing
             , test "leaves her photo words for her own save" <|
