@@ -384,20 +384,6 @@ func (s *Server) setCrops(w http.ResponseWriter, r *http.Request, p site.Photo) 
 		c := in[k]
 		kind, rect := images.Kind(k), images.Rect{X: c.X, Y: c.Y, W: c.W, H: c.H}
 
-		// The crop the photo has, sent back as the app got it, stays as it
-		// is: an old photo's crop may predate today's rules, and refusing it
-		// would block every other change in the dialog.
-		if stored, ok := p.Crops[kind]; ok && stored == rect {
-			continue
-		}
-
-		// The app sends every kind back, also the centred one photoJSON
-		// shows for a kind the photo is too small for. Nothing to store.
-		if _, small := images.DefaultCrop(kind, p.Width, p.Height); errors.Is(small, images.ErrTooSmall) &&
-			rect == images.CentredCrop(kind, p.Width, p.Height) {
-			continue
-		}
-
 		err := images.ValidateCrop(kind, p.Width, p.Height, rect)
 		if kind == images.Full {
 			err = fmt.Errorf("%w: %q", images.ErrKind, k)
@@ -413,6 +399,12 @@ func (s *Server) setCrops(w http.ResponseWriter, r *http.Request, p site.Photo) 
 
 	if err := errors.Join(errs...); err != nil {
 		s.apiFail(w, r, err, nil)
+		return
+	}
+
+	// Nothing to store, so no page changes either.
+	if len(crops) == 0 {
+		s.writeJSON(w, r, http.StatusOK, s.photoJSON(p))
 		return
 	}
 

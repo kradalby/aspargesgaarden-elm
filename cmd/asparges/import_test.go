@@ -144,7 +144,7 @@ func TestImport(t *testing.T) {
 	require.Equal(t, "Sophia Karlsen Edwards", gallery[0].Photographer.Name)
 
 	// Centred crops of every kind the photo is large enough for; the narrow
-	// one gets a card only and is shown whole elsewhere.
+	// one gets a card only.
 	require.Equal(t, map[images.Kind]images.Rect{images.Card: {X: 0, Y: 75, W: 600, H: 750}}, gallery[0].Crops)
 	require.Equal(t, map[images.Kind]images.Rect{
 		images.Card:   {X: 330, Y: 0, W: 640, H: 800},

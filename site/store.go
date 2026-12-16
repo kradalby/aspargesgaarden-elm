@@ -615,7 +615,7 @@ func updateParams(e Event) dbsqlc.UpdateEventParams {
 }
 
 // AddPhoto records an uploaded original with the centred crop of every kind
-// it is large enough for (the pages show it whole for the rest), and reports
+// it is large enough for (for the rest, see images.groups), and reports
 // whether it is new. The same content twice is one photo: the stored one is
 // returned as it is. If nothing uses it, its unused grace period
 // (DeleteUnusedPhotos) restarts, since uploading it again means someone is

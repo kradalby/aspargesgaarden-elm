@@ -952,10 +952,14 @@ test("an old crop under the minimum survives the dialog and a save", async ({
     "98,300,704,396",
   );
 
-  const saved = page.waitForResponse((r) => r.url().endsWith("/crops"));
+  // Nothing moved: Bruk closes the dialog and sends nothing.
+  let puts = 0;
+  page.on("request", (r) => {
+    if (r.url().endsWith("/crops") && r.method() === "PUT") puts++;
+  });
   await crop.getByRole("button", { name: "Bruk" }).click();
-  expect((await saved).status()).toBe(200);
   await expect(crop).toBeHidden();
+  expect(puts).toBe(0);
 
   await page.getByLabel("Pris").fill("Kr 1700,-");
   await page.getByRole("button", { name: "Lagre endringene" }).click();
@@ -1101,14 +1105,15 @@ test("opening the crops and pressing Bruk changes none of them", async ({
     // The cropper reports on load what it would report; give it the time.
     await page.waitForTimeout(500);
   }
-  const put = page.waitForRequest(
-    (r) => r.url().endsWith("/crops") && r.method() === "PUT",
-  );
-  await crop.getByRole("button", { name: "Bruk" }).click();
   // Only a kind she moved is sent, so one another admin cropped meanwhile
-  // keeps their crop.
-  expect((await put).postDataJSON()).toEqual({});
+  // keeps their crop; with none moved, nothing is.
+  let puts = 0;
+  page.on("request", (r) => {
+    if (r.url().endsWith("/crops") && r.method() === "PUT") puts++;
+  });
+  await crop.getByRole("button", { name: "Bruk" }).click();
   await expect(crop).toBeHidden();
+  expect(puts).toBe(0);
   const after = await request.get(`/admin/api/photos/${seed.landskap}`);
   expect((await after.json()).crops).toEqual(stored);
 });

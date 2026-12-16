@@ -123,7 +123,8 @@ CREATE TRIGGER photos_restored AFTER INSERT ON photos BEGIN
 END;
 
 -- photo_crops holds one rectangle per crop kind, in source pixels. A photo
--- without a crop of a kind is shown whole where that kind would be.
+-- without a crop of a kind is drawn from the kind's centred rectangle, or for
+-- share not at all (images.groups).
 CREATE TABLE photo_crops (
     photo_id INTEGER NOT NULL REFERENCES photos (id) ON DELETE CASCADE,
     kind     TEXT    NOT NULL CHECK (kind IN ('card', 'banner', 'share')),

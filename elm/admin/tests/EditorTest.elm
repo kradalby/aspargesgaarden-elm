@@ -370,6 +370,8 @@ suite =
                         |> .crop
                         |> Maybe.map (\c -> ( c.rects, c.saving ))
                         |> Expect.equal (Maybe.map (\c -> ( c.rects, True )) sent.crop)
+            , test "«Bruk» with nothing moved closes without saving" <|
+                \_ -> withMain 1300 900 |> step OpenCrop |> step SaveCrop |> .crop |> Expect.equal Nothing
             , test "does not open for a photo too small for every crop" <|
                 \_ -> withMain 600 300 |> step OpenCrop |> .crop |> Expect.equal Nothing
             ]

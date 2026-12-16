@@ -418,7 +418,11 @@ update msg model =
                         moved =
                             Dict.filter (\k r -> Dict.get k c.opened /= Just r) c.rects
                     in
-                    ( mapCrop (\x -> { x | saving = True, error = Nothing }) model, Api.saveCrops c.photoId moved CropSaved, Nothing )
+                    if Dict.isEmpty moved then
+                        update CloseCrop model
+
+                    else
+                        ( mapCrop (\x -> { x | saving = True, error = Nothing }) model, Api.saveCrops c.photoId moved CropSaved, Nothing )
 
                 Nothing ->
                     ( model, Cmd.none, Nothing )

@@ -577,14 +577,12 @@ meanwhile keeps that crop.
 
 A photo whose largest centred rectangle of a kind is narrower than that
 minimum (every photo under 1200 px wide, for `share`) gets no crop of that
-kind; its page uses another picture there (the share image falls back to the
-banner). Such a kind's rectangle in the photo is the centred one, and
-sending exactly that back is accepted and stores nothing, so the app may
-send every kind as it got them; any other rectangle for it is
-`crop_too_small`.
-A kind's stored crop sent back exactly as the photo has it is accepted
-without any check and left as it is, even under today's minimum (an old
-import may hold one); a moved or resized one is checked as above. A crop
+kind: the pages draw `card` and `banner` from the centred rectangle, soft,
+and a link preview uses the banner instead of `share`. Any rectangle for
+such a kind is `crop_too_small`.
+A kind not in the body keeps its crop, even one under today's minimum (an
+old import may hold one); one sent is checked as above, even if it equals
+the stored crop. A body with no kinds stores and changes nothing. A crop
 under `quality.sharpWidth` is accepted like any other: sharpness only warns,
 and event saves and publishing never look at it.
 A crop belongs to the photo, so it takes effect on every page that shows the

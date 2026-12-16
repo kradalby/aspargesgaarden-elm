@@ -316,29 +316,27 @@ func TestAdminCrops(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, images.Rect{X: 100, Y: 0, W: 960, H: 1200}, stored.Crops[images.Card])
 
-	// Too narrow for a share image: the app sends back the centred share
-	// rectangle it was shown, which is accepted and not stored; any other
-	// share rectangle is refused.
+	// Nothing sent, nothing touched: no new lastmod, no work queued.
+	before = len(a.images.enqueued)
+	rec = a.do(t, "PUT", path, req{body: map[string]rectJSON{}})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.Empty(t, a.images.enqueued[before:])
+
+	untouched, err := a.store.Photo(t.Context(), p.ID)
+	require.NoError(t, err)
+	require.Equal(t, stored.UpdatedAt, untouched.UpdatedAt)
+
+	// Too narrow for a share image: a share rectangle is refused.
 	narrow, _, err := a.store.AddPhoto(t.Context(), site.Photo{SHA256: strings.Repeat("e", 64), MIME: "image/jpeg", Width: 1000, Height: 1219})
 	require.NoError(t, err)
 
-	shown := decode[photoJSON](t, a.do(t, "GET", "/admin/api/photos/"+itoa(narrow.ID), req{})).Crops
 	path = "/admin/api/photos/" + itoa(narrow.ID) + "/crops"
-
-	rec = a.do(t, "PUT", path, req{body: map[string]rectJSON{"card": {0, 0, 960, 1200}, "share": shown["share"]}})
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-
-	stored, err = a.store.Photo(t.Context(), narrow.ID)
-	require.NoError(t, err)
-	require.Equal(t, images.Rect{X: 0, Y: 0, W: 960, H: 1200}, stored.Crops[images.Card])
-	require.NotContains(t, stored.Crops, images.Share)
-
 	rec = a.do(t, "PUT", path, req{body: map[string]rectJSON{"share": {0, 0, 950, 499}}})
 	require.Equal(t, []problem{{Code: "crop_too_small", Field: "share"}}, errorsOf(t, rec))
 }
 
-// A crop the photo already has is never re-judged: sent back unchanged it is
-// accepted, even under today's floor, so the other kinds can still be saved.
+// A kind not sent keeps its crop, even one under today's floor: the app
+// sends only the kinds she moved.
 func TestAdminCropsKeepAnOldCrop(t *testing.T) {
 	a := newAdmin(t, false)
 	p := a.storedPhoto(t, 'a') // 1600×1200
@@ -347,7 +345,7 @@ func TestAdminCropsKeepAnOldCrop(t *testing.T) {
 	require.NoError(t, err)
 
 	path := "/admin/api/photos/" + itoa(p.ID) + "/crops"
-	rec := a.do(t, "PUT", path, req{body: map[string]rectJSON{"banner": {10, 20, 700, 394}, "card": {0, 0, 600, 750}}})
+	rec := a.do(t, "PUT", path, req{body: map[string]rectJSON{"card": {0, 0, 600, 750}}})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
 	stored, err := a.store.Photo(t.Context(), p.ID)

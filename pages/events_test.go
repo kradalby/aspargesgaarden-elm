@@ -52,7 +52,7 @@ func testEvents() []site.Event {
 	main.Photographer = &site.Photographer{ID: 1, Name: "Marianne Ous", URL: "https://www.instagram.com/marianneous"}
 	extra := testPhoto('b', "Julepyntet låve")
 	kurs := testPhoto('c', "Anita Saga ved bakebordet")
-	kurs.Crops = nil // shown whole
+	kurs.Crops = nil // no crop chosen: centred ones
 	bettan := testPhoto('d', "Bettan synger")
 	gourmet := testPhoto('e', "Dekket langbord")
 
