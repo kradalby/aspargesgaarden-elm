@@ -56,13 +56,14 @@ photos() {
 # package.json has a boot.js that imports pinned packages (yarn.lock): it is
 # bundled on its own and appended after the Elm part, so the Elm-only pure
 # markers below never touch the packages' code. Nix provides node_modules;
-# locally the first build installs it.
+# locally a build installs it when yarn.lock is newer than the last install.
 elm_app() {
   local app=$1 tmp dir=../elm/$1
   tmp=$(mktemp -d)
   (cd "$dir" && elm make "src/${app^}.elm" --optimize --output "$tmp/elm.js" >/dev/null)
   if [ -f "$dir/package.json" ]; then
-    [ -d "$dir/node_modules" ] || (cd "$dir" && yarn install --frozen-lockfile --silent)
+    [ "$dir/node_modules/.yarn-integrity" -nt "$dir/yarn.lock" ] ||
+      (cd "$dir" && yarn install --frozen-lockfile --silent && touch node_modules/.yarn-integrity)
     esbuild "$dir/boot.js" --bundle --minify --format=iife --target=es2020 --loader:.css=text \
       --legal-comments=eof --log-level=warning --outfile="$tmp/boot.js"
   elif [ -f "$dir/boot.js" ]; then

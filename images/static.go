@@ -39,9 +39,10 @@ func BuildStatic(ctx context.Context, src, out, urlPrefix string) (map[string]Re
 		return nil, fmt.Errorf("masters %s are inside the output %s, which is emptied of all but the build", src, out)
 	}
 
-	// Work files beside the output, so renames stay on one filesystem.
-	tmp := filepath.Join(out, ".tmp")
-	if err := os.MkdirAll(tmp, dirPerm); err != nil {
+	// Work files beside the output, so renames stay on one filesystem; this
+	// build's own, as two local generates may share the output.
+	tmp, err := os.MkdirTemp(out, ".tmp-")
+	if err != nil {
 		return nil, fmt.Errorf("output: %w", err)
 	}
 	defer os.RemoveAll(tmp)
@@ -161,7 +162,7 @@ func prune(out string, keep map[string]bool) error {
 		switch {
 		case err != nil:
 			return err
-		case name == ".tmp": // the running build's work files
+		case d.IsDir() && strings.HasPrefix(name, ".tmp-"): // running builds' work files
 			return fs.SkipDir
 		case d.IsDir():
 			dirs = append(dirs, name)
