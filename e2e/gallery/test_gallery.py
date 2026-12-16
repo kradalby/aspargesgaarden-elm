@@ -495,6 +495,36 @@ def test_phone_swipe(phone, browser):
     expect(page.locator(DIALOG)).to_have_attribute("aria-label", f"Bilde 2 av {PHOTOS}")
 
 
+def test_phone_pinch_zooms_and_pans(phone, browser):
+    """Two fingers spreading sideways zoom the photo, and a sideways finger
+    then pans it: neither is a swipe to another photo."""
+    if browser.browser_type.name != "chromium":
+        pytest.skip("real touch input only through Chromium's CDP")
+    page = phone.page("/galleri")
+    link(page, 1).tap()
+    expect(page.locator(DIALOG)).to_have_attribute("aria-label", f"Bilde 2 av {PHOTOS}")
+    cdp = page.context.new_cdp_session(page)
+
+    def touch(kind, *points):
+        cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [{"x": x, "y": y, "id": i} for i, (x, y) in enumerate(points)]})
+
+    x, y = 195, 420
+    touch("touchStart", (x - 20, y), (x + 20, y))
+    for s in range(1, 11):
+        touch("touchMove", (x - 20 - 12 * s, y), (x + 20 + 12 * s, y))
+    touch("touchEnd")
+    page.wait_for_function("visualViewport.scale > 1")
+    left = page.evaluate("visualViewport.offsetLeft")
+
+    touch("touchStart", (x, y))
+    for s in range(1, 11):
+        touch("touchMove", (x - 15 * s, y))
+    touch("touchEnd")
+    page.wait_for_function(f"visualViewport.offsetLeft > {left}")
+    cdp.detach()
+    expect(page.locator(DIALOG)).to_have_attribute("aria-label", f"Bilde 2 av {PHOTOS}")
+
+
 @pytest.mark.parametrize("width,height", [(390, 844), (1280, 800)])
 def test_screenshots(browser, width, height):
     # Reduced motion: the lightbox's fade would catch it half drawn.
