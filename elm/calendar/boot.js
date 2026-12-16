@@ -21,11 +21,22 @@ document.querySelectorAll("[data-calendar]").forEach((node) => {
   if (!drawn || !drawn.hasAttribute("data-booted")) return;
   node.replaceWith(drawn);
 
-  // en-CA writes YYYY-MM-DD.
-  const oslo = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Oslo" });
+  const oslo = new Intl.DateTimeFormat("en", {
+    timeZone: "Europe/Oslo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+  // YYYY-MM-DD from the parts: a locale's order and separators are its data,
+  // not a promise.
+  const day = (now) => {
+    const p = {};
+    for (const { type, value } of oslo.formatToParts(now)) p[type] = value;
+    return `${p.year}-${p.month}-${p.day}`;
+  };
   const tick = () => {
     const now = new Date();
-    const today = oslo.format(now);
+    const today = day(now);
     // The weekend list is the server's day's: on a later day it can offer
     // one gone.
     if (today > flags.today) list?.remove();

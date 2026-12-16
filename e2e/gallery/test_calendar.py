@@ -255,9 +255,24 @@ def rewrite_flags(ctx, **flags):
     ctx.route(BASE + "/kontakt", change)
 
 
-def test_the_weekend_list_goes_on_a_later_day(desktop):
+# Intl's format writing the day first: a locale's pattern is its data, which
+# can change, so the tab's day must come from the parts.
+DAY_FIRST = """
+const RealDateTimeFormat = Intl.DateTimeFormat;
+Intl.DateTimeFormat = function (...args) {
+  const f = new RealDateTimeFormat(...args);
+  const formatToParts = (d) => f.formatToParts(d);
+  return { formatToParts, format: (d) => formatToParts(d).map((p) => p.value).reverse().join("") };
+};
+"""
+
+
+@pytest.mark.parametrize("pattern", [None, DAY_FIRST], ids=["intl", "day-first"])
+def test_the_weekend_list_goes_on_a_later_day(desktop, pattern):
     """The server's weekend list is of its day: a tab past midnight drops it,
     while the months, which move today on, stay."""
+    if pattern:
+        desktop.ctx.add_init_script(pattern)
     rewrite_flags(desktop.ctx, today="2026-11-09")
     page = desktop.page("/kontakt")
     expect(page.locator("#kalender td[aria-current=date]")).to_have_text(re.compile(r"^10"))
