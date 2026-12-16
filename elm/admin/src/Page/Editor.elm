@@ -380,7 +380,10 @@ update msg model =
         KeepMine ->
             case model.conflict of
                 Just c ->
-                    if eventChangedToo c model then
+                    if held c.action model then
+                        ( model, Cmd.none, Nothing )
+
+                    else if eventChangedToo c model then
                         ( { model | form = Form.withVersions c.photos model.form, conflict = Just { c | photos = [] } }, Cmd.none, Nothing )
 
                     else
@@ -396,22 +399,26 @@ update msg model =
         TakeTheirs ->
             case model.conflict of
                 Just c ->
-                    case ( c.current, c.photos ) of
-                        ( Just current, [] ) ->
-                            schedulePreview ( load current { model | conflict = Nothing, announce = Text.tookTheirs }, Cmd.none ) |> noOut
+                    if held c.action model then
+                        ( model, Cmd.none, Nothing )
 
-                        _ ->
-                            let
-                                m =
-                                    { model | form = Form.takePhotos c.photos model.form, madeFrom = Form.madeFrom c.photos model.madeFrom, photos = Photos.add c.photos model.photos }
-                            in
-                            if eventChangedToo c model then
-                                ( { m | conflict = Just { c | photos = [] } }, Cmd.none, Nothing )
+                    else
+                        case ( c.current, c.photos ) of
+                            ( Just current, [] ) ->
+                                schedulePreview ( load current { model | conflict = Nothing, announce = Text.tookTheirs }, Cmd.none ) |> noOut
 
-                            else
-                                -- Only those photos' words are theirs; the rest
-                                -- of what she wrote is saved as she meant to.
-                                run c.action (adopt c m)
+                            _ ->
+                                let
+                                    m =
+                                        { model | form = Form.takePhotos c.photos model.form, madeFrom = Form.madeFrom c.photos model.madeFrom, photos = Photos.add c.photos model.photos }
+                                in
+                                if eventChangedToo c model then
+                                    ( { m | conflict = Just { c | photos = [] } }, Cmd.none, Nothing )
+
+                                else
+                                    -- Only those photos' words are theirs; the rest
+                                    -- of what she wrote is saved as she meant to.
+                                    run c.action (adopt c m)
 
                 Nothing ->
                     ( model, Cmd.none, Nothing )
@@ -1977,24 +1984,33 @@ conflictDialog : Model -> Html Msg
 conflictDialog model =
     case model.conflict of
         Just c ->
+            let
+                -- Either answer may send her form, so both wait as a save does.
+                buttons theirsLabel mineLabel =
+                    div [ class "flex flex-col sm:flex-row gap-3 justify-end" ]
+                        [ Ui.secondaryButton [ A.disabled (held c.action model) ] TakeTheirs theirsLabel
+                        , Ui.primaryButton [ A.autofocus True, A.disabled (held c.action model) ]
+                            KeepMine
+                            (if held c.action model then
+                                "Venter på bildet …"
+
+                             else
+                                mineLabel
+                            )
+                        ]
+            in
             if not (List.isEmpty c.photos) then
                 Ui.modal { id = "konflikt-dialog", title = Text.photoConflictTitle, onClose = CloseConflict, wide = False }
                     [ p [ class "text-lg" ] [ text (Text.photoConflict (List.map .alt c.photos)) ]
                     , p [ class "text-lg" ] [ text (Text.photoConflictChoice (eventChangedToo c model)) ]
-                    , div [ class "flex flex-col sm:flex-row gap-3 justify-end" ]
-                        [ Ui.secondaryButton [] TakeTheirs "Bruk deres"
-                        , Ui.primaryButton [ A.autofocus True ] KeepMine "Bruk min"
-                        ]
+                    , buttons "Bruk deres" "Bruk min"
                     ]
 
             else
                 Ui.modal { id = "konflikt-dialog", title = "Noen andre har endret arrangementet", onClose = CloseConflict, wide = False }
                     [ p [ class "text-lg" ] [ text "Mens du skrev, har noen andre lagret endringer i dette arrangementet. Det du har skrevet er ikke lagret ennå, men det er ikke borte." ]
                     , p [ class "text-lg" ] [ text "Vil du lagre din versjon over deres, eller hente deres versjon og la din være?" ]
-                    , div [ class "flex flex-col sm:flex-row gap-3 justify-end" ]
-                        [ Ui.secondaryButton [] TakeTheirs "Hent deres versjon"
-                        , Ui.primaryButton [ A.autofocus True ] KeepMine "Lagre min versjon"
-                        ]
+                    , buttons "Hent deres versjon" "Lagre min versjon"
                     ]
 
         Nothing ->

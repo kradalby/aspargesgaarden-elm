@@ -882,6 +882,60 @@ test("saving waits, and says so, while a chosen photo is on its way", async ({
   );
 });
 
+// The two-editors answers send her form as a save does: a photo chosen
+// while the save was out must be in it.
+test("the two-editors question waits, too, while a chosen photo is on its way", async ({
+  page,
+  request,
+  seed,
+}) => {
+  const draft = await (
+    await request.post("/admin/api/events", { data: draftInput(seed) })
+  ).json();
+  await page.goto(`/admin/arrangementer/${draft.id}`);
+  await expect(page.getByRole("button", { name: "Publiser" })).toBeEnabled();
+  await request.post(`/__touch/${draft.id}`);
+  let releaseSave, releasePhoto;
+  const saveHeld = new Promise((r) => (releaseSave = r));
+  const photoHeld = new Promise((r) => (releasePhoto = r));
+  // Kept to the end: with { times: 1 } the photo went on while held.
+  await page.route(`**/admin/api/events/${draft.id}`, async (route) => {
+    await saveHeld;
+    await route.continue();
+  });
+  await page.route("**/admin/api/photos", async (route) => {
+    await photoHeld;
+    await route.continue();
+  });
+  await page.getByLabel("Kort tekst").fill("Hennes tekst.");
+  await page.getByRole("button", { name: "Lagre kladd" }).click();
+  await choose(
+    page,
+    page.getByRole("button", { name: "Bytt bilde" }),
+    fixture("konsert.jpg"),
+  );
+  releaseSave();
+  const conflict = page.getByRole("dialog", {
+    name: "Noen andre har endret arrangementet",
+  });
+  await expect(
+    conflict.getByRole("button", { name: "Venter på bildet …" }),
+  ).toBeDisabled();
+  await expect(
+    conflict.getByRole("button", { name: "Hent deres versjon" }),
+  ).toBeDisabled();
+  releasePhoto();
+  await conflict.getByRole("button", { name: "Lagre min versjon" }).click();
+  await expect(page.getByText("Kladden er lagret").first()).toBeVisible();
+  const stored = await (
+    await request.get(`/admin/api/events/${draft.id}`)
+  ).json();
+  expect([stored.mainPhoto.id === seed.landskap, stored.summary]).toEqual([
+    false,
+    "Hennes tekst.",
+  ]);
+});
+
 // An answer that never comes, the connection lost after the last byte,
 // must not hold her save for good.
 test("an upload the server never answers can be cancelled", async ({
