@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -615,26 +616,78 @@ func TestOpenDataRefusesASecondProcess(t *testing.T) {
 	require.NoError(t, lock.Close())
 }
 
-// Photos with no database beside them are a lost database, not a first
-// start: no empty one is made for litestream to replicate, and no key.
+// Photos beside anything but this site's database are a lost database, not
+// a first start: nothing is made or migrated for litestream to replicate,
+// and no key. An empty file is what `sqlite3` leaves on a missing path.
 func TestOpenDataRefusesPhotosWithoutADatabase(t *testing.T) {
-	dir := t.TempDir()
-	orig := filepath.Join(dir, "originals", "ab", strings.Repeat("ab", 32)+".jpg")
-	require.NoError(t, os.MkdirAll(filepath.Dir(orig), 0o750))
-	require.NoError(t, os.WriteFile(orig, []byte("x"), 0o600))
+	for _, tt := range []struct {
+		name string
+		make func(t *testing.T, path string)
+	}{
+		{name: "missing", make: func(*testing.T, string) {}},
+		{name: "empty file", make: func(t *testing.T, path string) {
+			t.Helper()
+			require.NoError(t, os.WriteFile(path, nil, 0o600))
+		}},
+		{name: "dangling symlink", make: func(t *testing.T, path string) {
+			t.Helper()
+			require.NoError(t, os.Symlink(path+".gone", path))
+		}},
+		{name: "another program's database", make: func(t *testing.T, path string) {
+			t.Helper()
+			d, err := sql.Open("sqlite", path)
+			require.NoError(t, err)
+			_, err = d.ExecContext(t.Context(), "CREATE TABLE dashboard (x)")
+			require.NoError(t, err)
+			require.NoError(t, d.Close())
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			orig := filepath.Join(dir, "originals", "ab", strings.Repeat("ab", 32)+".jpg")
+			require.NoError(t, os.MkdirAll(filepath.Dir(orig), 0o750))
+			require.NoError(t, os.WriteFile(orig, []byte("x"), 0o600))
 
-	_, _, _, err := openData(t.Context(), slog.New(slog.DiscardHandler), dir) //nolint:dogsled // a refusal returns nothing else
-	require.ErrorContains(t, err, "missing beside photos")
-	require.NoFileExists(t, filepath.Join(dir, "asparges.db"))
-	require.NoFileExists(t, filepath.Join(dir, images.KeyFile))
+			path := filepath.Join(dir, "asparges.db")
+			tt.make(t, path)
+			before, _ := os.ReadFile(path)
 
-	// An empty originals/ is no photo: the start goes on.
-	require.NoError(t, os.RemoveAll(filepath.Dir(orig)))
+			_, _, _, err := openData(t.Context(), slog.New(slog.DiscardHandler), dir) //nolint:dogsled // a refusal returns nothing else
+			require.ErrorContains(t, err, "beside photos")
+			require.NoFileExists(t, filepath.Join(dir, images.KeyFile))
 
-	d, _, lock, err := openData(t.Context(), slog.New(slog.DiscardHandler), dir)
-	require.NoError(t, err)
-	require.NoError(t, d.Close())
-	require.NoError(t, lock.Close())
+			after, _ := os.ReadFile(path)
+			assert.Equal(t, before, after, "the database left as it was")
+			require.NoFileExists(t, path+".gone")
+		})
+	}
+
+	t.Run("this site's database", func(t *testing.T) {
+		dir := t.TempDir()
+		orig := filepath.Join(dir, "originals", "ab", strings.Repeat("ab", 32)+".jpg")
+		require.NoError(t, os.MkdirAll(filepath.Dir(orig), 0o750))
+		require.NoError(t, os.WriteFile(orig, []byte("x"), 0o600))
+
+		d, err := db.Open(t.Context(), filepath.Join(dir, "asparges.db"))
+		require.NoError(t, err)
+		require.NoError(t, d.Close())
+
+		d, _, lock, err := openData(t.Context(), slog.New(slog.DiscardHandler), dir)
+		require.NoError(t, err)
+		require.NoError(t, d.Close())
+		require.NoError(t, lock.Close())
+	})
+
+	// An empty originals/ is no photo: a first start goes on.
+	t.Run("empty originals", func(t *testing.T) {
+		dir := t.TempDir()
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, "originals", "ab"), 0o750))
+
+		d, _, lock, err := openData(t.Context(), slog.New(slog.DiscardHandler), dir)
+		require.NoError(t, err)
+		require.NoError(t, d.Close())
+		require.NoError(t, lock.Close())
+	})
 }
 
 // A key refused stops the start before it opens the database, so an

@@ -380,14 +380,18 @@ whatever has it open (`serve`, a `sqlite3` shell): an edit
 after the snapshot below is not in it. Take the database as one file with
 the whole WAL folded in, whatever a reader holds (a checkpoint can stop
 short of the end, and the copy would lose those rows while the source's
-`integrity_check` still says `ok`), check that file alone, and check that
-every photo it names has its original, byte for byte:
+`integrity_check` still says `ok`), check that file alone and that it is
+the site's (a check of a missing file makes an empty one and says `ok`;
+the service starts beside photos only on a database with its schema
+history), and check that every photo it names has its original, byte for
+byte:
 
 ```bash
 S=<the seed directory>
 T=$(mktemp -d)
 nix shell nixpkgs#sqlite -c sqlite3 $S/asparges.db "VACUUM INTO '$T/asparges.db'"
-nix shell nixpkgs#sqlite -c sqlite3 $T/asparges.db 'PRAGMA integrity_check'   # ok
+nix shell nixpkgs#sqlite -c sqlite3 -readonly -noheader -list $T/asparges.db \
+  'PRAGMA integrity_check' 'SELECT count(*) > 0 FROM _schema_history'   # ok, then 1
 (cd $S && nix shell nixpkgs#sqlite -c sqlite3 -readonly -noheader -list $T/asparges.db \
   "SELECT sha256 || '  originals/' || substr(sha256, 1, 2) || '/' || sha256 || '.' || replace(substr(mime, 7), 'jpeg', 'jpg') FROM photos" \
   | sha256sum -c --quiet)   # prints nothing
@@ -538,9 +542,9 @@ this attempt's folder, `$a` (`fetched`, `checked`, `installed`), so after
 a block that stopped, the blocks below it refuse. Steps 1 to 3 write only
 into `$a`; step 4 alone changes `/var/lib/asparges`, and only with a
 database step 3 checked; nothing starts before step 4 ran to its end. The
-service itself refuses to start beside `originals/` with no database, so a
-start with the database lost makes no empty one for litestream to
-replicate. The blocks follow the weekly `litestream-restore-test` unit and
+service itself starts beside `originals/` only on a database it made (one
+with its schema history), so a start with the database lost, or an empty
+file in its place, makes no empty site for litestream to replicate. The blocks follow the weekly `litestream-restore-test` unit and
 the tools' own help, but have not been run against this service's real
 backups; the lines marked _untested_ least of all.
 
