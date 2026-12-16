@@ -225,9 +225,9 @@ arriving slot =
     uploadsFor slot >> List.any (\u -> u.state == Sending || u.state == Checking)
 
 
-{-| Uploads that leaving the page would lose: on their way, or stopped by a
-lost connection and kept to send again. One the server refused has nothing
-left to lose.
+{-| What leaving the page would lose: uploads on their way, or stopped by a
+lost connection and kept to send again (one the server refused has nothing
+left to lose), and a photographer typed into the dialog but not saved.
 -}
 unsaved : Model -> Bool
 unsaved model =
@@ -241,6 +241,18 @@ unsaved model =
                     True
         )
         model.uploads
+        || (case model.dialog of
+                Just d ->
+                    ( d.name, d.url )
+                        /= (List.filter (\p -> Just p.id == d.editing) model.photographers
+                                |> List.head
+                                |> Maybe.map (\p -> ( p.name, p.url ))
+                                |> Maybe.withDefault ( "", "" )
+                           )
+
+                Nothing ->
+                    False
+           )
 
 
 {-| The server's limit (images.MaxUpload). A bigger file is refused before

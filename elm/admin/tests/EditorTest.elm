@@ -514,6 +514,22 @@ suite =
                         |> List.map (String.contains "lagres uansett")
                         |> Expect.equal [ True, False ]
             ]
+        , describe "a photographer typed into the dialog"
+            [ test "is unsaved work" <|
+                \_ ->
+                    loaded
+                        |> step (PhotosMsg (Photos.OpenPhotographer 2 Nothing))
+                        |> step (PhotosMsg (Photos.DialogName "Ola"))
+                        |> Editor.isDirty
+                        |> Expect.equal True
+            , test "but the dialog opened on one is not" <|
+                \_ ->
+                    loaded
+                        |> step (PhotosMsg (Photos.GotPhotographers (Ok [ { id = 3, name = "Ola", url = "" } ])))
+                        |> step (PhotosMsg (Photos.OpenPhotographer 2 (Just { id = 3, name = "Ola", url = "" })))
+                        |> Editor.isDirty
+                        |> Expect.equal False
+            ]
         , test "a form typed back to what is stored while another text is being saved is not saved" <|
             \_ ->
                 loaded
