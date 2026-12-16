@@ -263,15 +263,22 @@ func TestEmptyDatabase(t *testing.T) {
 	require.NotContains(t, rec.Body.String(), ">Julemarked</a>")
 }
 
-// The menu shows an event marked "Vis i menyen" until it is over.
+// The menu shows an event marked "Vis i menyen" until it is over, also on
+// the calendar's pages, which are kept apart and carry its weekend list.
 func TestMenuFollowsTheEvents(t *testing.T) {
 	f := withMarkets(t)
+	f.clock.set(oslo("2026-11-15 23:59"))
 
 	link := `href="/arrangementer/2026/julemarked">Julemarked</a>`
-	require.Contains(t, f.get(t, "/").Body.String(), link)
+	for _, path := range []string{"/", "/kontakt"} {
+		require.Contains(t, f.get(t, path).Body.String(), link, path)
+	}
 
 	f.clock.set(oslo("2026-11-16 00:00"))
-	require.NotContains(t, f.get(t, "/").Body.String(), link)
+
+	for _, path := range []string{"/", "/kontakt"} {
+		require.NotContains(t, f.get(t, path).Body.String(), link, path)
+	}
 }
 
 // At midnight in Oslo the market moves from coming to past, and the kept
