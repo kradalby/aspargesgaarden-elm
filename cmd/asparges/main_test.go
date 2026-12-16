@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -263,6 +264,12 @@ func TestSweepUnusedPhotos(t *testing.T) {
 
 	go func() { done <- imgs.Run(ctx) }()
 
+	variants := filepath.Join(dir, "variants", fmt.Sprintf("v%d", images.PipelineVersion), o.SHA256[:2], o.SHA256)
+
+	require.Eventually(t, func() bool { return imgs.Status(p.Image()).State == images.StateReady },
+		time.Minute, 20*time.Millisecond)
+	require.DirExists(t, variants)
+
 	// Long in the gallery, then taken out: the grace runs from now.
 	clock.advance(30 * 24 * time.Hour)
 	require.NoError(t, store.SetGallery(t.Context(), nil, []int64{p.ID}))
@@ -284,7 +291,7 @@ func TestSweepUnusedPhotos(t *testing.T) {
 		_, err := os.Stat(orig)
 		return errors.Is(err, fs.ErrNotExist)
 	}, time.Minute, 20*time.Millisecond, "the photo store removes its files")
-	require.NoDirExists(t, filepath.Join(dir, "variants", "v1", o.SHA256[:2], o.SHA256))
+	require.NoDirExists(t, variants)
 
 	cancel()
 	require.NoError(t, <-done)
