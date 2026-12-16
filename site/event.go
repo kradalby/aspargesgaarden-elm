@@ -68,8 +68,9 @@ func (e Event) Path() string {
 // SlugFrozen reports whether the address can no longer change.
 func (e Event) SlugFrozen() bool { return !e.PublishedAt.IsZero() }
 
-// MaxRunDays bounds a run of days from Start to End: a market or a course
-// lasts days or weeks, so a year is far beyond either.
+// MaxRunDays bounds the days after Start, of a run to End and the extra
+// dates: a market or a course lasts days or weeks, so a year is far beyond
+// either.
 const MaxRunDays = 366
 
 // Revise applies the save rules to next, the edited version of prev (nil for
@@ -162,7 +163,7 @@ func (e Event) Validate() error {
 	}
 
 	for i, d := range e.ExtraDates {
-		if e.Start.IsZero() || !d.After(e.Start) || (i > 0 && d == e.ExtraDates[i-1]) {
+		if e.Start.IsZero() || !d.After(e.Start) || d.After(e.Start.AddDays(MaxRunDays)) || (i > 0 && d == e.ExtraDates[i-1]) {
 			errs = append(errs, fieldErr(FieldExtraDates, fmt.Errorf("%w: %s", ErrExtraDate, d)))
 			break
 		}
@@ -294,9 +295,19 @@ func (e Event) Copy() Event {
 	return c
 }
 
-// days is every day the event starts on: Start and the extra dates.
+// days is every day the event starts on: Start and the extra dates, cut at
+// MaxRunDays as Dates cuts a run, for a row stored before that rule.
 func (e Event) days() []Date {
-	return append([]Date{e.Start}, e.ExtraDates...)
+	limit := e.Start.AddDays(MaxRunDays)
+	out := []Date{e.Start}
+
+	for _, d := range e.ExtraDates {
+		if !d.After(limit) {
+			out = append(out, d)
+		}
+	}
+
+	return out
 }
 
 // Dates is every day the event takes place, sorted: each day from Start to

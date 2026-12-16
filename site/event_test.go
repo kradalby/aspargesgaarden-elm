@@ -261,6 +261,15 @@ func TestDates(t *testing.T) {
 	long := Event{Start: d("2026-03-01"), End: d("3026-03-01")}.Dates()
 	require.Len(t, long, MaxRunDays+1)
 	require.Equal(t, d("2026-03-01").AddDays(MaxRunDays), long[len(long)-1])
+
+	// Extra dates saved before that rule: thousands, years on.
+	many := Event{Start: d("2026-03-01")}
+	for i := 1; i < 5000; i++ {
+		many.ExtraDates = append(many.ExtraDates, d("2026-03-01").AddDays(i))
+	}
+	require.Len(t, many.Dates(), MaxRunDays+1)
+	require.NotContains(t, many.DateLine(), "2028")
+	require.Equal(t, d("2026-03-01").AddDays(MaxRunDays), many.LastDay())
 }
 
 func TestMenu(t *testing.T) {
@@ -481,6 +490,8 @@ func TestValidate(t *testing.T) {
 		{"extra date before start", func(e *Event) { e.ExtraDates = []Date{d("2026-10-01")} }, ErrExtraDate},
 		{"extra date on start", func(e *Event) { e.ExtraDates = []Date{d("2026-10-31")} }, ErrExtraDate},
 		{"extra date twice", func(e *Event) { e.ExtraDates = []Date{d("2026-11-28"), d("2026-11-28")} }, ErrExtraDate},
+		{"extra date a year on", func(e *Event) { e.ExtraDates = []Date{d("2027-11-01")} }, nil},
+		{"extra date past a year", func(e *Event) { e.ExtraDates = []Date{d("2027-11-02")} }, ErrExtraDate},
 		{"ticket link", func(e *Event) { e.TicketURL = "https://ticketco.events/no/nb/e/julemarked" }, nil},
 		{"ticket link without scheme", func(e *Event) { e.TicketURL = "ticketco.events/x" }, ErrTicketURL},
 		{"ticket link javascript", func(e *Event) { e.TicketURL = "javascript:alert(1)" }, ErrTicketURL},

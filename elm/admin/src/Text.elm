@@ -75,7 +75,7 @@ problem p =
             "Sjekk året på siste dag. Et arrangement kan vare i høyst ett år."
 
         ( "extra_date", _ ) ->
-            "Ekstra datoer må komme etter første dag, og hver dato bare én gang."
+            "Ekstra datoer må komme etter første dag og høyst ett år etter, og hver dato bare én gang."
 
         ( "ticket_url", _ ) ->
             "Lenken må være en hel nettadresse som starter med https://. Kopier den fra nettleseren og lim den inn."

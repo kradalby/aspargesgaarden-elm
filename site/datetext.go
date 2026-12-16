@@ -85,7 +85,7 @@ func (e Event) DateLine() string {
 	r := e.run()
 	spans := []span{r}
 
-	for _, d := range e.ExtraDates {
+	for _, d := range e.days() {
 		if d.Before(r.from) || d.After(r.to) {
 			spans = append(spans, span{d, d})
 		}
