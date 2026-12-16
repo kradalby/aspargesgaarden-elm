@@ -139,9 +139,11 @@ func buildDashboard() (dashboard.Dashboard, error) {
 			Min(0).Max(1)).
 		WithPanel(panel("Calendar age",
 			"Time since the calendar was last read whole from Google. It is read every "+
-				"5 minutes and hidden at 30. The cause of failures is in journalctl -u asparges.",
+				"5 minutes and hidden at 30; empty while never read. The cause of "+
+				"failures is in journalctl -u asparges.",
 			units.Seconds,
-			query(`time() - asparges_calendar_last_read_timestamp_seconds{`+job+`}`, "since last good read"))).
+			// 0 is never read: now minus it would flatten the graph.
+			query(`time() - (asparges_calendar_last_read_timestamp_seconds{`+job+`} > 0)`, "since last good read"))).
 		WithPanel(panel("Calendar reads (1h)",
 			"Reads by result: ok, fetch_failed (Google not answering), refused (content "+
 				"the reader cannot be sure of; the journal names the event).",
