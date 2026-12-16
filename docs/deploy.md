@@ -801,10 +801,9 @@ litestream and the backups.
      test -f "$a/installed"   # step 4 ran to its end
      addr=$(systemctl show -p ExecStart --value asparges | grep -o -- '--listen-addr=[^ ;]*' | cut -d= -f2)
      systemctl start asparges
-     n=0
-     until curl -fs -o /dev/null "http://$addr/"; do
-       n=$((n + 1))
-       if [ $n = 60 ]; then
+     end=$((SECONDS + 60))
+     until curl -fs --max-time 5 -o /dev/null "http://$addr/"; do
+       if [ $SECONDS -ge $end ]; then
          echo "stopped: no answer on $addr in a minute: journalctl -u asparges -n 50 says why" >&2; exit 1
        fi
        sleep 1
