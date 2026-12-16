@@ -72,6 +72,11 @@ type eventJSON struct {
 func stamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 
 func (s *Server) eventJSON(e site.Event) eventJSON {
+	return s.eventJSONWith(e, s.photoJSON)
+}
+
+// eventJSONWith is eventJSON with photo making each photo's JSON.
+func (s *Server) eventJSONWith(e site.Event, photo func(site.Photo) photoJSON) eventJSON {
 	out := eventJSON{
 		ID: e.ID, Status: string(e.Status), Slug: e.Slug, SlugFrozen: e.SlugFrozen(), SlugFromTitle: e.SlugFromTitle, Year: e.Year,
 		DateText: e.DateLine(), IsOver: !e.Start.IsZero() && e.IsOver(s.cfg.Now()),
@@ -94,15 +99,15 @@ func (s *Server) eventJSON(e site.Event) eventJSON {
 	}
 
 	if e.MainPhoto != nil {
-		out.MainPhoto = new(s.photoJSON(*e.MainPhoto))
+		out.MainPhoto = new(photo(*e.MainPhoto))
 	}
 
 	for _, p := range e.ExtraPhotos {
-		out.ExtraPhotos = append(out.ExtraPhotos, s.photoJSON(p))
+		out.ExtraPhotos = append(out.ExtraPhotos, photo(p))
 	}
 
 	if e.Poster != nil {
-		out.Poster = new(s.photoJSON(*e.Poster))
+		out.Poster = new(photo(*e.Poster))
 	}
 
 	if !e.PublishedAt.IsZero() {
@@ -270,18 +275,31 @@ func (s *Server) listEvents(w http.ResponseWriter, r *http.Request) {
 
 	upcoming, past := site.Split(published, s.cfg.Now())
 
-	s.writeJSON(w, r, http.StatusOK, map[string][]eventJSON{
-		"upcoming": s.eventsJSON(upcoming), "drafts": s.eventsJSON(drafts), "past": s.eventsJSON(past),
-	})
-}
+	// A photo's status reads its files, and a copied event's photos are its
+	// original's: each photo is made once, however many events show it.
+	photos := map[int64]photoJSON{}
+	photo := func(p site.Photo) photoJSON {
+		j, ok := photos[p.ID]
+		if !ok {
+			j = s.photoJSON(p)
+			photos[p.ID] = j
+		}
 
-func (s *Server) eventsJSON(events []site.Event) []eventJSON {
-	out := make([]eventJSON, len(events))
-	for i, e := range events {
-		out[i] = s.eventJSON(e)
+		return j
 	}
 
-	return out
+	eventsJSON := func(events []site.Event) []eventJSON {
+		out := make([]eventJSON, len(events))
+		for i, e := range events {
+			out[i] = s.eventJSONWith(e, photo)
+		}
+
+		return out
+	}
+
+	s.writeJSON(w, r, http.StatusOK, map[string][]eventJSON{
+		"upcoming": eventsJSON(upcoming), "drafts": eventsJSON(drafts), "past": eventsJSON(past),
+	})
 }
 
 func (s *Server) createEvent(w http.ResponseWriter, r *http.Request) {

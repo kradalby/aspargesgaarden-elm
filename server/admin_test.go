@@ -95,6 +95,7 @@ func newFakeTailnet() *fakeTailnet {
 type fakePhotos struct {
 	mu      sync.Mutex
 	status  map[string]images.Status
+	asked   int // Status calls
 	retried []string
 }
 
@@ -113,6 +114,8 @@ func (f *fakePhotos) Intake(_ context.Context, r io.Reader, record func(images.O
 func (f *fakePhotos) Status(p images.Photo) images.Status {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+
+	f.asked++
 
 	if st, ok := f.status[p.SHA256]; ok {
 		return st

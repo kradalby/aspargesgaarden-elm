@@ -306,6 +306,25 @@ func TestAdminPhotoQualityNeverBlocks(t *testing.T) {
 	require.Contains(t, a.get(t, "/arrangementer").Body.String(), "/card-", "the soft card is drawn")
 }
 
+// The overview reads each photo's files once, however many events share it.
+func TestAdminEventListStatsEachPhotoOnce(t *testing.T) {
+	a := newAdmin(t, false)
+	main := a.storedPhoto(t, 'a')
+
+	e := decode[eventJSON](t, a.do(t, "POST", "/admin/api/events", req{body: julemarked(main)}))
+	for range 2 {
+		require.Equal(t, http.StatusCreated, a.do(t, "POST", "/admin/api/events/"+itoa(e.ID)+"/copy", req{}).Code)
+	}
+
+	a.photos.mu.Lock()
+	a.photos.asked = 0
+	a.photos.mu.Unlock()
+
+	list := decode[map[string][]eventJSON](t, a.do(t, "GET", "/admin/api/events", req{}))
+	require.Len(t, list["drafts"], 3)
+	require.Equal(t, 1, a.photos.asked)
+}
+
 // Two editors: a write made against an old version is refused with the
 // stored one, so neither loses what they typed.
 func TestAdminEventConflict(t *testing.T) {
