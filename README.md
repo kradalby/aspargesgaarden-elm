@@ -6,11 +6,12 @@ farm's owners over Tailscale.
 
 - **Public pages** are HTML rendered in Go with
   [elem-go](https://github.com/chasefleming/elem-go) components. They work
-  without JavaScript; the only scripts are the gallery lightbox and the
+  without JavaScript; the site's own scripts are the gallery lightbox and the
   booking calendar on the contact page (both Elm), each loaded only where it
-  is used. Pages, the 404 page, `/sitemap.xml` and `/llms.txt`
-  are kept in memory after the first request and thrown away on any change;
-  only the admin preview is rendered every time.
+  is used, and with an Umami site id every page loads its tracker. Pages, the
+  404 page, `/sitemap.xml` and `/llms.txt` are kept in memory after the first
+  request and thrown away on any change; only the admin preview is rendered
+  every time.
 - **Content** (events, the Christmas market, the gallery, photographers)
   lives in SQLite. Photos are uploaded originals, cropped and resized by
   [libvips](https://www.libvips.org/) into AVIF, WebP and JPEG.
