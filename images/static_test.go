@@ -20,8 +20,7 @@ func copyFixture(t *testing.T, name, dst string) {
 	require.NoError(t, os.WriteFile(dst, b, 0o600))
 }
 
-// The output is emptied of all the manifest does not name: never of the
-// masters.
+// The build refuses masters its prune could reach.
 func TestBuildStaticSparesMasters(t *testing.T) {
 	t.Parallel()
 
@@ -114,15 +113,18 @@ func TestBuildStaticIncremental(t *testing.T) {
 	require.NoError(t, os.WriteFile(junk, nil, 0o600))
 	require.NoError(t, os.Remove(filepath.Join(src, "b.jpg")))
 
-	// Not the build's: files beside its version folders, and another
-	// build's work folder. A work folder a killed build left a day ago goes.
-	theirs := []string{"logo.png", "css/site.css"}
+	// Not the build's: files beside its version folders, a file named like
+	// one, another tool's old work folder, and another build's. A work
+	// folder a killed build left a day ago goes.
+	theirs := []string{"logo.png", "css/site.css", "v7", ".tmp-notes/old.txt"}
 	for _, f := range theirs {
 		require.NoError(t, os.MkdirAll(filepath.Join(out, filepath.Dir(f)), 0o750))
 		require.NoError(t, os.WriteFile(filepath.Join(out, f), nil, 0o600))
 	}
 
-	running, abandoned := filepath.Join(out, ".tmp-running"), filepath.Join(out, ".tmp-abandoned")
+	require.NoError(t, os.Chtimes(filepath.Join(out, ".tmp-notes"), old, old))
+
+	running, abandoned := filepath.Join(out, workPrefix+"running"), filepath.Join(out, workPrefix+"abandoned")
 	require.NoError(t, os.Mkdir(running, 0o750))
 	require.NoError(t, os.Mkdir(abandoned, 0o750))
 	require.NoError(t, os.WriteFile(filepath.Join(abandoned, "x.v"), nil, 0o600))

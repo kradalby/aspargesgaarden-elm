@@ -25,8 +25,9 @@ const ManifestFile = "manifest.json"
 //
 // Names change with the master's bytes and the pipeline version, so a file
 // already in out is current and is not built again. The build owns the
-// manifest and out's version folders (v1/, v2/, …): a file in them the
-// manifest does not name is deleted. The rest of out is left alone.
+// manifest, out's version folders (v1/, v2/, …), where a file the manifest
+// does not name is deleted, and its work folders (.imagesbuild-*), removed
+// a day after a killed build left one. The rest of out is left alone.
 func BuildStatic(ctx context.Context, src, out, urlPrefix string) (map[string]Ref, error) {
 	entries, err := os.ReadDir(src)
 	if err != nil {
@@ -45,7 +46,7 @@ func BuildStatic(ctx context.Context, src, out, urlPrefix string) (map[string]Re
 
 	// Work files beside the output, so renames stay on one filesystem; this
 	// build's own, as two local generates may share the output.
-	tmp, err := os.MkdirTemp(out, ".tmp-")
+	tmp, err := os.MkdirTemp(out, workPrefix)
 	if err != nil {
 		return nil, fmt.Errorf("output: %w", err)
 	}
@@ -91,7 +92,12 @@ func BuildStatic(ctx context.Context, src, out, urlPrefix string) (map[string]Re
 		return nil, fmt.Errorf("manifest: %w", err)
 	}
 
-	if err := os.WriteFile(filepath.Join(out, ManifestFile), append(b, '\n'), 0o600); err != nil {
+	// By rename: a build killed while writing leaves the manifest before.
+	if err := os.WriteFile(filepath.Join(tmp, ManifestFile), append(b, '\n'), 0o600); err != nil {
+		return nil, fmt.Errorf("manifest: %w", err)
+	}
+
+	if err := os.Rename(filepath.Join(tmp, ManifestFile), filepath.Join(out, ManifestFile)); err != nil {
 		return nil, fmt.Errorf("manifest: %w", err)
 	}
 
@@ -151,8 +157,11 @@ func (v *vips) buildMaster(ctx context.Context, path, out, prefix string) (Ref, 
 	return ref, files, err
 }
 
-// versionDir names the folders of out a build owns.
-var versionDir = regexp.MustCompile(`^v[0-9]+$`)
+// versionDir names a version folder of out as the pipeline writes it;
+// workPrefix starts a build's work folder.
+var versionDir = regexp.MustCompile(`^v(?:0|[1-9][0-9]*)$`)
+
+const workPrefix = ".imagesbuild-"
 
 // prune deletes files in out's version folders that keep (slash-separated
 // names) does not list, then the folders that leaves empty, and work folders
@@ -176,14 +185,14 @@ func prune(out string, keep map[string]bool) error {
 			return err
 		case name == ".":
 			return nil
-		case d.IsDir() && strings.HasPrefix(name, ".tmp-"):
+		case d.IsDir() && strings.HasPrefix(name, workPrefix):
 			// A running build's work files change by the minute.
 			if info, err := d.Info(); err == nil && time.Since(info.ModTime()) > 24*time.Hour {
 				_ = root.RemoveAll(name)
 			}
 
 			return fs.SkipDir
-		case !versionDir.MatchString(top):
+		case !versionDir.MatchString(top) || name == top && !d.IsDir():
 			if d.IsDir() {
 				return fs.SkipDir
 			}
