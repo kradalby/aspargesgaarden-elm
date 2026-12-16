@@ -28,11 +28,11 @@ func dayMonth(d Date) string {
 	return fmt.Sprintf("%d. %s", d.Day, norwegianMonths[d.Month-1])
 }
 
-// Days names the event's first day, or its run of days when it spans
-// several: "14.–15. november 2026", "30. november – 1. desember 2026". The
-// extra days of a course are separate events and left out.
+// Days names the event's day, or its first and last: "14.–15. november
+// 2026", "31. oktober – 29. november 2026" for a course. Titles and search
+// results show it, so a course is not read as over after its first day.
 func (e Event) Days() string {
-	r := e.run()
+	r := span{e.Start, e.LastDay()}
 	return r.text() + " " + strconv.Itoa(r.to.Year)
 }
 

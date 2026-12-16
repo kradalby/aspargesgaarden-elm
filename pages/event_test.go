@@ -72,7 +72,9 @@ func TestEventWithoutSummaryHasNoLead(t *testing.T) {
 	got := Event(testSite, testEvents()[1], testNow).Render()
 
 	require.NotContains(t, got, "text-xl")
-	require.Contains(t, got, `<meta content="31. oktober 2026 på Aspargesgården i Tjølling, Larvik: Invitasjon til takkebakstkurs`)
+	// Search results name its last day too, so it is not read as over after its first.
+	require.Contains(t, got, `<title>Takkebakstkurs med Anita Saga – 31. oktober – 29. november 2026 | `)
+	require.Contains(t, got, `<meta content="31. oktober – 29. november 2026 på Aspargesgården i Tjølling, Larvik: Invitasjon til takkebakstkurs`)
 	require.Contains(t, got, "<strong class=\"font-bold\">Datoer:</strong> 31. oktober, 28. november og 29. november 2026 kl. 10.00–15.00")
 }
 

@@ -23,7 +23,9 @@ func TestDays(t *testing.T) {
 		"14.–15. november 2026":              {Start: d("2026-11-14"), End: d("2026-11-15"), StartTime: "12:00", EndTime: "16:00"},
 		"30. november – 1. desember 2026":    {Start: d("2026-11-30"), End: d("2026-12-01")},
 		"31. desember 2026 – 1. januar 2027": {Start: d("2026-12-31"), End: d("2027-01-01")},
-		"31. oktober 2026":                   {Start: d("2026-10-31"), ExtraDates: []Date{d("2026-11-28")}},
+		"31. oktober – 28. november 2026":    {Start: d("2026-10-31"), ExtraDates: []Date{d("2026-11-28")}},
+		"5. januar – 2. februar 2026":        {Start: d("2026-01-05"), End: d("2026-01-06"), ExtraDates: []Date{d("2026-02-02")}},
+		"12.–26. mars 2026":                  {Start: d("2026-03-12"), ExtraDates: []Date{d("2026-03-19"), d("2026-03-26")}},
 	} {
 		require.Equal(t, want, e.Days())
 	}
