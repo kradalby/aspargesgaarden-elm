@@ -544,10 +544,10 @@ update msg model =
             )
 
         DialogName s ->
-            ( mapDialog (\d -> { d | name = s }) model, Cmd.none, [] )
+            ( editDialog (\d -> { d | name = s }) model, Cmd.none, [] )
 
         DialogUrl s ->
-            ( mapDialog (\d -> { d | url = s }) model, Cmd.none, [] )
+            ( editDialog (\d -> { d | url = s }) model, Cmd.none, [] )
 
         SavePhotographer ->
             case model.dialog of
@@ -619,10 +619,16 @@ update msg model =
                     ( model, Cmd.none, [] )
 
         CloseDialog ->
-            ( { model | dialog = Nothing }
-            , model.dialog |> Maybe.map (.forPhoto >> focusSelect) |> Maybe.withDefault Cmd.none
-            , []
-            )
+            if Maybe.map .saving model.dialog == Just True then
+                -- Its answer closes it: closed now, she would take the
+                -- save that still lands as undone.
+                ( model, Cmd.none, [] )
+
+            else
+                ( { model | dialog = Nothing }
+                , model.dialog |> Maybe.map (.forPhoto >> focusSelect) |> Maybe.withDefault Cmd.none
+                , []
+                )
 
         Focused ->
             ( model, Cmd.none, [] )
@@ -689,6 +695,21 @@ mapUpload key f model =
 mapDialog : (Dialog -> Dialog) -> Model -> Model
 mapDialog f model =
     { model | dialog = Maybe.map f model.dialog }
+
+
+{-| A change to the fields, refused while they are being saved: the answer
+would close the dialog over it.
+-}
+editDialog : (Dialog -> Dialog) -> Model -> Model
+editDialog f =
+    mapDialog
+        (\d ->
+            if d.saving then
+                d
+
+            else
+                f d
+        )
 
 
 setStatus : Int -> (PhotoStatus -> PhotoStatus) -> Model -> Model
@@ -971,14 +992,14 @@ dialog toMsg model =
                         , label = "Navn"
                         , help = ""
                         , errors = errorsFor "name"
-                        , control = Ui.input [ A.value d.name, onInput DialogName, A.autofocus True, A.attribute "autocomplete" "off" ]
+                        , control = Ui.input [ A.value d.name, onInput DialogName, A.readonly d.saving, A.autofocus True, A.attribute "autocomplete" "off" ]
                         }
                     , Ui.field
                         { id = "fotograf-lenke"
                         , label = "Lenke til fotografen (valgfritt)"
                         , help = "For eksempel nettsiden eller Instagram-siden. Lim inn hele adressen."
                         , errors = errorsFor "url"
-                        , control = Ui.input [ A.value d.url, onInput DialogUrl, A.type_ "url", A.attribute "inputmode" "url" ]
+                        , control = Ui.input [ A.value d.url, onInput DialogUrl, A.readonly d.saving, A.type_ "url", A.attribute "inputmode" "url" ]
                         }
                     , case d.error of
                         Just (Api.NameTaken existing) ->
@@ -996,7 +1017,7 @@ dialog toMsg model =
                         Nothing ->
                             text ""
                     , div [ class "flex flex-wrap gap-3 justify-end" ]
-                        [ Ui.secondaryButton [] CloseDialog "Avbryt"
+                        [ Ui.secondaryButton [ A.disabled d.saving ] CloseDialog "Avbryt"
                         , Ui.primaryButton [ A.disabled d.saving ]
                             SavePhotographer
                             (if d.saving then

@@ -360,9 +360,15 @@ update msg model =
                 ( { m | delete = Nothing, announce = "Bildet er tatt ut av galleriet." }, focus "legg-til-bilder" )
 
         CloseDelete ->
-            ( { model | delete = Nothing }
-            , model.delete |> Maybe.map (\d -> focus ("slett-" ++ String.fromInt d.id)) |> Maybe.withDefault Cmd.none
-            )
+            if Maybe.map .state model.delete == Just Deleting then
+                -- Its answer closes it: closed now, she would take the
+                -- delete that still lands as undone.
+                ( model, Cmd.none )
+
+            else
+                ( { model | delete = Nothing }
+                , model.delete |> Maybe.map (\d -> focus ("slett-" ++ String.fromInt d.id)) |> Maybe.withDefault Cmd.none
+                )
 
         Ignored ->
             ( model, Cmd.none )
@@ -715,7 +721,7 @@ deleteDialog model =
                             _ ->
                                 text ""
                         , div [ class "flex flex-col sm:flex-row gap-3 justify-end" ]
-                            [ Ui.secondaryButton [ A.autofocus True ] CloseDelete "Nei, behold det"
+                            [ Ui.secondaryButton [ A.autofocus True, A.disabled (d.state == Deleting) ] CloseDelete "Nei, behold det"
                             , Ui.dangerButton [ A.disabled (d.state == Deleting) ]
                                 ConfirmDelete
                                 (if d.state == Deleting then

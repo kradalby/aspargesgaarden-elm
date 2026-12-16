@@ -215,17 +215,27 @@ suite =
                         |> step (TakeStored 1)
                         |> Gallery.isDirty
                         |> Expect.equal False
-            , test "a photographer saved from a closed dialog is credited to no other photo" <|
+            , test "a photographer dialog holds still while it saves, and its answer credits its photo" <|
+                -- Closed or changed meanwhile, she would believe the save
+                -- undone, or her later typing kept.
                 \_ ->
                     loaded [ 1, 2 ]
                         |> step (PhotosMsg (Photos.OpenPhotographer 1 Nothing))
                         |> step (PhotosMsg (Photos.DialogName "Anita"))
                         |> step (PhotosMsg Photos.SavePhotographer)
                         |> step (PhotosMsg Photos.CloseDialog)
-                        |> step (PhotosMsg (Photos.OpenPhotographer 2 Nothing))
-                        |> step (PhotosMsg (Photos.SavedPhotographer 1 (Ok { id = 7, name = "Anita", url = "" })))
-                        |> (\m -> ( Gallery.creditOf 1 m, Gallery.creditOf 2 m, m.photos.dialog /= Nothing ))
-                        |> Expect.equal ( Nothing, Nothing, True )
+                        |> step (PhotosMsg (Photos.DialogName "Anita B"))
+                        |> (\m -> ( m.photos.dialog |> Maybe.map .name, step (PhotosMsg (Photos.SavedPhotographer 1 (Ok { id = 7, name = "Anita", url = "" }))) m ))
+                        |> (\( name, m ) -> ( name, Gallery.creditOf 1 m, m.photos.dialog ))
+                        |> Expect.equal ( Just "Anita", Just 7, Nothing )
+            , test "the delete question holds still while the delete is out" <|
+                \_ ->
+                    loaded [ 1 ]
+                        |> step (AskDelete 1)
+                        |> step ConfirmDelete
+                        |> step CloseDelete
+                        |> .delete
+                        |> Expect.notEqual Nothing
             , test "a description saved trimmed leaves nothing unsaved" <|
                 \_ ->
                     loaded [ 1 ]

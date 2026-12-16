@@ -1,4 +1,4 @@
-module Page.Overview exposing (Model, Msg, Out(..), init, update, view)
+module Page.Overview exposing (Model, Msg(..), Out(..), init, update, view)
 
 {-| "Arrangementer": what is coming, what is not published yet, and what has
 been, with the actions she needs on each.
@@ -82,10 +82,16 @@ update msg model =
             ( { model | confirmDelete = Just e, failure = Nothing }, Cmd.none, Nothing )
 
         CancelDelete ->
-            ( { model | confirmDelete = Nothing }
-            , model.confirmDelete |> Maybe.map (\e -> focus ("slett-" ++ String.fromInt e.id)) |> Maybe.withDefault Cmd.none
-            , Nothing
-            )
+            if model.working then
+                -- Its answer closes it: closed now, she would take the
+                -- delete that still lands as undone.
+                ( model, Cmd.none, Nothing )
+
+            else
+                ( { model | confirmDelete = Nothing }
+                , model.confirmDelete |> Maybe.map (\e -> focus ("slett-" ++ String.fromInt e.id)) |> Maybe.withDefault Cmd.none
+                , Nothing
+                )
 
         ConfirmDelete ->
             case model.confirmDelete of
@@ -212,7 +218,7 @@ view model =
                         text ""
                     , Ui.help [] "Bildene blir liggende, så de kan brukes igjen."
                     , div [ class "flex flex-wrap gap-3 justify-end" ]
-                        [ Ui.secondaryButton [ A.autofocus True ] CancelDelete "Nei, behold det"
+                        [ Ui.secondaryButton [ A.autofocus True, A.disabled model.working ] CancelDelete "Nei, behold det"
                         , Ui.dangerButton [ A.disabled model.working ]
                             ConfirmDelete
                             (if model.working then
@@ -306,6 +312,6 @@ eventRow model e =
 
               else
                 text ""
-            , Ui.dangerButton [ A.id ("slett-" ++ String.fromInt e.id), A.attribute "aria-label" ("Slett " ++ titleOf e) ] (AskDelete e) "Slett"
+            , Ui.dangerButton [ A.id ("slett-" ++ String.fromInt e.id), A.disabled model.working, A.attribute "aria-label" ("Slett " ++ titleOf e) ] (AskDelete e) "Slett"
             ]
         ]
