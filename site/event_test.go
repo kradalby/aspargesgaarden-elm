@@ -256,6 +256,11 @@ func TestDates(t *testing.T) {
 	} {
 		require.Equal(t, tt.want, tt.event.Dates())
 	}
+
+	// A run saved before MaxRunDays, with a mistyped year.
+	long := Event{Start: d("2026-03-01"), End: d("3026-03-01")}.Dates()
+	require.Len(t, long, MaxRunDays+1)
+	require.Equal(t, d("2026-03-01").AddDays(MaxRunDays), long[len(long)-1])
 }
 
 func TestMenu(t *testing.T) {

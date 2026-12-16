@@ -300,10 +300,17 @@ func (e Event) days() []Date {
 }
 
 // Dates is every day the event takes place, sorted: each day from Start to
-// End, and the extra dates. StartTime and EndTime are the hours of each.
+// End, and the extra dates. StartTime and EndTime are the hours of each. A
+// run is cut at MaxRunDays: a row stored before that rule may run for
+// centuries, and a public page must not list them all.
 func (e Event) Dates() []Date {
 	out := e.days()
-	for d := e.Start; d.Before(e.End); {
+	end := e.End
+	if limit := e.Start.AddDays(MaxRunDays); end.After(limit) {
+		end = limit
+	}
+
+	for d := e.Start; d.Before(end); {
 		d = DateOf(time.Date(d.Year, d.Month, d.Day+1, 0, 0, 0, 0, time.UTC))
 		out = append(out, d)
 	}
