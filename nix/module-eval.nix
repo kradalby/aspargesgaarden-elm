@@ -10,8 +10,8 @@
 let
   inherit (pkgs) lib;
 
-  configFor =
-    cfg:
+  configWith =
+    extra: cfg:
     (import (nixpkgs + "/nixos/lib/eval-config.nix") {
       inherit system;
       modules = [
@@ -27,11 +27,25 @@ let
           system.stateVersion = lib.trivial.release;
           services.asparges = cfg;
         }
+        extra
       ];
     }).config;
+  configFor = configWith { };
   unitFor = cfg: (configFor cfg).systemd.services.asparges.serviceConfig;
-  failedAssertions =
-    cfg: map (a: a.message) (lib.filter (a: !a.assertion) (configFor cfg).assertions);
+  failedIn =
+    extra: cfg: map (a: a.message) (lib.filter (a: !a.assertion) (configWith extra cfg).assertions);
+  failedAssertions = failedIn { };
+
+  # A host nixpkgs with the Elm before 0.19.2.
+  oldElm.nixpkgs.overlays = [
+    (_: prev: {
+      elmPackages = prev.elmPackages // {
+        elm = prev.elmPackages.elm // {
+          version = "0.19.1";
+        };
+      };
+    })
+  ];
 
   default = unitFor { enable = true; };
   tmpfiles = (configFor { enable = true; }).systemd.tmpfiles.rules;
@@ -86,12 +100,32 @@ let
     SystemCallFilter = [ "@system-service" ];
     SystemCallErrorNumber = "EPERM";
     UMask = "0007";
+    # The database and image.key's folder: the service and litestream only.
+    StateDirectoryMode = "2770";
   };
+
+  # Every other line of the default unit. A line added, which could loosen
+  # the sandbox (ReadWritePaths, BindPaths, DeviceAllow), fails until it is
+  # listed here or in hardening.
+  known = builtins.attrNames hardening ++ [
+    "ExecStart"
+    "Group"
+    "KillMode"
+    "MemoryMax"
+    "OOMPolicy"
+    "Restart"
+    "RestartSec"
+    "StateDirectory"
+    "TimeoutStopSec"
+    "User"
+  ];
 in
 assert check (builtins.intersectAttrs hardening default == hardening)
   "the unit's sandbox lost or changed a line: ${
     builtins.toJSON (lib.filterAttrs (k: v: default.${k} or null != v) hardening)
   }";
+assert check (lib.subtractLists known (builtins.attrNames default) == [ ])
+  "the unit has lines nobody checked for the sandbox: ${toString (lib.subtractLists known (builtins.attrNames default))}";
 assert check (
   lib.hasInfix "/bin/asparges serve " default.ExecStart
   && lib.hasInfix "--data-dir=/var/lib/asparges'" default.ExecStart
@@ -157,4 +191,13 @@ assert check (
     dataDir = "/srv/asparges";
   } != [ ]
 ) "a dataDir outside /var/lib must fail an assertion";
+assert check (lib.any (lib.hasInfix "Elm 0.19.1") (
+  failedIn oldElm { enable = true; }
+)) "the default package on a host with Elm 0.19.1 must fail an assertion that names it";
+assert check (
+  failedIn oldElm {
+    enable = true;
+    package = pkgs.hello;
+  } == [ ]
+) "a package set by hand must pass on a host with Elm 0.19.1";
 pkgs.runCommand "asparges-module-eval-ok" { } "touch $out"

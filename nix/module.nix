@@ -12,6 +12,7 @@
 callApp:
 {
   config,
+  options,
   lib,
   pkgs,
   ...
@@ -137,6 +138,14 @@ in
       {
         assertion = lib.hasPrefix stateRoot cfg.dataDir && cfg.dataDir != stateRoot;
         message = "services.asparges.dataDir must be a directory under ${stateRoot}, got ${cfg.dataDir}";
+      }
+      {
+        # Else the build fails offline with Elm unable to reach
+        # package.elm-lang.org, which names no version.
+        assertion =
+          options.services.asparges.package.highestPrio < (lib.mkOptionDefault null).priority
+          || lib.versionAtLeast pkgs.elmPackages.elm.version "0.19.2";
+        message = "services.asparges.package: the default builds the Elm apps with this nixpkgs' Elm ${pkgs.elmPackages.elm.version}, and they need 0.19.2; set package to the flake's packages.${pkgs.stdenv.hostPlatform.system}.default";
       }
     ];
 
