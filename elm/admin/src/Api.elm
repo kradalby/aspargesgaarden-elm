@@ -320,6 +320,17 @@ problemDecoder =
 -}
 errorDecoder : Int -> Decoder Error
 errorDecoder status =
+    if status >= 500 then
+        -- Nothing for her to correct: she gets a retry, and what she typed
+        -- counts as unsaved.
+        D.succeed Unexpected
+
+    else
+        errorBody status
+
+
+errorBody : Int -> Decoder Error
+errorBody status =
     D.field "errors" (D.list problemDecoder)
         |> D.andThen
             (\problems ->

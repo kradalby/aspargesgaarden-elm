@@ -120,7 +120,10 @@ suite =
                         |> Expect.equal (Ok (Api.NameTaken { id = 3, name = "Ola", url = "" }))
             , test "an empty list is not an error the app understands" <|
                 \_ ->
-                    D.decodeString (Api.errorDecoder 500) """{"errors":[]}""" |> Expect.err
+                    D.decodeString (Api.errorDecoder 422) """{"errors":[]}""" |> Expect.err
+            , test "a 500 is the server failing, not something for her to correct" <|
+                \_ ->
+                    D.decodeString (Api.errorDecoder 500) """{"errors":[{"code":"internal"}]}""" |> Expect.equal (Ok Api.Unexpected)
             ]
         , test "encodes the input with every documented key" <|
             \_ ->
