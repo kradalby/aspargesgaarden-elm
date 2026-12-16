@@ -337,12 +337,8 @@ func (e Event) days() []Date {
 // centuries, and a public page must not list them all.
 func (e Event) Dates() []Date {
 	out := e.days()
-	end := e.End
-	if limit := e.Start.AddDays(MaxRunDays); end.After(limit) {
-		end = limit
-	}
 
-	for d := e.Start; d.Before(end); {
+	for d, end := e.Start, e.end(); d.Before(end); {
 		d = DateOf(time.Date(d.Year, d.Month, d.Day+1, 0, 0, 0, 0, time.UTC))
 		out = append(out, d)
 	}
@@ -352,9 +348,19 @@ func (e Event) Dates() []Date {
 	return slices.Compact(out)
 }
 
+// end is End cut at MaxRunDays, as days cuts the extra dates, so that the
+// prose, the structured data and the day it is over agree.
+func (e Event) end() Date {
+	if limit := e.Start.AddDays(MaxRunDays); e.End.After(limit) {
+		return limit
+	}
+
+	return e.End
+}
+
 // LastDay is the final day the event runs.
 func (e Event) LastDay() Date {
-	return slices.MaxFunc(append(e.days(), e.End), Date.Compare)
+	return slices.MaxFunc(append(e.days(), e.end()), Date.Compare)
 }
 
 // IsOver reports whether the event's last day has ended in Oslo. Until then,
@@ -374,7 +380,7 @@ func (e Event) NextDate(now time.Time) Date {
 
 	// A run in progress comes before any extra date after it.
 	today := Today(now)
-	if !today.Before(e.Start) && !today.After(e.End) {
+	if !today.Before(e.Start) && !today.After(e.end()) {
 		return today
 	}
 

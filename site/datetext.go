@@ -40,8 +40,8 @@ func (e Event) Days() string {
 type span struct{ from, to Date }
 
 func (e Event) run() span {
-	if e.End.After(e.Start) {
-		return span{e.Start, e.End}
+	if end := e.end(); end.After(e.Start) {
+		return span{e.Start, end}
 	}
 
 	return span{e.Start, e.Start}

@@ -259,9 +259,14 @@ func TestDates(t *testing.T) {
 	}
 
 	// A run saved before MaxRunDays, with a mistyped year.
-	long := Event{Start: d("2026-03-01"), End: d("3026-03-01")}.Dates()
+	longRun := Event{Start: d("2026-03-01"), End: d("3026-03-01")}
+	long := longRun.Dates()
 	require.Len(t, long, MaxRunDays+1)
 	require.Equal(t, d("2026-03-01").AddDays(MaxRunDays), long[len(long)-1])
+	// The prose and the day it is over end where the structured data does.
+	require.Equal(t, "1. mars 2026 – 2. mars 2027 på Aspargesgården", longRun.DateLine())
+	require.Equal(t, long[len(long)-1], longRun.LastDay())
+	require.True(t, longRun.IsOver(time.Date(2027, 3, 3, 12, 0, 0, 0, Oslo)))
 
 	// Extra dates saved before that rule: thousands, years on.
 	many := Event{Start: d("2026-03-01")}
