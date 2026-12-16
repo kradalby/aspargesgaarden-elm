@@ -61,9 +61,9 @@ fi
 # up URL PID LOG: until URL answers; fails, showing LOG, once PID has exited
 # or two minutes have passed.
 up() {
-  for i in $(seq 600); do
-    curl -sf -o /dev/null "$1" && return
-    if ! kill -0 "$2" 2>/dev/null || [ "$i" = 600 ]; then
+  local end=$((SECONDS + 120))
+  until curl -sf --max-time 5 -o /dev/null "$1"; do
+    if ! kill -0 "$2" 2>/dev/null || [ "$SECONDS" -ge "$end" ]; then
       cat "$3" >&2
       return 1
     fi
@@ -87,12 +87,12 @@ base=http://127.0.0.1:$port
 up "$base/galleri" "$server" "$work/log"
 
 # serve builds every size in the background; a picture is a 404 until then.
-pages=$(curl -sf "$base/galleri" "$base/arrangementer/2026/julemarked")
+pages=$(curl -sf --max-time 30 "$base/galleri" "$base/arrangementer/2026/julemarked")
 for u in $(grep -o '/img/[^"&, ]*' <<<"$pages" | sort -u); do
-  curl -sf --retry 300 --retry-delay 1 --retry-all-errors -o /dev/null "$base$u"
+  curl -sf --max-time 30 --retry 300 --retry-delay 1 --retry-max-time 600 --retry-all-errors -o /dev/null "$base$u"
 done
 
-photos=$(curl -sf "$base/galleri" | grep -o 'data-index="[0-9]*"' | sort -u | wc -l)
+photos=$(curl -sf --max-time 30 "$base/galleri" | grep -o 'data-index="[0-9]*"' | sort -u | wc -l)
 shown=0
 BASE=$base OUT=$out PHOTOS=$photos "$py" -I -m pytest -p no:cacheprovider "$here/test_gallery.py" "$here/test_calendar.py" "$@" || shown=$?
 
