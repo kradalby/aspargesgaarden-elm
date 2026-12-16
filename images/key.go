@@ -17,8 +17,11 @@ import (
 // KeyFile is the install's image key, in the data directory.
 const KeyFile = "image.key"
 
-// keyLen is what rand.Text gives: 128 bits.
-const keyLen = 26
+// keyLen and keyAlphabet are what rand.Text gives: 128 bits, base32.
+const (
+	keyLen      = 26
+	keyAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+)
 
 // Key keys every variant's name (see Key.id), so no address follows from
 // another without it: a photo the pages show only cropped keeps the rest of
@@ -39,14 +42,24 @@ func (k Key) id(sha string, kind Kind, r Rect) string {
 	return hex.EncodeToString(m.Sum(nil)[:8])
 }
 
-// LoadKey reads the key in root, making one when there is none. A new key
-// gives every variant a new name: at the next start the worker builds them
-// all again and drops the old files, photo by photo.
+// LoadKey reads the key in root, making one when there is none and no
+// variant is built yet. A new key gives every variant a new name, so beside
+// built ones it would end every address shared so far: that start fails
+// instead.
 func LoadKey(root string, log *slog.Logger) (Key, error) {
 	path := filepath.Join(root, KeyFile)
 
 	b, err := os.ReadFile(path) //nolint:gosec // our own file
 	if errors.Is(err, fs.ErrNotExist) {
+		built, derr := os.ReadDir(filepath.Join(root, "variants", fmt.Sprintf("v%d", PipelineVersion)))
+		if derr != nil && !errors.Is(derr, fs.ErrNotExist) {
+			return "", fmt.Errorf("image key: %w", derr)
+		}
+
+		if len(built) > 0 {
+			return "", fmt.Errorf("image key %s is missing beside built photo sizes: restore it from the backup, or remove variants/ to give every photo new addresses", path)
+		}
+
 		made, merr := makeKey(root, path)
 		if merr != nil {
 			return "", fmt.Errorf("make image key: %w", merr)
@@ -63,9 +76,11 @@ func LoadKey(root string, log *slog.Logger) (Key, error) {
 		return "", fmt.Errorf("image key: %w", err)
 	}
 
-	k := strings.TrimSpace(string(b))
-	if len(k) < keyLen {
-		return "", fmt.Errorf("image key %s is damaged: restore it from the backup, or remove it to give every photo new addresses", path)
+	// Exactly what makeKey writes: two keys run together, or a cut one, are
+	// another key.
+	k := strings.TrimSuffix(string(b), "\n")
+	if len(k) != keyLen || strings.Trim(k, keyAlphabet) != "" {
+		return "", fmt.Errorf("image key %s is damaged: restore it from the backup, or remove it and variants/ to give every photo new addresses", path)
 	}
 
 	// A copy or a restore may have widened it.

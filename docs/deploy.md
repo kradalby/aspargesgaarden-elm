@@ -363,8 +363,9 @@ before the service ever starts:
 
 The seed directory is the one last refreshed with the binary being
 deployed: that run builds its sizes under its own `image.key`, and the two
-go to the host together, so the first start builds nothing. A seed copied
-without its key is built again at that start, under a key the host makes. Stop whatever has it open (`serve`, a `sqlite3` shell): an edit
+go to the host together, so the first start builds nothing. The service
+refuses to start beside sizes without the key that named them. Stop
+whatever has it open (`serve`, a `sqlite3` shell): an edit
 after the snapshot below is not in it. Take the database as one file with
 the whole WAL folded in, whatever a reader holds (a checkpoint can stop
 short of the end, and the copy would lose those rows while the source's
@@ -480,10 +481,12 @@ asparges`, commit, push, wait for CI, deploy as in step 6.
   rebuilds every size of every photo at start: tens of minutes on
   `core.oracldn`, and until a photo's sizes exist its pictures are missing
   on the pages. Deploy it when nobody needs the site.
-- A new `image.key` (lost, damaged and removed, or never there) does the
-  same, logged at start as `images: made a new image key`, and gives every
-  photo new addresses: links to the old ones (shared pictures) stop
-  working. The worker removes the old files as it reaches each photo.
+- A missing or damaged `image.key` beside built sizes stops the start
+  (`image key … is missing` or `… is damaged`): restore it from the
+  backup. Removing it and `variants/` instead gives every photo new
+  addresses, so links to the old ones (shared pictures) stop working, and
+  rebuilds every size as above; the start logs
+  `images: made a new image key`.
 - A release that changes `db/schema.sql` migrates the database at start, and
   the previous binary then refuses to open it ("no update found for
   digest"). Take a snapshot before deploying it:
@@ -503,12 +506,13 @@ asparges`, commit, push, wait for CI, deploy as in step 6.
 `/var/backup/sqlite` keeps one day of hourly archives; older ones are in
 restic. The backup holds the built sizes and `image.key`, the secret in
 their names, so a restore that brings back `variants/` and `image.key`
-needs no rebuild. Without either, the service rebuilds every size
+needs no rebuild. Without `variants/`, the service rebuilds every size
 at start: tens of minutes on `core.oracldn`, with pictures missing on the
 pages until their photo is done; `asparges_images_queue_length` is 0 when
 it is. A database, `originals/` and `image.key` alone bring every photo
 back at its old addresses; `vm-basic` tests that. Without the old
-`image.key`, every photo gets new addresses, and links to the old ones stop
+`image.key`, the service refuses to start beside `variants/`; with both
+gone every photo gets new addresses, and links to the old ones stop
 working.
 
 Every command below runs in a root shell on the host. They follow the

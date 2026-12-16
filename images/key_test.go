@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 
@@ -37,7 +38,7 @@ func TestLoadKey(t *testing.T) {
 		require.Equal(t, keys[0], k)
 	}
 
-	require.GreaterOrEqual(t, len(keys[0]), keyLen)
+	require.Len(t, keys[0], keyLen)
 	require.Equal(t, keys[0], loadKey(t, root))
 	require.NotEqual(t, keys[0], loadKey(t, t.TempDir()))
 
@@ -51,13 +52,42 @@ func TestLoadKey(t *testing.T) {
 	require.NotContains(t, fmt.Sprintf("%+v", Photo{Key: keys[0]}), string(keys[0]))
 }
 
-// A damaged key stops the start: a new one would rename every picture.
+// A damaged key stops the start: it would rename every picture.
 func TestLoadKeyRefusesDamaged(t *testing.T) {
+	good := string(loadKey(t, t.TempDir()))
+
+	for _, b := range []string{
+		"short\n",
+		good + "\n" + good + "\n",
+		good[:keyLen-1] + "\n",
+		good + "X\n",
+		" " + good + "\n",
+		strings.ToLower(good) + "\n",
+	} {
+		root := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(root, KeyFile), []byte(b), 0o600))
+
+		_, err := LoadKey(root, slog.New(slog.DiscardHandler))
+		require.ErrorContains(t, err, "damaged", "%q", b)
+	}
+}
+
+// A key lost beside built sizes stops the start: a new one would end every
+// shared address and drop those files. Without built sizes, as on a new
+// install or after a pipeline version, a new key is made.
+func TestLoadKeyRefusesMissingBesideVariants(t *testing.T) {
 	root := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(root, KeyFile), []byte("short\n"), 0o600))
+	built := filepath.Join(root, "variants", fmt.Sprintf("v%d", PipelineVersion))
+	require.NoError(t, os.MkdirAll(filepath.Join(built, testSHA[:2]), dirPerm))
 
 	_, err := LoadKey(root, slog.New(slog.DiscardHandler))
-	require.ErrorContains(t, err, "damaged")
+	require.ErrorContains(t, err, "missing")
+	require.NoFileExists(t, filepath.Join(root, KeyFile))
+
+	require.NoError(t, os.RemoveAll(built))
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "variants", fmt.Sprintf("v%d", PipelineVersion-1), testSHA[:2]), dirPerm))
+	loadKey(t, root)
+	require.FileExists(t, filepath.Join(root, KeyFile))
 }
 
 // The pages show a photo as a card only. From the card's URL and the
