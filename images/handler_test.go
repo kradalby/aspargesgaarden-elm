@@ -4,6 +4,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -80,4 +81,18 @@ func TestHandler(t *testing.T) {
 		code, _, _ := do(http.MethodGet, path)
 		require.Equal(t, http.StatusNotFound, code, path)
 	}
+
+	// An empty file, as a damaged disk or restore leaves one, is missing:
+	// never cached, not ready, and built again.
+	require.NoError(t, os.Truncate(s.path(card), 0))
+	code, hdr, _ = do(http.MethodGet, card.URL())
+	require.Equal(t, http.StatusNotFound, code)
+	require.Equal(t, "no-store", hdr.Get("Cache-Control"))
+	require.NotEqual(t, StateReady, s.Status(p).State)
+
+	require.NoError(t, s.prepare(t.Context(), p.SHA256))
+	code, _, body = do(http.MethodGet, card.URL())
+	require.Equal(t, http.StatusOK, code)
+	require.NotEmpty(t, body)
+	require.Equal(t, StateReady, s.Status(p).State)
 }

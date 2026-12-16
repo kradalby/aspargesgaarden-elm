@@ -173,9 +173,12 @@ func (s *Store) originalPath(sha, mime string) string {
 	return filepath.Join(s.root, "originals", sha[:2], sha+"."+extOf(mime))
 }
 
+// exists reports whether path is a built file. An empty one is what a
+// damaged disk or restore leaves, never a build: missing, so it is built
+// again.
 func exists(path string) bool {
-	_, err := os.Stat(path)
-	return err == nil
+	fi, err := os.Stat(path)
+	return err == nil && fi.Mode().IsRegular() && fi.Size() > 0
 }
 
 // buildGroup builds specs, all of group g of photo p, from the original at

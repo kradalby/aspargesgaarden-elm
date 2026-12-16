@@ -32,10 +32,7 @@ func (s *Store) Handler() http.Handler {
 
 		f, err := os.Open(s.path(spec))
 		if errors.Is(err, fs.ErrNotExist) {
-			// The file may land in a moment; nobody may keep this answer.
-			w.Header().Set("Cache-Control", "no-store")
-			http.NotFound(w, r)
-
+			missing(w, r)
 			return
 		}
 
@@ -55,6 +52,12 @@ func (s *Store) Handler() http.Handler {
 			return
 		}
 
+		// Never cached for a year: the worker builds it again (see exists).
+		if !st.Mode().IsRegular() || st.Size() == 0 {
+			missing(w, r)
+			return
+		}
+
 		h := w.Header()
 		h.Set("Content-Type", contentTypes[spec.Format])
 		h.Set("Cache-Control", "public, max-age=31536000, immutable")
@@ -63,4 +66,11 @@ func (s *Store) Handler() http.Handler {
 		// ServeContent does ranges and conditionals; the page cache does the rest.
 		http.ServeContent(w, r, "", st.ModTime(), f)
 	})
+}
+
+// missing is a variant not built yet: it may land in a moment, so nobody may
+// keep this answer.
+func missing(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	http.NotFound(w, r)
 }

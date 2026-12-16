@@ -183,7 +183,7 @@ func TestIntakeCutOffKeepsOthersOriginal(t *testing.T) {
 		cut <- err
 	}()
 
-	require.Eventually(t, func() bool { return exists(first) }, time.Minute, 10*time.Millisecond)
+	require.Eventually(t, func() bool { _, err := os.Stat(first); return err == nil }, time.Minute, 10*time.Millisecond)
 
 	o, err := s.Intake(ctx, bytes.NewReader(b), recorded)
 	require.NoError(t, err)
@@ -224,7 +224,7 @@ func TestIntakeProbesInASlot(t *testing.T) {
 		upload <- err
 	}()
 
-	require.Eventually(t, func() bool { return exists(started) }, time.Minute, 10*time.Millisecond)
+	require.Eventually(t, func() bool { _, err := os.Stat(started); return err == nil }, time.Minute, 10*time.Millisecond)
 	require.Len(t, s.slots, 1, "the probe holds a slot")
 
 	require.NoError(t, os.WriteFile(fifo, []byte("go\n"), 0o600))
@@ -265,7 +265,7 @@ func TestIntakeEndsWithTheService(t *testing.T) {
 		upload <- err
 	}()
 
-	require.Eventually(t, func() bool { return exists(started) }, time.Minute, 10*time.Millisecond)
+	require.Eventually(t, func() bool { _, err := os.Stat(started); return err == nil }, time.Minute, 10*time.Millisecond)
 
 	stop()
 	require.NoError(t, <-run)
