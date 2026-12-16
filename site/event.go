@@ -203,8 +203,12 @@ func (e Event) clockErr(f Field, clock string) error {
 		return fieldErr(f, fmt.Errorf("%w: %q", ErrInvalidTime, clock))
 	}
 
+	if e.Start.IsZero() {
+		return nil
+	}
+
 	for _, d := range e.Dates() {
-		if _, ok := d.At(clock); !ok && !e.Start.IsZero() {
+		if _, ok := d.At(clock); !ok {
 			return fieldErr(f, fmt.Errorf("%w: %s %s", ErrSkippedTime, d, clock))
 		}
 	}
