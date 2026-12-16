@@ -521,130 +521,202 @@ restic. The backup holds the built sizes and `image.key`, the secret in
 their names, so a restore that brings back `variants/` and `image.key`
 needs no rebuild. Without `variants/`, the service rebuilds every size
 at start: tens of minutes on `core.oracldn`, with pictures missing on the
-pages until their photo is done; `asparges_images_queue_length` is 0 when
-it is. A database, `originals/` and `image.key` alone bring every photo
-back at its old addresses; `vm-basic` tests that. Without the old
-`image.key`, the service refuses to start beside `variants/`; with both
-gone every photo gets new addresses, and links to the old ones stop
-working.
+pages until their photo is done. `asparges_images_queue_length` counts the
+photos waiting, not the one being built: the rebuild is done when it is 0
+and the journal has stopped logging `images: photo prepared`. A database,
+`originals/` and `image.key` alone bring every photo back at its old
+addresses; `vm-basic` tests that. Without the old `image.key`, the service
+refuses to start beside `variants/`; with both gone every photo gets new
+addresses, and links to the old ones stop working.
 
-Every command below runs in a root shell on the host. They follow the
-weekly `litestream-restore-test` unit and the tools' own help, but have not
-been run against this service's real backups; the steps marked _untested_
-least of all.
+Every block below is bash, pasted whole into a root shell on the host
+(`sudo -i`). Each runs in a subshell that stops at its first failed
+command and names it (`stopped at: …`); nothing after that line runs.
+Steps 1 to 3 write only into this attempt's folder, `$a`; step 4 alone
+changes `/var/lib/asparges`, and only with a database step 3 checked. A
+block of steps 1 to 3 that stopped can be pasted again once the cause is
+fixed. The blocks follow the weekly `litestream-restore-test` unit and the
+tools' own help, but have not been run against this service's real backups;
+the lines marked _untested_ least of all.
 
 Each attempt starts at step 1 with a new folder of its own, so a second
-try never picks up a file the first one left. The first attempt's folder
-holds what the host had before; keep them all until the site is right.
+try never picks up a file the first one left. The first attempt's `old/`
+holds what the host had before; keep every attempt's folder until the site
+is right.
 
-1. Stop both services and move the database aside, with its `-wal`, `-shm`
-   and litestream's state for it. A `-wal` left beside a restored database
-   is replayed into it.
+1. Stop the service, litestream, and the backups that would read the
+   database while it is replaced: the hourly `sqlite-backup` and the restic
+   jobs, which run it first. Then make this attempt's folder, on the data's
+   own disk, so moves are renames.
 
    ```bash
-   systemctl stop asparges litestream
-   a=/root/asparges-restore-$(date +%Y%m%d-%H%M%S)   # this attempt's folder
-   mkdir -p $a/old
-   mv /var/lib/asparges/asparges.db* $a/old/
-   mv /var/lib/asparges/.asparges.db-litestream $a/old/   # untested: litestream starts afresh
+   a=$( set -euo pipefail; trap 'echo "stopped at: $BASH_COMMAND" >&2' ERR
+     systemctl stop asparges litestream sqlite-backup-asparges.db.timer \
+       restic-backups-tjoda.timer restic-backups-ldn.timer restic-backups-jotta.timer
+     mktemp -d /var/lib/asparges-restore-$(date +%Y%m%d-%H%M%S)-XXXX
+   ); echo "this attempt: $a"
    ```
 
-   The steps below use `$a`. In a new shell, set it again to this
-   attempt's folder, the newest of `ls -d /root/asparges-restore-*`.
+   It prints `this attempt: /var/lib/asparges-restore-…`. Nothing after
+   `this attempt:` means it stopped, and the blocks below refuse to run.
+   In a new shell, set `a` again to the newest:
+   `a=$(ls -d /var/lib/asparges-restore-* | tail -n 1)`.
 
-   Stopping litestream pauses replication of every database on the host;
-   keep it short.
+   Until step 4 starts them again, no database on the host replicates and
+   no restic backup runs; keep it short.
 
-2. The database, from where the photos it names are. Only `originals/`
-   brings a photo back (its sizes are rebuilt from it), so the database
-   must not be newer than the originals beside it:
+2. A database into `$a/new/var/lib/asparges`, from where the photos it
+   names are. Only `originals/` brings a photo back (its sizes are rebuilt
+   from it), so the database must not be newer than the originals beside
+   it:
    - Only the database is lost, `originals/` is on the host: the newest
      database from litestream. The credentials are only in the unit's
      environment file:
 
      ```bash
-     set -a; . /run/agenix/litestream; set +a
-     litestream restore -config /etc/litestream.yml -integrity-check full /var/lib/asparges/asparges.db
+     ( set -euo pipefail; trap 'echo "stopped at: $BASH_COMMAND" >&2' ERR
+       test -d "$a"
+       c=$a/new/var/lib/asparges
+       rm -f $a/checked $c/asparges.db
+       mkdir -p $c
+       set -a; . /run/agenix/litestream; set +a
+       litestream restore -config /etc/litestream.yml -integrity-check full \
+         -o $c/asparges.db /var/lib/asparges/asparges.db
+     )
      ```
 
-     Or a `sqlite-backup` archive, a known-good hour:
+     Or a `sqlite-backup` archive, a known-good hour. The list is oldest
+     first; set `archive` to the one you choose:
 
      ```bash
-     ls -t /var/backup/sqlite/asparges.db_backup_*.db.xz | head
-     xz -dc /var/backup/sqlite/asparges.db_backup_<time>.db.xz > /var/lib/asparges/asparges.db
+     ls /var/backup/sqlite/asparges.db_backup_*.db.xz
+     ```
+
+     ```bash
+     archive=/var/backup/sqlite/asparges.db_backup_YYYYMMDD_HHMMSS.db.xz
+     ( set -euo pipefail; trap 'echo "stopped at: $BASH_COMMAND" >&2' ERR
+       test -d "$a"
+       c=$a/new/var/lib/asparges
+       rm -f $a/checked $c/asparges.db
+       mkdir -p $c
+       xz -dc $archive > $c/asparges.db.part
+       mv $c/asparges.db.part $c/asparges.db
+     )
      ```
 
    - The files are lost too: everything from one restic snapshot
      (`restic-tjoda`, `restic-ldn` or `restic-jotta`), the database from the
      newest `sqlite-backup` archive in it. The litestream copy is newer than
-     the snapshot and names photos whose originals are in no backup. What is
-     left of the files goes aside first, so the snapshot is not laid over
-     newer ones.
+     the snapshot and names photos whose originals are in no backup. Set
+     `id` to the snapshot you choose:
 
      ```bash
-     for f in originals variants image.key; do
-       if [ -e /var/lib/asparges/$f ]; then mv /var/lib/asparges/$f $a/old/; fi
-     done
      restic-tjoda snapshots --path /var/lib/asparges
-     restic-tjoda restore <id> --target $a/restore \
-       --include /var/lib/asparges/originals --include /var/lib/asparges/variants \
-       --include /var/lib/asparges/image.key --include /var/lib/asparges/tsnet \
-       --include /var/backup/sqlite &&
-       rsync -a $a/restore/var/lib/asparges/ /var/lib/asparges/
-     db=$(ls -t $a/restore/var/backup/sqlite/asparges.db_backup_*.db.xz | head -1)
-     echo "$db"   # empty: the snapshot has no archive; take another
-     xz -dc "$db" > /var/lib/asparges/asparges.db
      ```
 
-     Without `tsnet/` the node needs a new auth key (step 4 of the runbook).
+     ```bash
+     id=SNAPSHOT_ID
+     ( set -euo pipefail; trap 'echo "stopped at: $BASH_COMMAND" >&2' ERR
+       test -d "$a"
+       c=$a/new/var/lib/asparges
+       rm -f $a/checked $c/asparges.db
+       restic-tjoda restore $id --target $a/new \
+         --include /var/lib/asparges/originals --include /var/lib/asparges/variants \
+         --include /var/lib/asparges/image.key --include /var/lib/asparges/tsnet \
+         --include '/var/backup/sqlite/asparges.db_backup_*'
+       archives=($a/new/var/backup/sqlite/asparges.db_backup_*.db.xz)
+       test -f "${archives[-1]}"   # the snapshot holds no archive: take another
+       xz -dc "${archives[-1]}" > $c/asparges.db.part
+       mv $c/asparges.db.part $c/asparges.db
+     )
+     ```
 
-3. Check that every photo in the database has its original, byte for byte:
+     Its `tsnet/` replaces only a node identity the host has lost (step 4).
+     With neither, the node needs a new auth key (step 4 of the runbook).
+
+3. Check the database, and that every photo in it has its original, byte
+   for byte: the originals the start will see, the snapshot's after a
+   restic restore, else the host's.
 
    ```bash
-   cd /var/lib/asparges
-   nix shell nixpkgs#sqlite -c sqlite3 -readonly -noheader -list asparges.db \
-     "SELECT sha256 || '  originals/' || substr(sha256, 1, 2) || '/' || sha256 || '.' || replace(substr(mime, 7), 'jpeg', 'jpg') FROM photos" \
-     | sha256sum -c --quiet   # prints nothing
+   ( set -euo pipefail; trap 'echo "stopped at: $BASH_COMMAND" >&2' ERR
+     test -d "$a"
+     c=$a/new/var/lib/asparges
+     # immutable: the checks leave no -wal or -shm beside it
+     sql() { nix shell nixpkgs#sqlite -c sqlite3 -bail -readonly -noheader -list "file:$c/asparges.db?immutable=1" "$1"; }
+     r=$(sql 'PRAGMA integrity_check'); echo "integrity: $r"; test "$r" = ok
+     sql "SELECT sha256 || '  originals/' || substr(sha256, 1, 2) || '/' || sha256 || '.' || replace(substr(mime, 7), 'jpeg', 'jpg') FROM photos" > $a/originals
+     echo "photos: $(wc -l < $a/originals)"; test -s $a/originals
+     if [ -e $c/originals ]; then cd $c; else cd /var/lib/asparges; fi
+     declare -A known
+     while read -r s _; do known[$s]=1; done < $a/originals
+     shopt -s nullglob
+     for f in originals/*/* variants/*/*/*; do
+       s=${f##*/}
+       if [ -z "${known[${s%.*}]-}" ]; then echo "$f"; fi
+     done > $a/stray.list
+     echo "files of photos not in it, for step 4 to move aside: $(wc -l < $a/stray.list)"
+     touch $a/checked
+     sha256sum -c --quiet $a/originals   # prints nothing
+   )
    ```
 
-   Each line it prints is a photo whose original is missing or not what was
-   uploaded; nothing at start notices one whose sizes are there. Take an
-   older database or the files of a later snapshot, as a new attempt from
-   step 1, and check again. A copy of the exact file kept anywhere else
-   (another snapshot, the camera) goes to the path the line names; check
-   again, and the photo keeps its crops, texts and places. A photo with no
-   copy is lost: after the start, give each event that shows it another
-   photo in the admin, which refuses to delete a photo an event shows, then
-   delete it.
+   It prints `integrity: ok` and the two counts. It stops at a damaged
+   database or one with no photos: take another, as a new attempt from
+   step 1.
+
+   Each line the last command prints is a photo whose original is missing
+   or not what was uploaded; nothing at start notices one whose sizes are
+   there. Take an older database or the files of a later snapshot, as a new
+   attempt from step 1. A copy of the exact file kept anywhere else
+   (another snapshot, the camera) goes to the path the line names, below
+   the folder checked; paste this step again, and the photo keeps its
+   crops, texts and places. A photo with no copy is lost: go on, and after
+   the start give each event that shows it another photo in the admin,
+   which refuses to delete a photo an event shows, then delete it.
 
    Files of photos the database does not name (uploaded after it, or kept
    from a later snapshot) are never removed by the service, and their sizes
-   are still served at their addresses. Move them aside:
-
-   ```bash
-   cd /var/lib/asparges
-   nix shell nixpkgs#sqlite -c sqlite3 -readonly -noheader asparges.db 'SELECT sha256 FROM photos' > $a/known
-   wc -l < $a/known   # the database's photos; at 0, stop
-   shopt -s nullglob
-   for f in originals/*/* variants/*/*/*; do
-     sha=$(basename "${f%.*}")
-     grep -qx "$sha" $a/known || mv "$f" $a/old/
-   done
-   ```
-
+   are still served at their addresses: step 4 moves them to `$a/stray`.
    Sizes that may be damaged (an unsure disk or backup) are built again at
    start once `variants/` is removed; `image.key` stays, and so do the
    addresses.
 
-4. Ownership and mode, then start. Files a root shell made are root's and
-   `0644`, also the `-wal` and `-shm` the checks in step 3 leave beside the
-   database; litestream, in the group, needs `0660` on all three to
-   replicate. The service sets the database's mode at start too; the
-   `chmod` keeps that from being the only guard.
+4. Put in what step 3 checked. Each move prints itself; what it replaces
+   goes to `$a/old`, with the database's `-wal`, `-shm` and litestream's
+   state for it (a `-wal` left beside a restored database is replayed into
+   it). A node identity in `tsnet/` stays; the snapshot's replaces only one
+   that is gone. Litestream, in the group, needs `0660` on the database to
+   replicate; the service sets it at start too, and the `chmod` keeps that
+   from being the only guard. If the block stops, paste it again once the
+   cause is fixed: it moves only what is still to move.
 
    ```bash
-   chown -R asparges:asparges /var/lib/asparges
-   chmod 0660 /var/lib/asparges/asparges.db*
+   ( set -euo pipefail; trap 'echo "stopped at: $BASH_COMMAND" >&2' ERR
+     test -f "$a/checked"   # step 3 ran on this database
+     c=$a/new/var/lib/asparges
+     if systemctl is-active -q asparges litestream; then echo "running: stop them (step 1)"; exit 1; fi
+     mkdir -p $a/old $a/stray /var/lib/asparges
+     cd /var/lib/asparges
+     for f in asparges.db-wal asparges.db-shm asparges.db-journal .asparges.db-litestream; do
+       if [ -e $f ]; then mv -vT $f $a/old/$f; fi   # untested: litestream starts afresh
+     done
+     for f in asparges.db originals variants image.key; do
+       if [ -e $c/$f ]; then
+         if [ -e $f ]; then mv -vT $f $a/old/$f; fi
+         mv -vT $c/$f $f
+       fi
+     done
+     if [ -e $c/tsnet ] && [ ! -e tsnet/tailscaled.state ]; then
+       if [ -e tsnet ]; then mv -vT tsnet $a/old/tsnet; fi
+       mv -vT $c/tsnet tsnet
+     fi
+     while read -r f; do
+       if [ -e $f ]; then mkdir -p $a/stray/${f%/*}; mv -vT $f $a/stray/$f; fi
+     done < $a/stray.list
+     chown -R asparges:asparges /var/lib/asparges
+     chmod 0660 asparges.db
+   )
    ```
 
    A database more than a week old: the start deletes the photos it holds
@@ -657,8 +729,23 @@ holds what the host had before; keep them all until the site is right.
 
    ```bash
    systemctl start asparges litestream
-   journalctl -u litestream -n 50 --no-pager | grep -i asparges   # untested: no errors, replicating again
    ```
+
+   Start the backups once the service has the database open, so the first
+   snapshot, run as root, finds the `-wal` and `-shm` the service made; a
+   root-owned pair would keep the service from writing:
+
+   ```bash
+   ( set -euo pipefail; trap 'echo "stopped at: $BASH_COMMAND" >&2' ERR
+     test -e /var/lib/asparges/asparges.db-wal
+     test -e /var/lib/asparges/asparges.db-shm
+     systemctl start sqlite-backup-asparges.db.timer \
+       restic-backups-tjoda.timer restic-backups-ldn.timer restic-backups-jotta.timer
+   )
+   ```
+
+   `journalctl -u litestream -n 50 --no-pager | grep -i asparges` shows no
+   errors (_untested_: replicating again).
 
    Then reload every admin tab still open, on any device, before anyone
    saves: a tab from before the restore can hold an event's number and
