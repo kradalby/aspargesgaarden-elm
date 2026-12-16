@@ -3,6 +3,7 @@ package site
 import (
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/stretchr/testify/require"
 )
@@ -18,6 +19,9 @@ func TestSlugify(t *testing.T) {
 		{"Crème brûlée à la Müller", "creme-brulee-a-la-muller"},
 		{"Vårkonsert 2026!", "varkonsert-2026"},
 		{"«Do & don’ts» på fest", "do-don-ts-pa-fest"},
+		{"Kaﬀe og ﬁskesuppe", "kaffe-og-fiskesuppe"},
+		{"Straße, Łódź, Œuvre", "strasse-lodz-oeuvre"},
+		{"Þórr og Đorđe på Ǿstlandet", "thorr-og-dorde-pa-ostlandet"},
 		{"  --  ", ""},
 		{"", ""},
 	}
@@ -25,6 +29,19 @@ func TestSlugify(t *testing.T) {
 		t.Run(tt.title, func(t *testing.T) {
 			require.Equal(t, tt.want, Slugify(tt.title))
 		})
+	}
+}
+
+// Every letter of the European Latin blocks, and the Latin ligatures, gives
+// letters of its own rather than a gap in the address.
+func TestSlugifyEveryLatinLetter(t *testing.T) {
+	for _, block := range [][2]rune{{0xc0, 0x17f}, {0xfb00, 0xfb06}} {
+		for r := block[0]; r <= block[1]; r++ {
+			if unicode.IsLetter(r) {
+				// ŀ is l·, ŉ is ʼn: their marks separate.
+				require.Regexp(t, `^a-?[a-z]+-?a$`, Slugify("a"+string(r)+"a"), "%c %U", r, r)
+			}
+		}
 	}
 }
 

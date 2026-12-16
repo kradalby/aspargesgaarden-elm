@@ -43,18 +43,30 @@ var slugLetters = strings.NewReplacer(
 	"æ", "ae",
 	"ø", "o",
 	"ß", "ss",
+	"œ", "oe",
+	"þ", "th",
+	"ð", "d",
+	"đ", "d",
+	"ħ", "h",
+	"ı", "i",
+	"ĸ", "k",
+	"ł", "l",
+	"ŋ", "ng",
+	"ŧ", "t",
 )
 
 // Slugify makes an address slug from a title: lower case ASCII letters and
 // digits joined by single hyphens. æ, ø and å become ae, o and a; other
-// accented letters lose their accents; everything else separates words. The
-// result may be empty or reserved, so callers still run ValidateSlug.
+// accented letters lose their accents, ligatures come apart; everything
+// else separates words. The result may be empty or reserved, so callers
+// still run ValidateSlug.
 func Slugify(title string) string {
-	s := slugLetters.Replace(strings.ToLower(title))
+	// NFKD before the letters, so an accented ø or æ (ǿ, ǽ) is one too.
+	s := slugLetters.Replace(norm.NFKD.String(strings.ToLower(title)))
 
 	var b strings.Builder
 	hyphen := false
-	for _, r := range norm.NFD.String(s) {
+	for _, r := range s {
 		switch {
 		case unicode.Is(unicode.Mn, r):
 			// accent of the letter before it
