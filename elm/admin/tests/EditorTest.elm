@@ -73,6 +73,13 @@ deletedWith summary =
     loaded |> step (Set Editor.Summary summary) |> step (Run SaveDraft) |> step (Saved SaveDraft (Err gone))
 
 
+{-| The photo as an upload into slot answers with it.
+-}
+added : Photos.Slot -> Api.Photo -> Editor.Model -> Editor.Model
+added slot p model =
+    Editor.applyPhotosOut (Photos.Added slot p) ( model, Cmd.none, Nothing ) |> (\( m, _, _ ) -> m)
+
+
 suite : Test
 suite =
     describe "Editor"
@@ -201,6 +208,27 @@ suite =
                         |> Editor.sent
                         |> .mainPhoto
                         |> Expect.equal (Just (Api.WithWords { id = 2, alt = "Min tekst", caption = "", photographerId = Nothing, version = 1 }))
+            , test "goes by id when she added it, though a crop answer since carried their words" <|
+                -- The answer refreshes what the page knows of the photo, not
+                -- what her words were made from.
+                \_ ->
+                    Editor.init Nothing
+                        |> Tuple.first
+                        |> added Photos.Main (Fixture.photo 2)
+                        |> step (CropSaved (Ok changedPhoto))
+                        |> step (Run SaveDraft)
+                        |> Editor.sent
+                        |> .mainPhoto
+                        |> Expect.equal (Just (Api.ById 2))
+            , test "chosen again as the same file keeps her words, at the version they were made from" <|
+                \_ ->
+                    withMain 1300 900
+                        |> step (SetCaption 2 "Min bildetekst")
+                        |> added Photos.Main { changedPhoto | caption = "Deres bildetekst" }
+                        |> step (Run SaveDraft)
+                        |> Editor.sent
+                        |> .mainPhoto
+                        |> Expect.equal (Just (Api.WithWords { id = 2, alt = "Bilde 2", caption = "Min bildetekst", photographerId = Nothing, version = 1 }))
             , test "using theirs takes their words for that photo and saves the rest" <|
                 \_ ->
                     withMain 1300 900

@@ -1508,7 +1508,7 @@ test("a draft is saved when she leaves the tab", async ({ page }) => {
 
 // A photo she has not described is no part of her save: another admin's
 // words for it neither stop the save when the tab is hidden nor make a
-// question when she saves.
+// question when she saves, and the preview shows theirs.
 test("a photo changed elsewhere stops no save of hers", async ({
   page,
   request,
@@ -1529,6 +1529,11 @@ test("a photo changed elsewhere stops no save of hers", async ({
   expect(theirs.ok()).toBe(true);
 
   await page.getByLabel("Tittel").fill("Høstmarked i låven");
+  // The preview shows the photo as her save will leave it.
+  await expect(page.locator("#forhandsvisning iframe")).toHaveAttribute(
+    "srcdoc",
+    /Låven i desember/,
+  );
   const hiddenSave = page.waitForResponse(
     (r) =>
       r.url().endsWith(`/admin/api/events/${draft.id}`) &&

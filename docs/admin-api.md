@@ -335,8 +335,8 @@ photos as references:
   `alt`, `caption` and photographer (in the same transaction as the event).
   A reference with only `id` (no `alt`, or `null`) takes the photo as
   stored when the save is written, in its transaction: its words are neither
-  written nor compared, so it never conflicts. The app sends that for every
-  photo whose words she has not changed.
+  written nor compared, so it never conflicts. The app sends that, in saves and
+  previews alike, for every photo whose words she has not changed.
   A reference without `caption` (or with `null`) keeps the stored one. An unknown
   `photographerId` is `404 not_found` with `field` and `photoId`. Crops are
   not part of this body; they are saved on their own (see [Crops](#crops)).

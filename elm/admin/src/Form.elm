@@ -8,6 +8,7 @@ module Form exposing
     , madeFrom
     , move
     , rebasePhotos
+    , refTo
     , removeAt
     , setAt
     , summaryLimit
@@ -137,12 +138,19 @@ takeRefs refs =
     mapRefs (\r -> find r.id refs |> Maybe.withDefault r)
 
 
-{-| What her photo words were made from: the form as last stored, and for a
-photo added since, the photo as it came.
+{-| What her photo words are made from (see toInput), with photos that just
+came, as stored or as uploaded, ahead of what they had before.
 -}
-madeFrom : Form -> List Photo -> List PhotoRef
-madeFrom saved photos =
-    refsOf saved ++ List.map ref photos
+madeFrom : List Photo -> List PhotoRef -> List PhotoRef
+madeFrom photos before =
+    List.map ref photos ++ List.filter (\r -> not (List.any (\p -> p.id == r.id) photos)) before
+
+
+{-| The form's reference to the photo with id, if it has one.
+-}
+refTo : Int -> Form -> Maybe PhotoRef
+refTo id f =
+    find id (refsOf f)
 
 
 refsOf : Form -> List PhotoRef

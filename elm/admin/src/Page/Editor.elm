@@ -1,4 +1,4 @@
-module Page.Editor exposing (Action(..), Field(..), Model, Msg(..), Out(..), Request(..), eventId, init, isDirty, nextRequest, sent, subscriptions, update, view)
+module Page.Editor exposing (Action(..), Field(..), Model, Msg(..), Out(..), Request(..), applyPhotosOut, eventId, init, isDirty, nextRequest, sent, subscriptions, update, view)
 
 {-| "Endre arrangement": the form, the crop dialog and the live preview. The
 preview is the server's own rendering of the unsaved form, so what she sees
@@ -31,6 +31,11 @@ type alias Model =
     , loading : Loading
     , saved : Form
     , form : Form
+
+    -- What her photo words are made from: each photo as last stored, or as
+    -- it came when chosen or taken from a question since. Save and preview
+    -- send a photo by id alone while its words are still these.
+    , madeFrom : List PhotoRef
 
     -- The body textarea is seeded once per load (see view); a new key gives
     -- a fresh one when the text is replaced from outside.
@@ -122,6 +127,7 @@ init id =
                     Loading
             , saved = Form.empty
             , form = Form.empty
+            , madeFrom = []
             , bodyKey = 0
             , photos = photos
             , problems = []
@@ -393,7 +399,7 @@ update msg model =
                         _ ->
                             let
                                 m =
-                                    { model | form = Form.takePhotos c.photos model.form, photos = Photos.add c.photos model.photos }
+                                    { model | form = Form.takePhotos c.photos model.form, madeFrom = Form.madeFrom c.photos model.madeFrom, photos = Photos.add c.photos model.photos }
                             in
                             if eventChangedToo c model then
                                 ( { m | conflict = Just { c | photos = [] } }, Cmd.none, Nothing )
@@ -531,7 +537,7 @@ update msg model =
                 -- live ones and the gallery too, so they wait for her own
                 -- save; only the event's own fields are saved here.
                 asStored =
-                    Form.takeRefs (Form.madeFrom model.saved (formPhotos model))
+                    Form.takeRefs model.madeFrom
 
                 eventOnly =
                     asStored model.form
@@ -605,7 +611,7 @@ requestPreview model =
          else
             model.id
         )
-        (Form.toInput 0 [] model.form)
+        (Form.toInput 0 model.madeFrom model.form)
         (GotPreview model.preview.seq)
 
 
@@ -616,7 +622,7 @@ adopt : Conflict -> Model -> Model
 adopt c model =
     case c.current of
         Just e ->
-            { model | event = Just e, saved = Form.fromEvent e, photos = Photos.add (eventPhotos e) model.photos, conflict = Nothing }
+            { model | event = Just e, saved = Form.fromEvent e, madeFrom = Form.madeFrom (eventPhotos e) model.madeFrom, photos = Photos.add (eventPhotos e) model.photos, conflict = Nothing }
 
         Nothing ->
             { model | conflict = Nothing }
@@ -672,6 +678,7 @@ load e model =
         , event = Just e
         , saved = form
         , form = form
+        , madeFrom = Form.madeFrom (eventPhotos e) model.madeFrom
         , bodyKey = model.bodyKey + 1
         , photos = Photos.add (eventPhotos e) model.photos
         , problems = []
@@ -694,6 +701,7 @@ afterSave e model =
         , event = Just e
         , saved = stored
         , form = form
+        , madeFrom = Form.madeFrom (eventPhotos e) model.madeFrom
         , bodyKey =
             if form.body /= model.form.body then
                 model.bodyKey + 1
@@ -778,7 +786,7 @@ sent : Model -> Api.EventInput
 sent model =
     Form.toInput
         (model.event |> Maybe.map .version |> Maybe.withDefault 0)
-        (Form.madeFrom model.saved (photosIn model.sending model))
+        model.madeFrom
         model.sending
 
 
@@ -810,7 +818,7 @@ doneText action model =
     case action of
         SaveDraft ->
             "Kladden er lagret. Den vises ikke på nettsiden."
-                ++ (if Form.takePhotos (formPhotos model) model.form /= model.form then
+                ++ (if Form.takeRefs model.madeFrom model.form /= model.form then
                         " " ++ Text.photoWordsUnsaved
 
                     else
@@ -870,24 +878,36 @@ applyPhotosOut out ( model, cmd, o ) =
         ref p =
             { id = p.id, alt = p.alt, caption = p.caption, photographerId = Maybe.map .id p.photographer, version = p.version }
 
+        place slot r f =
+            case slot of
+                Photos.Main ->
+                    { f | mainPhoto = Just r }
+
+                Photos.Poster ->
+                    { f | poster = Just r }
+
+                _ ->
+                    if List.any (\x -> x.id == r.id) f.extraPhotos then
+                        f
+
+                    else
+                        { f | extraPhotos = f.extraPhotos ++ [ r ] }
+
         ( m, c, _ ) =
             case out of
-                Photos.Added Photos.Main p ->
-                    edit (\f -> { f | mainPhoto = Just (ref p) }) model
+                Photos.Added slot p ->
+                    let
+                        -- A file chosen again is a photo the form has: it
+                        -- keeps her words, and what they were made from.
+                        ( r, joined ) =
+                            case Form.refTo p.id model.form of
+                                Just mine ->
+                                    ( mine, model )
 
-                Photos.Added Photos.Poster p ->
-                    edit (\f -> { f | poster = Just (ref p) }) model
-
-                Photos.Added _ p ->
-                    edit
-                        (\f ->
-                            if List.any (\r -> r.id == p.id) f.extraPhotos then
-                                f
-
-                            else
-                                { f | extraPhotos = f.extraPhotos ++ [ ref p ] }
-                        )
-                        model
+                                Nothing ->
+                                    ( ref p, { model | madeFrom = Form.madeFrom [ p ] model.madeFrom } )
+                    in
+                    edit (place slot r) joined
 
                 Photos.Credit id ph ->
                     edit (mapRef id (\r -> { r | photographerId = ph })) model
@@ -996,12 +1016,7 @@ eventPhotos e =
 
 formPhotos : Model -> List Photo
 formPhotos model =
-    photosIn model.form model
-
-
-photosIn : Form -> Model -> List Photo
-photosIn form model =
-    (List.filterMap identity [ form.mainPhoto, form.poster ] ++ form.extraPhotos)
+    (List.filterMap identity [ model.form.mainPhoto, model.form.poster ] ++ model.form.extraPhotos)
         |> List.filterMap (\r -> Photos.get r.id model.photos)
 
 
