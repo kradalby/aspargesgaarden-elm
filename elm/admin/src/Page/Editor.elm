@@ -403,7 +403,7 @@ update msg model =
             ( mapCrop (\c -> { c | kind = k }) model, Cmd.none, Nothing )
 
         GotCrop k r ->
-            ( mapCrop (\c -> { c | rects = Dict.insert k r c.rects }) model, Cmd.none, Nothing )
+            ( editCrop (\c -> { c | rects = Dict.insert k r c.rects }) model, Cmd.none, Nothing )
 
         CropNudge dx dy ->
             ( mapCropRect (\_ size -> Crop.nudge size dx dy) model, Cmd.none, Nothing )
@@ -414,7 +414,11 @@ update msg model =
         SaveCrop ->
             case model.crop of
                 Just c ->
-                    ( mapCrop (\x -> { x | saving = True, error = Nothing }) model, Api.saveCrops c.photoId (Dict.filter (\k r -> Dict.get k c.opened /= Just r) c.rects) CropSaved, Nothing )
+                    let
+                        moved =
+                            Dict.filter (\k r -> Dict.get k c.opened /= Just r) c.rects
+                    in
+                    ( mapCrop (\x -> { x | saving = True, error = Nothing }) model, Api.saveCrops c.photoId moved CropSaved, Nothing )
 
                 Nothing ->
                     ( model, Cmd.none, Nothing )
@@ -434,7 +438,13 @@ update msg model =
             ( mapCrop (\c -> { c | saving = False, error = Just e }) model, Cmd.none, Nothing )
 
         CloseCrop ->
-            ( { model | crop = Nothing }, focus "beskjaer", Nothing )
+            if Maybe.map .saving model.crop == Just True then
+                -- Its answer closes it; a dialog opened before then would
+                -- take the answer as its own.
+                ( model, Cmd.none, Nothing )
+
+            else
+                ( { model | crop = Nothing }, focus "beskjaer", Nothing )
 
         PreviewDue seq ->
             if seq == model.preview.seq then
@@ -877,19 +887,33 @@ mapCrop f model =
     { model | crop = Maybe.map f model.crop }
 
 
+{-| A change to the frames, refused while «Bruk» is out: it sends them as
+they were.
+-}
+editCrop : (CropDialog -> CropDialog) -> Model -> Model
+editCrop f =
+    mapCrop
+        (\c ->
+            if c.saving then
+                c
+
+            else
+                f c
+        )
+
+
 mapCropRect : (Crop.Kind -> Crop.Size -> Rect -> Rect) -> Model -> Model
 mapCropRect f model =
-    case model.crop of
-        Just c ->
+    editCrop
+        (\c ->
             case ( Photos.get c.photoId model.photos, Dict.get c.kind c.rects ) of
                 ( Just photo, Just r ) ->
-                    { model | crop = Just { c | rects = Dict.insert c.kind (f (Crop.find photo.quality c.kind) { width = photo.width, height = photo.height } r) c.rects } }
+                    { c | rects = Dict.insert c.kind (f (Crop.find photo.quality c.kind) { width = photo.width, height = photo.height } r) c.rects }
 
                 _ ->
-                    model
-
-        Nothing ->
-            model
+                    c
+        )
+        model
 
 
 focus : String -> Cmd Msg
@@ -1668,6 +1692,7 @@ cropDialog model =
                     Html.button
                         [ A.type_ "button"
                         , onClick msg
+                        , A.disabled c.saving
                         , attribute "aria-label" aria
                         , class "min-w-12 min-h-12 rounded-lg border-2 border-sort bg-white font-bold text-xl hover:bg-brown/20 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-sort"
                         ]
@@ -1679,7 +1704,7 @@ cropDialog model =
                     [ div [ class "flex-[2_1_22rem] min-w-0 flex flex-col gap-4" ]
                         [ p [ class "font-bold text-lg" ] [ text (current.name ++ ": " ++ current.usedFor) ]
                         , Keyed.node "div"
-                            [ class "bg-sort rounded-lg overflow-hidden" ]
+                            [ class "bg-sort rounded-lg overflow-hidden", A.property "inert" (E.bool c.saving) ]
                             [ ( String.fromInt c.photoId ++ "/" ++ c.kind
                               , node "asp-cropper"
                                     [ attribute "src" photo.previewUrl
@@ -1697,8 +1722,8 @@ cropDialog model =
                             , navButton "→" "Flytt rammen til høyre" (CropNudge 1 0)
                             , navButton "↑" "Flytt rammen opp" (CropNudge 0 -1)
                             , navButton "↓" "Flytt rammen ned" (CropNudge 0 1)
-                            , Ui.secondaryButton [] (CropResize 1.1) "Større"
-                            , Ui.secondaryButton [] (CropResize (1 / 1.1)) "Mindre"
+                            , Ui.secondaryButton [ A.disabled c.saving ] (CropResize 1.1) "Større"
+                            , Ui.secondaryButton [ A.disabled c.saving ] (CropResize (1 / 1.1)) "Mindre"
                             ]
                         ]
                     , div [ class "flex-[1_1_14rem] flex flex-col gap-4", attribute "role" "group", attribute "aria-label" "Utsnitt" ]
@@ -1711,7 +1736,7 @@ cropDialog model =
                     -- screen, and its changing length never moves the frame
                     -- she is dragging.
                     [ div [ A.id "beskjaer-skarphet", attribute "aria-live" "polite", attribute "role" "status", class "flex-[1_1_18rem] min-w-0" ] [ sharpnessLine ]
-                    , Ui.secondaryButton [] CloseCrop "Avbryt"
+                    , Ui.secondaryButton [ A.disabled c.saving ] CloseCrop "Avbryt"
                     , Ui.primaryButton [ A.disabled c.saving, A.autofocus True ]
                         SaveCrop
                         (if c.saving then

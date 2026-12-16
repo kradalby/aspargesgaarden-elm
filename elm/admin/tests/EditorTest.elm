@@ -355,6 +355,21 @@ suite =
                         |> .mainPhoto
                         |> Maybe.map .version
                         |> Expect.equal (Just 1)
+            , test "keeps the frames she sent, and stays open, while «Bruk» is out" <|
+                -- A late answer would otherwise close a newer dialog, and a
+                -- move made meanwhile would look saved.
+                \_ ->
+                    let
+                        sent =
+                            withMain 1300 900 |> step OpenCrop |> step (CropNudge 1 0) |> step SaveCrop
+                    in
+                    sent
+                        |> step (CropNudge 1 0)
+                        |> step (GotCrop "card" { x = 0, y = 0, w = 720, h = 900 })
+                        |> step CloseCrop
+                        |> .crop
+                        |> Maybe.map (\c -> ( c.rects, c.saving ))
+                        |> Expect.equal (Maybe.map (\c -> ( c.rects, True )) sent.crop)
             , test "does not open for a photo too small for every crop" <|
                 \_ -> withMain 600 300 |> step OpenCrop |> .crop |> Expect.equal Nothing
             ]
