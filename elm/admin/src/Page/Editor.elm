@@ -341,7 +341,11 @@ update msg model =
                 ( m, c, o )
 
         Run action ->
-            run action { model | result = Nothing, failure = Nothing, conflict = Nothing, statusChanged = False }
+            if held action model then
+                ( model, Cmd.none, Nothing )
+
+            else
+                run action { model | result = Nothing, failure = Nothing, conflict = Nothing, statusChanged = False }
 
         Saved action (Ok e) ->
             let
@@ -790,6 +794,23 @@ sent model =
         model.sending
 
 
+{-| The action cannot be sent now: another is out, the event is gone, or it
+waits for a photo (see waitsForPhoto).
+-}
+held : Action -> Model -> Bool
+held action model =
+    model.busy /= Nothing || model.deleted || waitsForPhoto action model
+
+
+{-| A photo she chose is still on its way: a save now would store, or put
+on the live page, the one it replaces. Hiding shows no photo, so it does not
+wait.
+-}
+waitsForPhoto : Action -> Model -> Bool
+waitsForPhoto action model =
+    action /= Unpublish && List.any (\slot -> Photos.arriving slot model.photos) [ Photos.Main, Photos.Extra, Photos.Poster ]
+
+
 busyText : Action -> String
 busyText action =
     case action of
@@ -1096,8 +1117,8 @@ mobileBar model =
 actionButtons : Model -> List (Html Msg)
 actionButtons model =
     let
-        busy =
-            model.busy /= Nothing || model.deleted
+        disabled action =
+            A.disabled (held action model)
 
         label action idle =
             if model.busy == Just action then
@@ -1105,15 +1126,23 @@ actionButtons model =
 
             else
                 idle
+
+        -- The main button says why both wait, where she looks for it.
+        mainLabel action idle =
+            if model.busy == Nothing && not model.deleted && waitsForPhoto action model then
+                "Venter på bildet …"
+
+            else
+                label action idle
     in
     if status model == "published" then
-        [ Ui.quietButton [ A.disabled busy ] (Run Unpublish) (label Unpublish "Gjør om til kladd")
-        , Ui.primaryButton [ A.disabled busy ] (Run SaveLive) (label SaveLive "Lagre endringene")
+        [ Ui.quietButton [ disabled Unpublish ] (Run Unpublish) (label Unpublish "Gjør om til kladd")
+        , Ui.primaryButton [ disabled SaveLive ] (Run SaveLive) (mainLabel SaveLive "Lagre endringene")
         ]
 
     else
-        [ Ui.secondaryButton [ A.disabled busy ] (Run SaveDraft) (label SaveDraft "Lagre kladd")
-        , Ui.primaryButton [ A.disabled busy ] (Run Publish) (label Publish "Publiser")
+        [ Ui.secondaryButton [ disabled SaveDraft ] (Run SaveDraft) (label SaveDraft "Lagre kladd")
+        , Ui.primaryButton [ disabled Publish ] (Run Publish) (mainLabel Publish "Publiser")
         ]
 
 
@@ -1153,7 +1182,7 @@ messages model =
             div [ A.id "lagre-feil", A.tabindex -1 ]
                 [ Ui.notice "error"
                     [ p [ attribute "role" "alert" ] [ text (Text.error e) ]
-                    , div [] [ Ui.primaryButton [] (Run action) "Prøv igjen" ]
+                    , div [] [ Ui.primaryButton [ A.disabled (held action model) ] (Run action) "Prøv igjen" ]
                     ]
                 ]
 

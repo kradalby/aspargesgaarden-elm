@@ -836,6 +836,52 @@ test("«Beskjær» waits while a new main photo is on its way", async ({
   await expect(crop).toBeEnabled();
 });
 
+// A save sends the photo the form has: pressed while a new one is on its
+// way, it would publish the one being replaced.
+test("saving waits, and says so, while a chosen photo is on its way", async ({
+  page,
+  request,
+  seed,
+}) => {
+  const draft = await (
+    await request.post("/admin/api/events", { data: draftInput(seed) })
+  ).json();
+  await page.goto(`/admin/arrangementer/${draft.id}`);
+  await expect(page.getByRole("button", { name: "Publiser" })).toBeEnabled();
+  let release;
+  const held = new Promise((r) => (release = r));
+  await page.route(
+    "**/admin/api/photos",
+    async (route) => {
+      await held;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await choose(
+    page,
+    page.getByRole("button", { name: "Bytt bilde" }),
+    fixture("konsert.jpg"),
+  );
+  await expect(
+    page.getByRole("button", { name: "Venter på bildet …" }),
+  ).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: "Lagre kladd" }),
+  ).toBeDisabled();
+  release();
+  await expect(page.locator('[data-upload="konsert.jpg"]')).toHaveCount(0);
+  await page.locator("#bilde input[id^=alt-]").fill("Konsert i låven");
+  await page.getByRole("button", { name: "Publiser" }).click();
+  await expect(page.getByText("Publisert!").first()).toBeVisible();
+  const stored = await (
+    await request.get(`/admin/api/events/${draft.id}`)
+  ).json();
+  expect([stored.mainPhoto.id === seed.landskap, stored.mainPhoto.alt]).toEqual(
+    [false, "Konsert i låven"],
+  );
+});
+
 test("photographer: add in place, correct once, shown on every photo", async ({
   page,
   seed,
