@@ -36,11 +36,18 @@ document.querySelectorAll("[data-calendar]").forEach((node) => {
     });
   };
   setInterval(tick, 60 * 1000);
-  // At the deadline, not up to a minute after it.
-  setTimeout(
-    tick,
-    Math.max(0, Math.min(flags.expires - Date.now(), flags.left)),
-  );
+  // At the deadline, not up to a minute after it. A timer that wakes before
+  // it by Booking.expired's reckoning (a clock set back, coarse timers)
+  // waits again.
+  const deadline = () => {
+    const wait = Math.min(
+      flags.expires - Date.now(),
+      flags.left - (performance.now() - loaded),
+    );
+    if (wait > 0) setTimeout(deadline, Math.ceil(wait));
+    else tick();
+  };
+  deadline();
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) tick();
   });

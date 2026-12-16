@@ -249,6 +249,22 @@ def test_the_weekend_list_goes_on_a_later_day(desktop):
     assert page.locator("#kalender details").count() == 0
 
 
+def test_a_deadline_timer_woken_early_waits_again(desktop):
+    """A clock set back after loading wakes the deadline timer before either
+    deadline: it sets itself again, not leaving the stop to the minute tick."""
+    expires = SERVER_START + datetime.timedelta(minutes=18, seconds=30)
+    rewrite_flags(desktop.ctx, expires=int(expires.timestamp() * 1000), left=(20 * 60 + 30) * 1000)
+    page = desktop.page("/kontakt")
+    expect(page.get_by_role("button", name="Neste")).to_be_visible()
+    page.clock.set_system_time(SERVER_START - datetime.timedelta(minutes=2))
+    # The timer wakes at 18:30, by then two minutes short of both deadlines;
+    # the minute tick would see them only at 21:00.
+    page.clock.run_for("20:00")
+    expect(page.get_by_role("button", name="Neste")).to_be_visible()
+    page.clock.run_for("00:35")
+    unavailable(page)
+
+
 def test_a_page_past_its_deadline(browser):
     """A page loaded long after the feed was read, as a tab the browser
     restores from its cache, shows no bookings at all."""
