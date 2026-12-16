@@ -140,6 +140,11 @@ func (s *Store) create(ctx context.Context, e Event, publish bool) (Event, error
 }
 
 func (s *Store) insert(ctx context.Context, q *dbsqlc.Queries, e Event, publish bool) (Event, error) {
+	e, err := s.asStored(ctx, q, e)
+	if err != nil {
+		return Event{}, err
+	}
+
 	next, err := Revise(nil, e)
 	if err != nil {
 		return Event{}, err
@@ -178,22 +183,66 @@ func (s *Store) insert(ctx context.Context, q *dbsqlc.Queries, e Event, publish 
 // seen is the Version the editor loaded: if anyone saved the event since,
 // nothing is written and the error is ErrStale.
 func (s *Store) UpdateEvent(ctx context.Context, e Event, seen int64) (Event, error) {
-	return s.modify(ctx, e.ID, seen, func(prev Event) (Event, error) {
+	return s.modify(ctx, e.ID, seen, func(q *dbsqlc.Queries, prev Event) (Event, error) {
+		e, err := s.asStored(ctx, q, e)
+		if err != nil {
+			return Event{}, err
+		}
+
 		return Revise(&prev, e)
 	})
+}
+
+// asStored gives each photo of e sent AsStored its words as stored, read in
+// the write's transaction: the rules check what the page will show, and
+// setPhotoMeta finds nothing to write or compare.
+func (s *Store) asStored(ctx context.Context, q *dbsqlc.Queries, e Event) (Event, error) {
+	var errs []error
+
+	stored := func(p Photo) Photo {
+		if !p.AsStored {
+			return p
+		}
+
+		got, err := s.photo(ctx, q, p.ID)
+		if errors.Is(err, ErrNotFound) {
+			err = e.photoErr(p.ID, err)
+		}
+		if err != nil {
+			errs = append(errs, err)
+			return p
+		}
+
+		return got
+	}
+
+	if e.MainPhoto != nil {
+		e.MainPhoto = new(stored(*e.MainPhoto))
+	}
+
+	e.ExtraPhotos = slices.Clone(e.ExtraPhotos)
+	for i, p := range e.ExtraPhotos {
+		e.ExtraPhotos[i] = stored(p)
+	}
+
+	if e.Poster != nil {
+		e.Poster = new(stored(*e.Poster))
+	}
+
+	return e, errors.Join(errs...)
 }
 
 // Publish makes the event public; it fails with what is missing if it is not
 // ready. seen is as for UpdateEvent.
 func (s *Store) Publish(ctx context.Context, id int64, seen int64) (Event, error) {
-	return s.modify(ctx, id, seen, func(prev Event) (Event, error) {
+	return s.modify(ctx, id, seen, func(_ *dbsqlc.Queries, prev Event) (Event, error) {
 		return prev.Publish(s.now())
 	})
 }
 
 // Unpublish hides a published event. seen is as for UpdateEvent.
 func (s *Store) Unpublish(ctx context.Context, id int64, seen int64) (Event, error) {
-	return s.modify(ctx, id, seen, func(prev Event) (Event, error) {
+	return s.modify(ctx, id, seen, func(_ *dbsqlc.Queries, prev Event) (Event, error) {
 		return prev.Unpublish(), nil
 	})
 }
@@ -273,7 +322,7 @@ func releasePhotos(ctx context.Context, q *dbsqlc.Queries, ids []int64, now time
 // modify loads event id, lets change produce its next state, and stores it,
 // all in one transaction so two admins cannot interleave: the event must
 // still be the one the editor saw.
-func (s *Store) modify(ctx context.Context, id int64, seen int64, change func(Event) (Event, error)) (Event, error) {
+func (s *Store) modify(ctx context.Context, id int64, seen int64, change func(*dbsqlc.Queries, Event) (Event, error)) (Event, error) {
 	return write(ctx, s, func(q *dbsqlc.Queries) (Event, error) {
 		prev, err := s.event(ctx, q, id)
 		if err != nil {
@@ -284,7 +333,7 @@ func (s *Store) modify(ctx context.Context, id int64, seen int64, change func(Ev
 			return Event{}, fmt.Errorf("event %d is at version %d, editor has %d: %w", prev.ID, prev.Version, seen, ErrStale)
 		}
 
-		next, err := change(prev)
+		next, err := change(q, prev)
 		if err != nil {
 			return Event{}, err
 		}

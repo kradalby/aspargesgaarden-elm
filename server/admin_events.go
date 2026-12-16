@@ -201,6 +201,7 @@ func (s *Server) toEvent(ctx context.Context, in eventInput, strict bool) (site.
 		}
 
 		if ref.Alt == nil {
+			p.AsStored = true
 			return p, true
 		}
 

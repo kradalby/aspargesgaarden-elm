@@ -334,8 +334,9 @@ photos as references:
   the rest of the event. Saving the event stores each referenced photo's
   `alt`, `caption` and photographer (in the same transaction as the event).
   A reference with only `id` (no `alt`, or `null`) takes the photo as
-  stored: its words are neither written nor compared, so it never conflicts.
-  The app sends that for every photo whose words she has not changed.
+  stored when the save is written, in its transaction: its words are neither
+  written nor compared, so it never conflicts. The app sends that for every
+  photo whose words she has not changed.
   A reference without `caption` (or with `null`) keeps the stored one. An unknown
   `photographerId` is `404 not_found` with `field` and `photoId`. Crops are
   not part of this body; they are saved on their own (see [Crops](#crops)).

@@ -282,6 +282,46 @@ func TestStoreEventPhotoErrors(t *testing.T) {
 	require.Empty(t, events, "a failed create leaves nothing behind")
 }
 
+// A photo sent as stored is read in the save's own transaction: a change
+// made to it elsewhere after the editor's request was read is never a
+// conflict, and a live event is checked against the photo as it is now.
+func TestStorePhotoAsStoredIsReadInTheSave(t *testing.T) {
+	s, _ := newTestStore(t, oslo("2026-10-10 12:00"))
+	ctx := t.Context()
+
+	p := addPhoto(t, s, 'a', "Boder")
+	e, err := s.CreateEvent(ctx, Event{Title: "Kurs", Start: d("2026-11-14"), MainPhoto: &p})
+	require.NoError(t, err)
+
+	sent := p
+	sent.AsStored = true
+
+	theirs := p
+	theirs.Caption = "Fra i fjor"
+	_, err = s.UpdatePhoto(ctx, theirs)
+	require.NoError(t, err)
+
+	e, err = s.UpdateEvent(ctx, Event{ID: e.ID, Title: "Kurs i låven", Start: e.Start, MainPhoto: &sent}, e.Version)
+	require.NoError(t, err)
+	require.Equal(t, "Kurs i låven", e.Title)
+	require.Equal(t, "Fra i fjor", e.MainPhoto.Caption, "their caption stands")
+
+	e, err = s.Publish(ctx, e.ID, e.Version)
+	require.NoError(t, err)
+
+	extra := addPhoto(t, s, 'b', "Fjøset")
+	sent = extra
+	sent.AsStored = true
+
+	cleared := extra
+	cleared.Alt = ""
+	_, err = s.UpdatePhoto(ctx, cleared)
+	require.NoError(t, err, "no live event shows it yet")
+
+	_, err = s.UpdateEvent(ctx, Event{ID: e.ID, Title: e.Title, Start: e.Start, MainPhoto: e.MainPhoto, ExtraPhotos: []Photo{sent}}, e.Version)
+	require.ErrorIs(t, err, ErrAltRequired, "the live page would show it without a description")
+}
+
 // The admin uploads several photos at once while pages and the IndexNow
 // worker read: each read must see whole photos, never a crop of a photo it
 // did not list.

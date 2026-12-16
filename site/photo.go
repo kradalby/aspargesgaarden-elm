@@ -67,6 +67,10 @@ type Photo struct {
 	// Version counts changes to Alt, Caption and Photographer. In a photo
 	// being saved it is the version the editor loaded; see setPhotoMeta.
 	Version int64
+	// AsStored, in a photo saved with an event, takes its words as they are
+	// stored when the save is written: neither written nor compared, so a
+	// change made to them elsewhere meanwhile stands.
+	AsStored bool
 	// Key names its image files; the store sets it (images.Photo.Key).
 	Key images.Key
 }
