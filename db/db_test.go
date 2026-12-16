@@ -224,22 +224,15 @@ func TestEventPhotoInvariants(t *testing.T) {
 	require.True(t, IsUniqueViolation(err), "second poster: got %v", err)
 }
 
-func TestCreatePhotoDedupes(t *testing.T) {
+func TestCreatePhotoIsOnePerSha(t *testing.T) {
 	d := openTest(t)
 	q := d.Queries()
 
-	first, err := q.CreatePhoto(t.Context(), photo(1))
+	_, err := q.CreatePhoto(t.Context(), photo(1))
 	require.NoError(t, err)
 
-	again := photo(1)
-	again.Alt = "ignored"
-	second, err := q.CreatePhoto(t.Context(), again)
-	require.NoError(t, err)
-	require.Equal(t, first, second)
-
-	p, err := q.GetPhoto(t.Context(), first)
-	require.NoError(t, err)
-	require.Empty(t, p.Alt, "a repeated upload must not overwrite the stored photo")
+	_, err = q.CreatePhoto(t.Context(), photo(1))
+	require.True(t, IsUniqueViolation(err), "same sha256 twice: got %v", err)
 }
 
 func TestCropKinds(t *testing.T) {

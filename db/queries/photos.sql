@@ -1,11 +1,9 @@
 -- name: CreatePhoto :one
--- The same upload twice is one photo: on a known sha256 the existing row's id
--- is returned and its fields are left alone. The no-op DO UPDATE is there
--- because SQLite cannot RETURN from a bare DO NOTHING.
+-- The caller looks the sha256 up first in the same transaction (the same
+-- upload twice is one photo), so a known one here is a bug and fails.
 INSERT INTO photos (
     sha256, mime, width, height, alt, caption, photographer_id, created_at, updated_at
 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT (sha256) DO UPDATE SET sha256 = excluded.sha256
 RETURNING id;
 
 -- name: GetPhoto :one
