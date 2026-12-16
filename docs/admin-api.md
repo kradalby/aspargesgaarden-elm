@@ -153,8 +153,9 @@ The photo fields of an event are `mainPhoto`, `extraPhotos` and `poster`.
   only shown smaller when opened large).
 - `updatedAt`: the last change to the photo or its pages: its description,
   caption or credit, a crop, its photographer's name or link, an upload of the
-  same bytes again, and its release from the last event or gallery that used
-  it. For display only.
+  same bytes again while nothing uses it (its week as unused starts again),
+  and its release from the last event or gallery that used it. For display
+  only.
 - `version`: counts changes to `alt`, `caption` and `photographer`, what an
   editor writes back; nothing else changes it, so a crop or a photographer's
   new name never makes an open form's save a conflict. Every answer that
