@@ -697,6 +697,9 @@ func TestOpenDataRefusesPhotosWithoutADatabase(t *testing.T) {
 		t.Cleanup(func() { _ = w.Close() })
 		conn, err := w.Conn(ctx)
 		require.NoError(t, err)
+		// Closing w alone would leave this connection, and its write, open;
+		// cleanups run last first, so it is back in w's pool when w closes.
+		t.Cleanup(func() { _ = conn.Close() })
 		// A small cache spills the write to the file before its commit.
 		_, err = conn.ExecContext(ctx, "PRAGMA journal_mode=DELETE; PRAGMA cache_size=1")
 		require.NoError(t, err)
