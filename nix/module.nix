@@ -250,6 +250,9 @@ in
         RestrictNamespaces = true;
         LockPersonality = true;
         MemoryDenyWriteExecute = true;
+        # Nor run a file it wrote: everything the service runs is in the store.
+        NoExecPaths = [ "/" ];
+        ExecPaths = [ "/nix/store" ];
         # vips decodes uploads: give a compromised decoder as little as the
         # server needs. Not ProcSubset=pid: tsnet reads /proc/net.
         ProtectKernelLogs = true;

@@ -95,6 +95,8 @@ let
     RestrictSUIDSGID = true;
     LockPersonality = true;
     MemoryDenyWriteExecute = true;
+    NoExecPaths = [ "/" ];
+    ExecPaths = [ "/nix/store" ];
     PrivateIPC = true;
     RemoveIPC = true;
     SystemCallArchitectures = "native";
