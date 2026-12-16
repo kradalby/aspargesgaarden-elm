@@ -579,7 +579,8 @@ with `field` `alt` and `photoId`.
 `|h − w / aspect|` at most max(2 px, 1 % of `w / aspect`), and at least the
 kind's minimum width: `card` 480, `banner` 800, `share` 1200, measured on the
 kind's exact shape inside the rectangle (the pages show one a little short of
-the shape cut to it, never rows past it). Errors carry
+the shape cut to it, never rows past it; the whole photo is scaled before
+the cut, so edge pixels may take a little from just outside). Errors carry
 the kind as `field`. All kinds in the body are written or none. The app
 sends only the kinds she moved in the dialog, so a kind another admin cropped
 meanwhile keeps that crop.
