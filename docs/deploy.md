@@ -89,7 +89,8 @@ future.
 calendar is shown, failed reads too, and the page tells the calendar app
 the read's deadline and the time left to it. A tab, open or restored,
 shows the same sentence once the deadline passes by the browser's clock,
-or once the time left has run out since loading, whichever comes first:
+or once the time left has run out since loading (on its steady clock,
+which setting the clock back does not change), whichever comes first:
 with a browser clock behind the server's, that is at most one read
 interval (5 minutes, plus a hanging read's 30 seconds) late. A browser
 clock ahead of the server's by more than the time left hides the

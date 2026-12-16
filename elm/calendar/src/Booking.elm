@@ -68,26 +68,25 @@ startAt cal d =
     clampStart cal (Day.monthStart d)
 
 
-{-| When the tab was loaded (the browser's clock, ms), and how long the
-page's bookings count: until expires, the feed's read plus the server's
-limit (the server's clock, ms), and left, the ms from the page's rendering
-to then.
+{-| How long the page's bookings count: until expires, the feed's read plus
+the server's limit (the server's clock, ms), and left, the ms from the
+page's rendering to then.
 -}
 type alias Age =
-    { loaded : Float
-    , left : Float
+    { left : Float
     , expires : Float
     }
 
 
-{-| The bookings count until the feed's deadline. A browser clock behind the
-server's would see that late; left, counted on the browser's own clock
-from loading, holds it to the time the page waited in the server's cache,
-which makes the page again at every read: one read interval at most.
+{-| The bookings count until the feed's deadline, by the browser's clock
+(now). A clock behind the server's would see that late, and one set back
+never; elapsed, the ms since loading on the browser's steady clock, holds
+it to left plus the time the page waited in the server's cache, which makes
+the page again at every read: one read interval at most.
 -}
-expired : Age -> Float -> Bool
-expired age now =
-    now >= age.expires || now - age.loaded >= age.left
+expired : Age -> Float -> Float -> Bool
+expired age now elapsed =
+    now >= age.expires || elapsed >= age.left
 
 
 type Answer

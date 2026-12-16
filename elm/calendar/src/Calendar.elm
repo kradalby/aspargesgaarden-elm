@@ -16,12 +16,17 @@ import Json.Decode as Decode exposing (Decoder)
 import Set
 
 
-{-| The browser's clock, sent every minute and when the tab comes back into
-view: its day in Oslo, and its milliseconds. A later day moves today on (a
-tab left open over midnight); a wrong clock can never take it back before
-the server's day. The milliseconds age the tab (Booking.expired).
+{-| The browser's clock, sent every minute, at the bookings' deadline and
+when the tab comes back into view: its day in Oslo, its milliseconds, and
+the milliseconds since loading on its steady clock. A later day moves today
+on (a tab left open over midnight); a wrong clock can never take it back
+before the server's day. The milliseconds age the tab (Booking.expired).
 -}
-port tick : ({ today : String, now : Float } -> msg) -> Sub msg
+port tick : (Clock -> msg) -> Sub msg
+
+
+type alias Clock =
+    { today : String, now : Float, elapsed : Float }
 
 
 {-| The tab is too old to show bookings: boot.js removes the server's
@@ -54,7 +59,7 @@ type Msg
     | Input String
     | Ask
     | Pick Day
-    | Tick { today : String, now : Float }
+    | Tick Clock
 
 
 main : Program Decode.Value (Maybe Model) Msg
@@ -89,7 +94,7 @@ decoder =
                                 Decode.fail ("not a date: " ++ s)
                     )
 
-        model t l taken phone tel expires left loaded =
+        model t l taken phone tel expires left =
             { cal = { today = t, last = l, taken = Set.fromList taken }
             , phone = phone
             , tel = tel
@@ -97,11 +102,11 @@ decoder =
             , input = ""
             , asked = Nothing
             , chosen = Nothing
-            , age = { loaded = loaded, left = left, expires = expires }
+            , age = { left = left, expires = expires }
             , stale = False
             }
     in
-    Decode.map8 model
+    Decode.map7 model
         (Decode.field "today" day)
         (Decode.field "last" day)
         (Decode.field "taken" (Decode.list day))
@@ -109,7 +114,6 @@ decoder =
         (Decode.field "tel" Decode.string)
         (Decode.field "expires" Decode.float)
         (Decode.field "left" Decode.float)
-        (Decode.field "loaded" Decode.float)
 
 
 update : Msg -> Model -> ( Model, Cmd Msg )
@@ -143,7 +147,7 @@ update msg model =
             if model.stale then
                 ( model, Cmd.none )
 
-            else if Booking.expired model.age t.now then
+            else if Booking.expired model.age t.now t.elapsed then
                 ( { model | stale = True }, expired () )
 
             else

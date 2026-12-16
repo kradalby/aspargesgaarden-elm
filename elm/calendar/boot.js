@@ -3,9 +3,12 @@
 // only once it has read their data (its root carries data-booted): a visitor
 // never gets less than the page without script.
 document.querySelectorAll("[data-calendar]").forEach((node) => {
+  // performance.now is steady: a wall clock set back does not make the tab
+  // younger.
+  const loaded = performance.now();
   let flags;
   try {
-    flags = { ...JSON.parse(node.dataset.calendar), loaded: Date.now() };
+    flags = JSON.parse(node.dataset.calendar);
   } catch {
     return;
   }
@@ -22,9 +25,18 @@ document.querySelectorAll("[data-calendar]").forEach((node) => {
   const oslo = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Oslo" });
   const tick = () => {
     const now = new Date();
-    app.ports.tick.send({ today: oslo.format(now), now: now.getTime() });
+    app.ports.tick.send({
+      today: oslo.format(now),
+      now: now.getTime(),
+      elapsed: performance.now() - loaded,
+    });
   };
   setInterval(tick, 60 * 1000);
+  // At the deadline, not up to a minute after it.
+  setTimeout(
+    tick,
+    Math.max(0, Math.min(flags.expires - Date.now(), flags.left)),
+  );
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) tick();
   });

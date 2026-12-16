@@ -23,12 +23,12 @@ cal =
     }
 
 
-{-| Loaded at 1 000 000 ms with ten minutes left of the feed's read, by both
-clocks alike.
+{-| Ten minutes left of the feed's read, which ends at 1 600 000 ms on the
+server's clock.
 -}
 age : Booking.Age
 age =
-    { loaded = 1000000, left = 600000, expires = 1600000 }
+    { left = 600000, expires = 1600000 }
 
 
 suite : Test
@@ -72,12 +72,12 @@ suite =
                         |> Expect.equal [ ymd 2028 9 16, ymd 2028 9 23 ]
             ]
         , describe "tab age"
-            [ test "fresh" <| \_ -> Booking.expired age (1600000 - 1) |> Expect.equal False
-            , test "at the feed's deadline" <| \_ -> Booking.expired age 1600000 |> Expect.equal True
-            , test "loaded past it, as a restored tab" <| \_ -> Booking.expired { age | loaded = 1700000 } 1700000 |> Expect.equal True
-            , test "a clock behind the server's is held to left" <|
-                \_ -> Booking.expired { age | expires = 9000000 } (1000000 + 600000) |> Expect.equal True
-            , test "a clock set back is no age" <| \_ -> Booking.expired age 0 |> Expect.equal False
+            [ test "fresh" <| \_ -> Booking.expired age (1600000 - 1) (600000 - 1) |> Expect.equal False
+            , test "at the feed's deadline" <| \_ -> Booking.expired age 1600000 0 |> Expect.equal True
+            , test "loaded past it, as a restored tab" <| \_ -> Booking.expired age 1700000 0 |> Expect.equal True
+            , test "a clock behind the server's is held to left" <| \_ -> Booking.expired age 0 600000 |> Expect.equal True
+            , test "a clock set back after loading is held to left too" <|
+                \_ -> Booking.expired age (1000000 - 3600000) 600000 |> Expect.equal True
             ]
         , describe "words"
             [ test "long date" <| \_ -> Booking.longDate (ymd 2027 6 12) |> Expect.equal "Lørdag 12. juni 2027"

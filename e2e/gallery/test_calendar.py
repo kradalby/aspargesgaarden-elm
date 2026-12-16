@@ -204,9 +204,10 @@ def unavailable(page):
 
 
 def test_the_open_tab(desktop):
-    """The browser's clock comes in every minute and when the tab is shown
-    again. A day before the server's is ignored; 30 minutes after the feed
-    was read, the tab stops showing bookings at all."""
+    """The browser's clock comes in every minute, at the deadline and when the
+    tab is shown again. A day before the server's is ignored; 30 minutes
+    after the feed was read, the tab stops showing bookings at all, also
+    with its clock set back meanwhile."""
     page = desktop.page("/kontakt")
     today = page.locator("#kalender td[aria-current=date]")
     expect(today).to_have_text(re.compile(r"^10"))
@@ -214,9 +215,8 @@ def test_the_open_tab(desktop):
     page.clock.set_system_time(oslo(2026, 11, 1, 12))
     page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
     expect(today).to_have_text(re.compile(r"^10"))
-    page.clock.set_system_time(SERVER_START)
 
-    # By the minute's tick alone.
+    # By the time since loading, not the clock set back nine days.
     page.clock.fast_forward("31:00")
     unavailable(page)
 
