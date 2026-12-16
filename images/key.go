@@ -47,29 +47,26 @@ func (k Key) id(sha string, kind Kind, r Rect) string {
 // LoadKey reads the key in root, making one when there is none and no
 // variant is built yet. A new key gives every variant a new name, so beside
 // built ones it would end every address shared so far: that start fails
-// instead.
+// instead. The caller holds root (Claim).
 func LoadKey(root string, log *slog.Logger) (Key, error) {
 	path := filepath.Join(root, KeyFile)
 
 	b, err := os.ReadFile(path) //nolint:gosec // our own file
 	if errors.Is(err, fs.ErrNotExist) {
-		built, derr := os.ReadDir(filepath.Join(root, "variants", fmt.Sprintf("v%d", PipelineVersion)))
-		if derr != nil && !errors.Is(derr, fs.ErrNotExist) {
-			return "", fmt.Errorf("image key: %w", derr)
+		built, berr := hasFile(filepath.Join(root, "variants", fmt.Sprintf("v%d", PipelineVersion)))
+		if berr != nil {
+			return "", fmt.Errorf("image key: %w", berr)
 		}
 
-		if len(built) > 0 {
+		if built {
 			return "", fmt.Errorf("image key %s is missing beside built photo sizes: restore it from the backup, or remove variants/ to give every photo new addresses", path)
 		}
 
-		made, merr := makeKey(root, path)
-		if merr != nil {
+		if merr := makeKey(root, path); merr != nil {
 			return "", fmt.Errorf("make image key: %w", merr)
 		}
 
-		if made {
-			log.Warn("images: made a new image key; every photo gets new addresses and is built again", "file", path)
-		}
+		log.Warn("images: made a new image key; every photo gets new addresses and is built again", "file", path)
 
 		b, err = os.ReadFile(path) //nolint:gosec // our own file
 	}
@@ -93,18 +90,41 @@ func LoadKey(root string, log *slog.Logger) (Key, error) {
 	return Key(k), nil
 }
 
-// makeKey writes a key in full beside path, then links it there: a crash
-// leaves no half key, and of two starts at once, one key wins for both;
-// made says it was this one.
-func makeKey(root, path string) (made bool, err error) {
+// hasFile reports whether any file lies under dir: an empty folder a
+// removal or a restore left names no photo address.
+func hasFile(dir string) (bool, error) {
+	found := false
+	err := filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+
+		if !d.IsDir() {
+			found = true
+			return fs.SkipAll
+		}
+
+		return nil
+	})
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+
+	return found, err
+}
+
+// makeKey writes a key in full beside path, then moves it there: a crash
+// leaves no half key. The caller holds the data directory (Claim), so no
+// other start makes one meanwhile.
+func makeKey(root, path string) error {
 	tmp := filepath.Join(root, "tmp")
 	if err := os.MkdirAll(tmp, dirPerm); err != nil {
-		return false, err
+		return err
 	}
 
 	f, err := os.CreateTemp(tmp, "key-")
 	if err != nil {
-		return false, err
+		return err
 	}
 	defer os.Remove(f.Name())
 
@@ -118,17 +138,12 @@ func makeKey(root, path string) (made bool, err error) {
 	}
 
 	if err != nil {
-		return false, err
+		return err
 	}
 
-	err = os.Link(f.Name(), path)
-	if errors.Is(err, fs.ErrExist) {
-		return false, nil
+	if err := os.Rename(f.Name(), path); err != nil {
+		return err
 	}
 
-	if err != nil {
-		return false, err
-	}
-
-	return true, syncDir(root)
+	return syncDir(root)
 }

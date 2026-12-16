@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -21,26 +20,15 @@ func loadKey(t *testing.T, root string) Key {
 	return k
 }
 
-// A restart keeps the key; another install has its own; two starts at once
-// agree on one.
+// A restart keeps the key; another install has its own.
 func TestLoadKey(t *testing.T) {
 	root := t.TempDir()
 
-	keys := make([]Key, 8)
+	k := loadKey(t, root)
 
-	var wg sync.WaitGroup
-	for i := range keys {
-		wg.Go(func() { keys[i] = loadKey(t, root) })
-	}
-	wg.Wait()
-
-	for _, k := range keys {
-		require.Equal(t, keys[0], k)
-	}
-
-	require.Len(t, keys[0], keyLen)
-	require.Equal(t, keys[0], loadKey(t, root))
-	require.NotEqual(t, keys[0], loadKey(t, t.TempDir()))
+	require.Len(t, k, keyLen)
+	require.Equal(t, k, loadKey(t, root))
+	require.NotEqual(t, k, loadKey(t, t.TempDir()))
 
 	path := filepath.Join(root, KeyFile)
 	require.NoError(t, os.Chmod(path, 0o660))
@@ -49,7 +37,7 @@ func TestLoadKey(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, os.FileMode(0o600), st.Mode().Perm())
 
-	require.NotContains(t, fmt.Sprintf("%+v", Photo{Key: keys[0]}), string(keys[0]))
+	require.NotContains(t, fmt.Sprintf("%+v", Photo{Key: k}), string(k))
 }
 
 // A damaged key stops the start: it would rename every picture.
@@ -74,15 +62,23 @@ func TestLoadKeyRefusesDamaged(t *testing.T) {
 
 // A key lost beside built sizes stops the start: a new one would end every
 // shared address and drop those files. Without built sizes, as on a new
-// install or after a pipeline version, a new key is made.
+// install, after a pipeline version or beside folders a removal left empty,
+// a new key is made.
 func TestLoadKeyRefusesMissingBesideVariants(t *testing.T) {
 	root := t.TempDir()
 	built := filepath.Join(root, "variants", fmt.Sprintf("v%d", PipelineVersion))
-	require.NoError(t, os.MkdirAll(filepath.Join(built, testSHA[:2]), dirPerm))
+	dir := filepath.Join(built, testSHA[:2], testSHA)
+	require.NoError(t, os.MkdirAll(dir, dirPerm))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "card-0123456789abcdef-480.jpg"), []byte("x"), 0o600))
 
 	_, err := LoadKey(root, slog.New(slog.DiscardHandler))
 	require.ErrorContains(t, err, "missing")
 	require.NoFileExists(t, filepath.Join(root, KeyFile))
+
+	require.NoError(t, os.RemoveAll(dir))
+	loadKey(t, root)
+	require.FileExists(t, filepath.Join(root, KeyFile))
+	require.NoError(t, os.Remove(filepath.Join(root, KeyFile)))
 
 	require.NoError(t, os.RemoveAll(built))
 	require.NoError(t, os.MkdirAll(filepath.Join(root, "variants", fmt.Sprintf("v%d", PipelineVersion-1), testSHA[:2]), dirPerm))
