@@ -114,6 +114,20 @@ func TestBuildStaticIncremental(t *testing.T) {
 	require.NoError(t, os.WriteFile(junk, nil, 0o600))
 	require.NoError(t, os.Remove(filepath.Join(src, "b.jpg")))
 
+	// Not the build's: files beside its version folders, and another
+	// build's work folder. A work folder a killed build left a day ago goes.
+	theirs := []string{"logo.png", "css/site.css"}
+	for _, f := range theirs {
+		require.NoError(t, os.MkdirAll(filepath.Join(out, filepath.Dir(f)), 0o750))
+		require.NoError(t, os.WriteFile(filepath.Join(out, f), nil, 0o600))
+	}
+
+	running, abandoned := filepath.Join(out, ".tmp-running"), filepath.Join(out, ".tmp-abandoned")
+	require.NoError(t, os.Mkdir(running, 0o750))
+	require.NoError(t, os.Mkdir(abandoned, 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(abandoned, "x.v"), nil, 0o600))
+	require.NoError(t, os.Chtimes(abandoned, old, old))
+
 	refs2, err := BuildStatic(context.Background(), src, out, "/p")
 	require.NoError(t, err)
 	require.Equal(t, map[string]Ref{"a": refs["a"]}, refs2)
@@ -132,13 +146,15 @@ func TestBuildStaticIncremental(t *testing.T) {
 		return err
 	}))
 
-	want := append(make([]string, 0, 1+len(refs["a"].Variants)), ManifestFile)
+	want := append([]string{ManifestFile}, theirs...)
 	for _, v := range refs["a"].Variants {
 		want = append(want, strings.TrimPrefix(v.URL, "/p/"))
 	}
 
 	require.ElementsMatch(t, want, files, "b's variants and the junk are gone")
 	require.NoDirExists(t, filepath.Join(out, "v0"))
+	require.DirExists(t, running)
+	require.NoDirExists(t, abandoned)
 }
 
 func TestBuildStaticRejects(t *testing.T) {

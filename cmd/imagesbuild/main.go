@@ -23,7 +23,7 @@ func run() int {
 
 	fs := ff.NewFlagSet("imagesbuild")
 	src := fs.StringLong("src", "static/photos-src", "folder of masters; a master's file name without extension names it")
-	out := fs.StringLong("out", "", "output folder for the variants and "+images.ManifestFile)
+	out := fs.StringLong("out", "", "output folder; the build owns "+images.ManifestFile+" and its version folders (v1/, …), deleting there what it no longer builds")
 	prefix := fs.StringLong("url-prefix", "/static/photos", "URL path the output folder is served at")
 
 	err := ff.Parse(fs, os.Args[1:])

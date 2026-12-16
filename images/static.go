@@ -5,11 +5,14 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
+	"time"
 )
 
 // ManifestFile is the name BuildStatic gives the manifest inside its output.
@@ -21,8 +24,9 @@ const ManifestFile = "manifest.json"
 // file name without extension) to its Ref, with URLs below urlPrefix.
 //
 // Names change with the master's bytes and the pipeline version, so a file
-// already in out is current and is not built again; anything else in out is
-// deleted, so out holds exactly what the manifest names.
+// already in out is current and is not built again. The build owns the
+// manifest and out's version folders (v1/, v2/, …): a file in them the
+// manifest does not name is deleted. The rest of out is left alone.
 func BuildStatic(ctx context.Context, src, out, urlPrefix string) (map[string]Ref, error) {
 	entries, err := os.ReadDir(src)
 	if err != nil {
@@ -36,7 +40,7 @@ func BuildStatic(ctx context.Context, src, out, urlPrefix string) (map[string]Re
 	}
 
 	if within(src, out) {
-		return nil, fmt.Errorf("masters %s are inside the output %s, which is emptied of all but the build", src, out)
+		return nil, fmt.Errorf("masters %s are inside the output %s, which the build prunes", src, out)
 	}
 
 	// Work files beside the output, so renames stay on one filesystem; this
@@ -61,7 +65,7 @@ func BuildStatic(ctx context.Context, src, out, urlPrefix string) (map[string]Re
 			continue
 		}
 
-		// It could lead into the output, which the prune below empties.
+		// It could lead into the output, which the prune below thins.
 		if e.Type()&fs.ModeSymlink != 0 {
 			return nil, fmt.Errorf("master %s is a link: copy the file in", e.Name())
 		}
@@ -147,8 +151,12 @@ func (v *vips) buildMaster(ctx context.Context, path, out, prefix string) (Ref, 
 	return ref, files, err
 }
 
-// prune deletes files below out that keep (slash-separated names) does not
-// list, then the folders that leaves empty.
+// versionDir names the folders of out a build owns.
+var versionDir = regexp.MustCompile(`^v[0-9]+$`)
+
+// prune deletes files in out's version folders that keep (slash-separated
+// names) does not list, then the folders that leaves empty, and work folders
+// a killed build left. Another build's prune may get to a file first.
 func prune(out string, keep map[string]bool) error {
 	root, err := os.OpenRoot(out)
 	if err != nil {
@@ -159,11 +167,28 @@ func prune(out string, keep map[string]bool) error {
 	var dirs []string
 
 	err = fs.WalkDir(root.FS(), ".", func(name string, d fs.DirEntry, err error) error {
+		top, _, _ := strings.Cut(name, "/")
+
 		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			return nil
 		case err != nil:
 			return err
-		case d.IsDir() && strings.HasPrefix(name, ".tmp-"): // running builds' work files
+		case name == ".":
+			return nil
+		case d.IsDir() && strings.HasPrefix(name, ".tmp-"):
+			// A running build's work files change by the minute.
+			if info, err := d.Info(); err == nil && time.Since(info.ModTime()) > 24*time.Hour {
+				_ = root.RemoveAll(name)
+			}
+
 			return fs.SkipDir
+		case !versionDir.MatchString(top):
+			if d.IsDir() {
+				return fs.SkipDir
+			}
+
+			return nil
 		case d.IsDir():
 			dirs = append(dirs, name)
 			return nil
@@ -171,13 +196,17 @@ func prune(out string, keep map[string]bool) error {
 			return nil
 		}
 
-		return root.Remove(name)
+		if err := root.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+
+		return nil
 	})
 	if err != nil {
 		return fmt.Errorf("prune %s: %w", out, err)
 	}
 
-	for i := len(dirs) - 1; i > 0; i-- {
+	for i := len(dirs) - 1; i >= 0; i-- {
 		_ = root.Remove(dirs[i]) // only succeeds when empty
 	}
 
