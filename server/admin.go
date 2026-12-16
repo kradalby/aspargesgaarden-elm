@@ -81,7 +81,7 @@ func (s *Server) Admin() (http.Handler, error) {
 		hdr.Set("X-Content-Type-Options", "nosniff")
 		hdr.Set("Referrer-Policy", "same-origin")
 		hdr.Set("Cache-Control", "no-store")
-		// As every other response; the admin is not counted as a visit.
+		// Its own: the public handler hands the admin on before its headers.
 		if s.cfg.NoIndex {
 			hdr.Set("X-Robots-Tag", "noindex")
 		}

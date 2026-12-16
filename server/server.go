@@ -56,7 +56,7 @@ type Config struct {
 	Now func() time.Time
 	Log *slog.Logger
 	// NoIndex keeps the site out of search engines (the beta site): every
-	// response says noindex and robots.txt shuts crawlers out.
+	// page and file says noindex and robots.txt shuts crawlers out.
 	NoIndex bool
 	// IndexNowKey is served at /<key>.txt; empty serves none.
 	IndexNowKey string

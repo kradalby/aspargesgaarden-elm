@@ -468,8 +468,8 @@ func TestAdminHeaders(t *testing.T) {
 	require.Equal(t, []problem{{Code: "not_found"}}, errorsOf(t, rec))
 }
 
-// The admin says noindex as every response does on the beta site, and is no
-// visit and no crawler request in the site's metrics.
+// The admin says noindex too on the beta site, and is no visit and no
+// crawler request in the site's metrics.
 func TestAdminNoIndexAndUncounted(t *testing.T) {
 	a := newAdmin(t, true)
 	a.srv.cfg.NoIndex = true
