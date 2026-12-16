@@ -323,8 +323,9 @@ photos as references:
   title: a corrected title corrects the address. Any other slug is one the
   user chose, and stays when the title changes until she empties the field.
   A copy's slug counts as chosen, so next year's market keeps its address.
-  (`site.Apply`.) Ignored by the rules once `slugFrozen`; the app sends the
-  frozen slug unchanged.
+  (`site.Apply`.) Once `slugFrozen`, a save takes `""` or the stored slug
+  and keeps the address; any other is `422 slug_frozen` and nothing is
+  saved. A preview with the event's `id` shows the stored address.
 - `poster`: a photo reference like `mainPhoto`, or `null` (also when left
   out) for none.
 - Photo references carry the alt text, the caption and the photographer
@@ -541,7 +542,8 @@ request (discard the partial file in `tmp/`).
 { "statuses": { "12": PhotoStatus, "13": PhotoStatus } }
 ```
 
-Cheap: one photo lookup per id and file metadata, no crops or URLs. Unknown
+Cheap: the photo's record per id (crops and photographer with it) and file
+metadata; the answer carries no crops or URLs. Unknown
 ids are left out. Up to 100 ids per call; more, or an id that is not a
 number, is `400 bad_request`. The app polls it every 2 s while at least one
 photo it shows is `preparing`, with up to 100 such ids in one call, and

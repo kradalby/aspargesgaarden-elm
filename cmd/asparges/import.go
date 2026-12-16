@@ -328,8 +328,8 @@ func (im importer) photo(ctx context.Context, op oldPhoto, alt string) (site.Pho
 
 	for _, k := range images.CropKinds {
 		if _, set := p.Crops[k]; !set {
-			// The pages show such a photo whole; only the share image is
-			// missing, as for any small upload.
+			// The pages show its centred crop, soft, and links share the
+			// banner instead, as for any small upload.
 			im.log.WarnContext(ctx, "photo too small for a crop, left without", "photo", op.Path, "kind", k)
 		}
 	}

@@ -384,12 +384,7 @@ func (s *Server) setCrops(w http.ResponseWriter, r *http.Request, p site.Photo) 
 		c := in[k]
 		kind, rect := images.Kind(k), images.Rect{X: c.X, Y: c.Y, W: c.W, H: c.H}
 
-		err := images.ValidateCrop(kind, p.Width, p.Height, rect)
-		if kind == images.Full {
-			err = fmt.Errorf("%w: %q", images.ErrKind, k)
-		}
-
-		if err != nil {
+		if err := images.ValidateCrop(kind, p.Width, p.Height, rect); err != nil {
 			errs = append(errs, &bodyError{key: k, err: err})
 			continue
 		}

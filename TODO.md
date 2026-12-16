@@ -76,10 +76,11 @@ yet.
       photos, and their lightbox) is public whole, and an address once shown
       keeps working after the photo leaves that page. A photo that must not
       be seen has to be deleted, not cropped.
-- [ ] On iPad, unsaved edits to a published event are lost when the tab is
-      closed; a draft is saved when the tab is hidden, a published event is
-      not (saving would put the edit live). Keep the unsaved form in the
-      browser and offer it back.
+- [ ] On iPad, unsaved edits are lost when the tab is closed: all of a
+      published event's (saving would put them live), and on a draft the
+      words typed for its photos (the hidden-tab save keeps only the
+      event's own fields). Keep the unsaved form in the browser and offer
+      it back.
 - [ ] Headings in `text-tre` on the tinted public background have a contrast
       of 3.0, under WCAG AA for text below large size. Darken the colour or
       the background where headings sit.

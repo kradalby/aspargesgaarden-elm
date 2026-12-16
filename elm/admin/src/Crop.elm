@@ -67,8 +67,8 @@ type Sharpness
     | TooSmall
 
 
-{-| stored is the crop the photo has now. Sent back unchanged it is always
-accepted, so even under today's minimum it is only soft.
+{-| stored is the crop the photo has now. Left unmoved it is not sent and
+stays, so even under today's minimum it is only soft.
 -}
 sharpness : Kind -> Maybe Rect -> Rect -> Sharpness
 sharpness kind stored r =
