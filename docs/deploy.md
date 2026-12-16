@@ -119,7 +119,8 @@ what has one reading that can only add taken days is read that way:
   the feed (Google writes every time of a busy-only calendar so) is a
   booking of its own, repeated by its `RRULE` if it has one; a
   `RECURRENCE-ID` or `EXDATE` of the other kind (a day for a time,
-  Outlook) takes nothing away; an `RRULE` on a moved time whose series is
+  Outlook) takes nothing away, nor does an `EXDATE` on an event that does
+  not repeat or on a moved time; an `RRULE` on a moved time whose series is
   in the feed (iCloud) is ignored; two `RRULE`s are both expanded; a broken
   parameter on a line of the calendar the reader does not use is ignored.
 - Counted as bookings: every event not `STATUS:CANCELLED`, also one marked
@@ -131,7 +132,7 @@ what has one reading that can only add taken days is read that way:
   times moved or cancelled (`RECURRENCE-ID`). `DTSTART` is always the
   first time, also when it is not one of its rule's days (it then does not
   count toward `COUNT`) or `UNTIL` is before it, and an `EXDATE` can take
-  it away, on an event that does not repeat too. `UNTIL` includes its
+  it away. `UNTIL` includes its
   time; a day for a timed repeat (Google writes it) is to that day's end,
   a time for a whole-day repeat is to its day in Oslo. A time repeats on
   its own zone's clock (`TZID`, or UTC for a UTC start). At DST changes:

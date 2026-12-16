@@ -85,8 +85,9 @@ func expand(events []*event, lo, hi time.Time) ([]span, error) {
 
 		// iCloud copies its series' RRULE onto one moved time: it is one.
 		// With no series in the feed the rule is all that says which times
-		// it has: they are taken.
-		if e.recurrenceID.set && repeating[e.uid] != nil || len(e.rrules)+len(e.rdates)+len(e.exdates) == 0 {
+		// it has: they are taken. An EXDATE on one time is left unread: no
+		// client is known to write it, and read it could only free a day.
+		if e.recurrenceID.set && repeating[e.uid] != nil || len(e.rrules) == 0 && len(e.rdates) == 0 {
 			spans = append(spans, first)
 			continue
 		}

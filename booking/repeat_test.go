@@ -162,9 +162,17 @@ func TestRepeats(t *testing.T) {
 			want:   []string{"2027-06-12"},
 		},
 		{
-			// RFC 5545: EXDATE takes from DTSTART too, repeat or none.
-			name:   "EXDATE without a repeat takes DTSTART away",
+			name:   "EXDATE without a repeat keeps its day",
 			events: []string{"UID:t\nDTSTART;VALUE=DATE:20270605\nDTEND;VALUE=DATE:20270606\nEXDATE;VALUE=DATE:20270605"},
+			want:   []string{"2027-06-05"},
+		},
+		{
+			name: "EXDATE on a moved time keeps its day",
+			events: []string{
+				weekly + "RRULE:FREQ=WEEKLY;COUNT=3",
+				"UID:a@google.com\nRECURRENCE-ID;TZID=Europe/Oslo:20270115T100000\nDTSTART;TZID=Europe/Oslo:20270116T100000\nDTEND;TZID=Europe/Oslo:20270116T200000\nEXDATE;TZID=Europe/Oslo:20270116T100000",
+			},
+			want: []string{"2027-01-08", "2027-01-16", "2027-01-22"},
 		},
 		{
 			// 02:30 on 28 March is skipped by the clock: RFC 5545 drops it,
