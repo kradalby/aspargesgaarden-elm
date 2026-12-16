@@ -197,7 +197,7 @@ func (s *Server) Public() (http.Handler, error) {
 		if s.cfg.NoIndex {
 			w.Header().Set("X-Robots-Tag", "noindex")
 		}
-		seo.CountVisit(r)
+		seo.CountBot(r)
 		mux.ServeHTTP(w, r)
 	})
 
@@ -405,6 +405,7 @@ func (s *Server) servePage(w http.ResponseWriter, r *http.Request, key string, b
 		return
 	}
 
+	seo.CountReferral(r)
 	p.ServeHTTP(w, r)
 }
 

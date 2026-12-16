@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -259,6 +260,38 @@ func TestVisitMetrics(t *testing.T) {
 	body := f.get(t, "/metrics").Body.String()
 	require.Contains(t, body, `asparges_bot_requests_total{agent="claudebot",purpose="ai_training"}`)
 	require.Contains(t, body, `asparges_referrals_total{source="chatgpt"}`)
+}
+
+// A visit counts once, on the page it ends on: not on each redirect on the
+// way, nor on a missing page or a file.
+func TestReferralCountsThePageAnswered(t *testing.T) {
+	f := newFixture(t, true)
+	f.publish(t, site.Event{Title: "Julemarked", Start: date("2026-11-14"), End: date("2026-11-15"), ShowInMenu: true})
+
+	chatgpt := regexp.MustCompile(`(?m)^asparges_referrals_total\{source="chatgpt"\} (\d+)$`)
+	count := func() string {
+		m := chatgpt.FindStringSubmatch(f.get(t, "/metrics").Body.String())
+		require.NotNil(t, m)
+
+		return m[1]
+	}
+
+	before := count()
+
+	hops := 0
+	for to := "/christmas?utm_source=chatgpt.com"; to != ""; hops++ {
+		to = f.get(t, to).Header().Get("Location")
+	}
+
+	require.Equal(t, 3, hops)
+
+	f.get(t, "/finnes-ikke?utm_source=chatgpt.com")
+	f.get(t, "/robots.txt?utm_source=chatgpt.com")
+	f.get(t, "/img/v1/x.jpg?utm_source=chatgpt.com")
+
+	n, err := strconv.Atoi(before)
+	require.NoError(t, err)
+	require.Equal(t, strconv.Itoa(n+1), count())
 }
 
 // llms.txt links every page the sitemap lists and no other, each once: drafts,

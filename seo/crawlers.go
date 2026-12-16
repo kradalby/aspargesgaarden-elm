@@ -55,6 +55,20 @@ var (
 	}, []string{"source"}))
 )
 
+// Every label from zero: a series whose first scrape is already 1 shows no
+// increase, and on a quiet site that can be the only visit.
+func init() {
+	for _, c := range crawlers {
+		metricBots.WithLabelValues(c.token, c.purpose)
+	}
+
+	for _, s := range sources {
+		metricReferrals.WithLabelValues(s)
+	}
+
+	metricReferrals.WithLabelValues("google")
+}
+
 // crawler names the known crawler in a User-Agent; ok is false for anyone
 // else.
 func crawler(userAgent string) (agent, purpose string, ok bool) {
@@ -144,17 +158,18 @@ func referral(r *http.Request) (source string, ok bool) {
 	return "", false
 }
 
-// CountVisit counts r in the crawler and referral metrics. Photos and
-// files are not visits: a page's own requests carry it as referrer.
-func CountVisit(r *http.Request) {
+// CountBot counts r in the crawler metric; every request, files too.
+func CountBot(r *http.Request) {
 	if agent, purpose, ok := crawler(r.UserAgent()); ok {
 		metricBots.WithLabelValues(agent, purpose).Inc()
 	}
+}
 
-	if strings.HasPrefix(r.URL.Path, "/static/") || strings.HasPrefix(r.URL.Path, "/img/") {
-		return
-	}
-
+// CountReferral counts r in the referral metric. Call it for a page
+// answered: a redirect keeps the query and the referrer, and a page's
+// photos and files carry it as referrer, so counting those too would count
+// one visit many times.
+func CountReferral(r *http.Request) {
 	if source, ok := referral(r); ok {
 		metricReferrals.WithLabelValues(source).Inc()
 	}

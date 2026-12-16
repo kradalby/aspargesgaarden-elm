@@ -77,34 +77,27 @@ func TestReferral(t *testing.T) {
 	}
 }
 
-func TestCountVisit(t *testing.T) {
+func TestCount(t *testing.T) {
 	bots := testutil.ToFloat64(metricBots.WithLabelValues("gptbot", "ai_training"))
 	chatgpt := testutil.ToFloat64(metricReferrals.WithLabelValues("chatgpt"))
 
 	page := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/lokaler?utm_source=chatgpt.com", nil)
-	CountVisit(page)
-
-	// A page's own photos carry the page as referrer: not another visit.
-	photo := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/img/v1/x.jpg?utm_source=chatgpt.com", nil)
-	photo.Header.Set("User-Agent", "Mozilla/5.0 (compatible; GPTBot/1.1; +https://openai.com/gptbot)")
-	CountVisit(photo)
+	page.Header.Set("User-Agent", "Mozilla/5.0 (compatible; GPTBot/1.1; +https://openai.com/gptbot)")
+	CountBot(page)
+	CountReferral(page)
 
 	require.InDelta(t, chatgpt+1, testutil.ToFloat64(metricReferrals.WithLabelValues("chatgpt")), 0)
 	require.InDelta(t, bots+1, testutil.ToFloat64(metricBots.WithLabelValues("gptbot", "ai_training")), 0)
 }
 
-// CountVisit runs on every request, photos and files included.
-func BenchmarkCountVisit(b *testing.B) {
+// CountBot runs on every request, photos and files included.
+func BenchmarkCountBot(b *testing.B) {
 	browser := httptest.NewRequestWithContext(b.Context(), http.MethodGet, "/img/v1/x.jpg", nil)
 	browser.Header.Set("User-Agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1")
-	page := httptest.NewRequestWithContext(b.Context(), http.MethodGet, "/lokaler", nil)
-	page.Header.Set("User-Agent", browser.UserAgent())
-	page.Header.Set("Referer", "https://www.google.no/")
 
 	b.ReportAllocs()
 
 	for b.Loop() {
-		CountVisit(browser)
-		CountVisit(page)
+		CountBot(browser)
 	}
 }
