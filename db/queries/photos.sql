@@ -104,3 +104,8 @@ ON CONFLICT (sha256) DO NOTHING;
 
 -- name: ForgetDeletedPhoto :exec
 DELETE FROM deleted_photos WHERE sha256 = ?;
+
+-- name: OwnsPhotoFiles :one
+-- Whether any file in originals/ can be this database's: a photo's, or a
+-- delete's or an upload's not yet removed or placed.
+SELECT CAST(EXISTS (SELECT 1 FROM photos) OR EXISTS (SELECT 1 FROM deleted_photos) AS INTEGER) AS owns;

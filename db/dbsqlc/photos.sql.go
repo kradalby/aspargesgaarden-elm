@@ -482,6 +482,19 @@ func (q *Queries) ListPhotosByID(ctx context.Context, ids []int64) ([]Photo, err
 	return items, nil
 }
 
+const ownsPhotoFiles = `-- name: OwnsPhotoFiles :one
+SELECT CAST(EXISTS (SELECT 1 FROM photos) OR EXISTS (SELECT 1 FROM deleted_photos) AS INTEGER) AS owns
+`
+
+// Whether any file in originals/ can be this database's: a photo's, or a
+// delete's or an upload's not yet removed or placed.
+func (q *Queries) OwnsPhotoFiles(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, ownsPhotoFiles)
+	var owns int64
+	err := row.Scan(&owns)
+	return owns, err
+}
+
 const recordStoringPhoto = `-- name: RecordStoringPhoto :exec
 INSERT INTO deleted_photos (sha256)
 SELECT ?1 WHERE NOT EXISTS (SELECT 1 FROM photos WHERE photos.sha256 = ?1)

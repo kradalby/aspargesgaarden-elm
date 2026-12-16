@@ -22,6 +22,7 @@ import (
 	"github.com/kradalby/kra/tsauth"
 
 	"github.com/kradalby/asparges/db"
+	"github.com/kradalby/asparges/db/dbsqlc"
 	"github.com/kradalby/asparges/images"
 	"github.com/kradalby/asparges/seo"
 	"github.com/kradalby/asparges/server"
@@ -550,6 +551,20 @@ func TestSweepFinishesDeletesCutShort(t *testing.T) {
 	})
 }
 
+// siteDB makes this site's database at path, naming the photo the tests
+// put in originals/.
+func siteDB(t *testing.T, path string) {
+	t.Helper()
+
+	d, err := db.Open(t.Context(), path)
+	require.NoError(t, err)
+	_, err = d.Queries().CreatePhoto(t.Context(), dbsqlc.CreatePhotoParams{
+		Sha256: strings.Repeat("ab", 32), Mime: "image/jpeg", Width: 1, Height: 1,
+	})
+	require.NoError(t, err)
+	require.NoError(t, d.Close())
+}
+
 // Under the unit's UMask=0007 litestream, in the group, can write the
 // database and the -wal and -shm SQLite makes beside it.
 // Whatever the umask, and whatever mode a seeded or restored database
@@ -571,9 +586,7 @@ func TestOpenDataGroupWritable(t *testing.T) {
 			dir := t.TempDir()
 
 			if tt.seed {
-				d, err := db.Open(t.Context(), filepath.Join(dir, "asparges.db"))
-				require.NoError(t, err)
-				require.NoError(t, d.Close())
+				siteDB(t, filepath.Join(dir, "asparges.db"))
 
 				for _, name := range []string{"asparges.db-wal", "asparges.db-shm"} {
 					require.NoError(t, os.RemoveAll(filepath.Join(dir, name)))
@@ -673,7 +686,38 @@ func TestOpenDataRefusesPhotosWithoutADatabase(t *testing.T) {
 		require.NoError(t, os.MkdirAll(filepath.Dir(orig), 0o750))
 		require.NoError(t, os.WriteFile(orig, []byte("x"), 0o600))
 
-		d, err := db.Open(t.Context(), filepath.Join(dir, "asparges.db"))
+		siteDB(t, filepath.Join(dir, "asparges.db"))
+
+		d, _, lock, err := openData(t.Context(), slog.New(slog.DiscardHandler), dir)
+		require.NoError(t, err)
+		require.NoError(t, d.Close())
+		require.NoError(t, lock.Close())
+	})
+
+	// Every upload and every delete leaves its photo named until its files
+	// are placed or gone: none named, they came with another database.
+	t.Run("this site's database, naming no photo", func(t *testing.T) {
+		dir := t.TempDir()
+		orig := filepath.Join(dir, "originals", "ab", strings.Repeat("ab", 32)+".jpg")
+		require.NoError(t, os.MkdirAll(filepath.Dir(orig), 0o750))
+		require.NoError(t, os.WriteFile(orig, []byte("x"), 0o600))
+
+		path := filepath.Join(dir, "asparges.db")
+		d, err := db.Open(t.Context(), path)
+		require.NoError(t, err)
+		require.NoError(t, d.Close())
+
+		_, _, _, err = openData(t.Context(), slog.New(slog.DiscardHandler), dir) //nolint:dogsled // a refusal returns nothing else
+		require.ErrorContains(t, err, "names no photo")
+
+		// Every photo deleted, its files not removed yet: a restart goes on.
+		siteDB(t, path)
+		d, err = db.Open(t.Context(), path)
+		require.NoError(t, err)
+		q := d.Queries()
+		id, err := q.GetPhotoIDBySha256(t.Context(), strings.Repeat("ab", 32))
+		require.NoError(t, err)
+		_, err = q.DeletePhoto(t.Context(), id)
 		require.NoError(t, err)
 		require.NoError(t, d.Close())
 
@@ -688,9 +732,7 @@ func TestOpenDataRefusesPhotosWithoutADatabase(t *testing.T) {
 	t.Run("this site's database, a write cut short", func(t *testing.T) {
 		ctx := t.Context()
 		src := filepath.Join(t.TempDir(), "asparges.db")
-		d, err := db.Open(ctx, src)
-		require.NoError(t, err)
-		require.NoError(t, d.Close())
+		siteDB(t, src)
 
 		w, err := sql.Open("sqlite", src)
 		require.NoError(t, err)

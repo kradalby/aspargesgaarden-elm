@@ -535,9 +535,10 @@ block's is `done`), so after a block that stopped, the blocks below it
 refuse. Steps 1 to 3 write only into `$a`; step 4 alone changes
 `/var/lib/asparges`, and only with a database step 3 checked; nothing
 starts before step 4 ran to its end. The service itself starts beside
-`originals/` only on a database it made (one with its schema history), so
-a start with the database lost, or an empty file in its place, makes no
-empty site for litestream to replicate. The blocks follow the weekly
+`originals/` only on a database it made (one with its schema history) that
+names a photo, so a start with the database lost, or an empty file or an
+empty site's database in its place, makes no empty site for litestream to
+replicate. The blocks follow the weekly
 `litestream-restore-test` unit and the tools' own help, but have not been
 run against this service's real backups; the lines marked _untested_ least
 of all.

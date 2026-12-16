@@ -371,7 +371,8 @@ func sweepOnce(ctx context.Context, log *slog.Logger, store *site.Store, srv *se
 // openData claims the state directory (images.Claim), reads its image key,
 // then opens the database in it, creating all three. A key refused, or
 // photos without this site's database, stop the start before the database
-// is made or migrated. The caller closes the claim last.
+// is made or migrated; this site's database naming none of the photos
+// stops it after. The caller closes the claim last.
 func openData(ctx context.Context, log *slog.Logger, dataDir string) (*db.DB, images.Key, io.Closer, error) {
 	// The unit's StateDirectoryMode; group access is for litestream.
 	if err := os.MkdirAll(dataDir, 0o770); err != nil { //nolint:gosec // see above
@@ -400,7 +401,39 @@ func openData(ctx context.Context, log *slog.Logger, dataDir string) (*db.DB, im
 		return nil, "", nil, err
 	}
 
+	if err := dbNamesPhotos(ctx, d, dataDir); err != nil {
+		_ = d.Close()
+		_ = lock.Close()
+
+		return nil, "", nil, err
+	}
+
 	return d, key, lock, nil
+}
+
+// dbNamesPhotos refuses this site's database beside photos in originals/
+// when it names none: an upload's files and a delete's stay named until
+// they are placed or gone, so they came with another database.
+func dbNamesPhotos(ctx context.Context, d *db.DB, dataDir string) error {
+	photos, err := images.HasOriginals(dataDir)
+	if err != nil {
+		return fmt.Errorf("looking for photos: %w", err)
+	}
+
+	if !photos {
+		return nil
+	}
+
+	owns, err := d.Queries().OwnsPhotoFiles(ctx)
+	if err != nil {
+		return fmt.Errorf("looking for photos in the database: %w", err)
+	}
+
+	if owns == 0 {
+		return fmt.Errorf("the site database at %s names no photo, beside photos in originals/: restore the one they came with (docs/deploy.md, Backups and restore), or move originals/ aside to start an empty site", filepath.Join(dataDir, "asparges.db"))
+	}
+
+	return nil
 }
 
 // dbBesidePhotos holds one rule: with photos in originals/, the start goes
