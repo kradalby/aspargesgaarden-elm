@@ -28,6 +28,7 @@ import (
 
 	"github.com/kradalby/asparges/booking"
 	"github.com/kradalby/asparges/db"
+	"github.com/kradalby/asparges/db/dbsqlc"
 	"github.com/kradalby/asparges/images"
 	"github.com/kradalby/asparges/seo"
 	"github.com/kradalby/asparges/server"
@@ -371,8 +372,8 @@ func sweepOnce(ctx context.Context, log *slog.Logger, store *site.Store, srv *se
 // openData claims the state directory (images.Claim), reads its image key,
 // then opens the database in it, creating all three. A key refused, or
 // photos without this site's database, stop the start before the database
-// is made or migrated; this site's database naming none of the photos
-// stops it after. The caller closes the claim last.
+// is made or migrated; this site's database naming none of the photos, or
+// recording another key, stops it after. The caller closes the claim last.
 func openData(ctx context.Context, log *slog.Logger, dataDir string) (*db.DB, images.Key, io.Closer, error) {
 	// The unit's StateDirectoryMode; group access is for litestream.
 	if err := os.MkdirAll(dataDir, 0o770); err != nil { //nolint:gosec // see above
@@ -408,7 +409,42 @@ func openData(ctx context.Context, log *slog.Logger, dataDir string) (*db.DB, im
 		return nil, "", nil, err
 	}
 
+	if err := keyMatchesDB(ctx, d, key, dataDir); err != nil {
+		_ = d.Close()
+		_ = lock.Close()
+
+		return nil, "", nil, err
+	}
+
 	return d, key, lock, nil
+}
+
+// imageKeySetting holds the image key's fingerprint (images.Key.Fingerprint).
+const imageKeySetting = "image_key_fingerprint"
+
+// keyMatchesDB records the key's fingerprint in a database that has none,
+// and refuses a key other than the one it records: that one named every
+// photo's addresses, so another, from another install or made when it was
+// lost, would end them all.
+func keyMatchesDB(ctx context.Context, d *db.DB, key images.Key, dataDir string) error {
+	q, fp := d.Queries(), key.Fingerprint()
+
+	err := q.InsertSettingIfMissing(ctx, dbsqlc.InsertSettingIfMissingParams{Name: imageKeySetting, Value: fp})
+	if err != nil {
+		return fmt.Errorf("recording the image key's fingerprint: %w", err)
+	}
+
+	got, err := q.GetSetting(ctx, imageKeySetting)
+	if err != nil {
+		return fmt.Errorf("reading the image key's fingerprint: %w", err)
+	}
+
+	if got != fp {
+		return fmt.Errorf("image key %s is not the one the site database at %s was used with: restore the key that came with the database (docs/deploy.md, Backups and restore), or, to give every photo new addresses, delete the database's record of the old key as docs/deploy.md, Releases, says: DELETE FROM settings WHERE name = '%s'",
+			filepath.Join(dataDir, images.KeyFile), filepath.Join(dataDir, "asparges.db"), imageKeySetting)
+	}
+
+	return nil
 }
 
 // dbNamesPhotos refuses this site's database beside photos in originals/

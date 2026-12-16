@@ -367,7 +367,8 @@ before the service ever starts:
 The seed directory is the one last refreshed with the binary being
 deployed: that run builds its sizes under its own `image.key`, and the two
 go to the host together, so the first start builds nothing. The service
-refuses to start beside sizes without the key that named them. Stop
+refuses to start beside sizes without the key that named them, and with
+any key but the one the database records. Stop
 whatever has it open (`serve`, a `sqlite3` shell): an edit
 after the snapshot below is not in it. Take the database as one file with
 the whole WAL folded in, whatever a reader holds (a checkpoint can stop
@@ -490,11 +491,25 @@ asparges`, commit, push, wait for CI, deploy as in step 6.
   `core.oracldn`, and until a photo's sizes exist its pictures are missing
   on the pages. Deploy it when nobody needs the site.
 - A missing or damaged `image.key` beside built sizes stops the start
-  (`image key … is missing` or `… is damaged`): restore it from the
-  backup. Removing it and `variants/` instead gives every photo new
-  addresses, so links to the old ones (shared pictures) stop working, and
-  rebuilds every size as above; the start logs
-  `images: made a new image key`.
+  (`image key … is missing` or `… is damaged`), and so does a key other
+  than the one the database records (`image key … is not the one …`): the
+  first start writes a fingerprint of its key to the `settings` table, a
+  value keyed with it that does not give it away. Restore the key that
+  came with the database, from the backup. To give every photo new
+  addresses instead (links to the old ones, shared pictures, stop working,
+  and every size is rebuilt as above), delete the fingerprint; for a
+  missing or damaged key, remove `variants/` and what is left of the key
+  too. Litestream stops with the service, so `sqlite3` is the database's
+  only user and leaves no root-owned `-wal` or `-shm`. The start records
+  the key it finds, or makes one and logs `images: made a new image key`:
+
+  ```bash
+  systemctl stop asparges litestream
+  nix shell nixpkgs#sqlite -c sqlite3 /var/lib/asparges/asparges.db \
+    "DELETE FROM settings WHERE name = 'image_key_fingerprint'"
+  systemctl start asparges litestream
+  ```
+
 - A release that changes `db/schema.sql` migrates the database at start, and
   the previous binary then refuses to open it ("no update found for
   digest"). Take a snapshot before deploying it:
@@ -521,9 +536,10 @@ pages until their photo is done. `asparges_images_queue_length` counts the
 photos waiting, not the one being built: the rebuild is done when it is 0
 and the journal has stopped logging `images: photo prepared`. A database,
 `originals/` and `image.key` alone bring every photo back at its old
-addresses; `vm-basic` tests that. Without the old `image.key`, the service
-refuses to start beside `variants/`; with both gone every photo gets new
-addresses, and links to the old ones stop working.
+addresses; `vm-basic` tests that. Without the old `image.key` the service
+refuses to start, with `variants/` or without: the database records its
+key (see [Releases](#releases)). A database from before that record takes
+the key beside it at its first start.
 
 Root's shell on the host is fish, and every block below is bash: open a
 root bash first, `sudo -i bash`, and paste each block whole into it. Each

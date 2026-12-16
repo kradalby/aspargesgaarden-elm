@@ -796,3 +796,77 @@ func TestOpenDataRefusesABadKeyFirst(t *testing.T) {
 	require.NoError(t, d.Close())
 	require.NoError(t, lock.Close())
 }
+
+// Another valid key, or a new one made when the key and the built sizes
+// were both lost, would give every photo new addresses: the database's
+// fingerprint of its key stops that start. A database from before the
+// fingerprint, as an old backup restored, takes the key beside it.
+func TestOpenDataRefusesAnotherKey(t *testing.T) {
+	log := slog.New(slog.DiscardHandler)
+	dir := t.TempDir()
+	keyFile := filepath.Join(dir, images.KeyFile)
+
+	start := func() (images.Key, error) {
+		t.Helper()
+
+		d, key, lock, err := openData(t.Context(), log, dir)
+		if err == nil {
+			require.NoError(t, d.Close())
+			require.NoError(t, lock.Close())
+		}
+
+		return key, err
+	}
+
+	first, err := start()
+	require.NoError(t, err)
+	own, err := os.ReadFile(keyFile)
+	require.NoError(t, err)
+
+	other := t.TempDir()
+	_, err = images.LoadKey(other, log)
+	require.NoError(t, err)
+	b, err := os.ReadFile(filepath.Join(other, images.KeyFile))
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(keyFile, b, 0o600))
+
+	_, err = start()
+	require.ErrorContains(t, err, "is not the one")
+	require.ErrorContains(t, err, "DELETE FROM settings WHERE name = 'image_key_fingerprint'")
+
+	require.NoError(t, os.Remove(keyFile))
+	_, err = start()
+	require.ErrorContains(t, err, "is not the one")
+
+	// The key put back.
+	require.NoError(t, os.WriteFile(keyFile, own, 0o600))
+	key, err := start()
+	require.NoError(t, err)
+	require.Equal(t, first, key)
+
+	forget := func() {
+		t.Helper()
+
+		d, err := sql.Open("sqlite", filepath.Join(dir, "asparges.db"))
+		require.NoError(t, err)
+		_, err = d.ExecContext(t.Context(), "DELETE FROM settings WHERE name = 'image_key_fingerprint'")
+		require.NoError(t, err)
+		require.NoError(t, d.Close())
+	}
+
+	// A database from before the fingerprint: recorded at its first start.
+	forget()
+	_, err = start()
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(keyFile, b, 0o600))
+	_, err = start()
+	require.ErrorContains(t, err, "is not the one")
+
+	// The documented re-key: the record deleted, the new key taken.
+	forget()
+	key, err = start()
+	require.NoError(t, err)
+	require.NotEqual(t, first, key)
+	_, err = start()
+	require.NoError(t, err)
+}

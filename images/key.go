@@ -44,6 +44,16 @@ func (k Key) id(sha string, kind Kind, r Rect) string {
 	return hex.EncodeToString(m.Sum(nil)[:8])
 }
 
+// Fingerprint tells k from another key without giving it away: a value
+// keyed with k, so it tests a guess no better than the photo addresses
+// beside it already do. Its label holds no "/", so it is never an id.
+func (k Key) Fingerprint() string {
+	m := hmac.New(sha256.New, []byte(k))
+	m.Write([]byte("image key fingerprint"))
+
+	return hex.EncodeToString(m.Sum(nil))
+}
+
 // LoadKey reads the key in root, making one when there is none and no
 // variant is built yet. A new key gives every variant a new name, so beside
 // built ones it would end every address shared so far: that start fails
@@ -59,7 +69,7 @@ func LoadKey(root string, log *slog.Logger) (Key, error) {
 		}
 
 		if built {
-			return "", fmt.Errorf("image key %s is missing beside built photo sizes: restore it from the backup, or remove variants/ to give every photo new addresses", path)
+			return "", fmt.Errorf("image key %s is missing beside built photo sizes: restore it from the backup, or give every photo new addresses as docs/deploy.md, Releases, says", path)
 		}
 
 		if merr := makeKey(root, path); merr != nil {
@@ -79,7 +89,7 @@ func LoadKey(root string, log *slog.Logger) (Key, error) {
 	// another key.
 	k := strings.TrimSuffix(string(b), "\n")
 	if len(k) != keyLen || strings.Trim(k, keyAlphabet) != "" {
-		return "", fmt.Errorf("image key %s is damaged: restore it from the backup, or remove it and variants/ to give every photo new addresses", path)
+		return "", fmt.Errorf("image key %s is damaged: restore it from the backup, or give every photo new addresses as docs/deploy.md, Releases, says", path)
 	}
 
 	// A copy or a restore may have widened it.

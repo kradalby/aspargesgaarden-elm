@@ -1,6 +1,8 @@
 package images
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"log/slog"
 	"os"
@@ -38,6 +40,20 @@ func TestLoadKey(t *testing.T) {
 	require.Equal(t, os.FileMode(0o600), st.Mode().Perm())
 
 	require.NotContains(t, fmt.Sprintf("%+v", Photo{Key: k}), string(k))
+}
+
+// The fingerprint tells two keys apart, the same key each time, and is
+// neither the key nor a plain hash of it.
+func TestKeyFingerprint(t *testing.T) {
+	root := t.TempDir()
+	k := loadKey(t, root)
+
+	require.Equal(t, k.Fingerprint(), loadKey(t, root).Fingerprint())
+	require.NotEqual(t, k.Fingerprint(), loadKey(t, t.TempDir()).Fingerprint())
+	require.NotContains(t, k.Fingerprint(), string(k))
+
+	plain := sha256.Sum256([]byte(k))
+	require.NotEqual(t, hex.EncodeToString(plain[:]), k.Fingerprint())
 }
 
 // A damaged key stops the start: it would rename every picture.

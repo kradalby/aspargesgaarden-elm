@@ -126,9 +126,10 @@ and its time: read every 5 minutes, shown up to 30 minutes after it). A
 restore needs only the database, `originals/` and `image.key`: at start
 `serve` queues every photo and builds the sizes that are missing, one photo at
 a time; until a size is built, its picture is missing on the page. Without
-`image.key`, `serve` refuses to start beside built sizes; with `variants/`
-removed too, every photo gets new addresses, and links to the old ones stop
-working. With photos in `originals/`, `serve` starts only on an
+`image.key`, or with another install's, `serve` refuses to start: the
+database records a fingerprint of the key it first ran with. Giving every
+photo new addresses on purpose is in [docs/deploy.md](docs/deploy.md#releases).
+With photos in `originals/`, `serve` starts only on an
 `asparges.db` it made (one with its schema history) that names a photo:
 anything else there, none or an empty file, means the database was lost, and
 an empty one would be replicated; one that names no photo is not theirs.
