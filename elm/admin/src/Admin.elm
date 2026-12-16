@@ -285,6 +285,9 @@ editor sub m model =
     )
 
 
+{-| A new page. A leave question still open was about the old one, and its
+answer would go to a stale address.
+-}
 go : Url -> Maybe Route -> Model -> ( Model, Cmd Msg )
 go url route model =
     let
@@ -294,7 +297,7 @@ go url route model =
         ( page, cmd ) =
             pageFor gen route
     in
-    ( { model | url = url, page = page, gen = gen, leaving = False }, cmd )
+    ( { model | url = url, page = page, gen = gen, leave = Nothing, leaving = False }, cmd )
 
 
 subscriptions : Model -> Sub Msg
