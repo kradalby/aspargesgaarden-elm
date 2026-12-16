@@ -68,11 +68,13 @@ func PhotoRows(kind RowKind, rows ...Row) elem.Node {
 				onClass(even, "bg-brown/20 flex-row-reverse md:pl-12"),
 				onClass(!even, "flex-row")),
 		},
-			// The cap keeps an event's card within images.Card's SharpWidth.
-			elem.Div(attrs.Props{attrs.Class: "w-full md:w-1/2 lg:w-1/3 lg:max-w-192"},
+			elem.Div(attrs.Props{attrs.Class: textClass}, r.Body...),
+			// Drawn first but last in the markup, so Tab reaches the row's
+			// title before the photo's credit. The cap keeps an event's card
+			// within images.Card's SharpWidth.
+			elem.Div(attrs.Props{attrs.Class: "order-first w-full md:w-1/2 lg:w-1/3 lg:max-w-192"},
 				elem.Div(attrs.Props{attrs.Class: cls("w-full md:h-auto", onClass(!even, "float-right"))},
 					PhotoCredit(r.By, pic))),
-			elem.Div(attrs.Props{attrs.Class: textClass}, r.Body...),
 		))
 	}
 
