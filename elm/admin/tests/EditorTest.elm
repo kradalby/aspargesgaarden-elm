@@ -8,6 +8,7 @@ import Form
 import Page.Editor as Editor exposing (Action(..), Msg(..), Request(..))
 import Photos
 import Test exposing (Test, describe, test)
+import Text
 
 
 step : Msg -> Editor.Model -> Editor.Model
@@ -380,6 +381,12 @@ suite =
                 \_ -> withMain 1300 900 |> step OpenCrop |> step SaveCrop |> .crop |> Expect.equal Nothing
             , test "does not open for a photo too small for every crop" <|
                 \_ -> withMain 600 300 |> step OpenCrop |> .crop |> Expect.equal Nothing
+            ]
+        , describe "the photo question names every photo it settles"
+            [ test "two by their descriptions" <|
+                \_ -> Text.photoConflict [ "Låven", "Tunet" ] |> String.contains "bildene «Låven» og «Tunet»" |> Expect.equal True
+            , test "or counts them when one has none" <|
+                \_ -> Text.photoConflict [ "Låven", "" ] |> String.contains "2 av bildene her" |> Expect.equal True
             ]
         , test "the form is what was loaded" <|
             \_ -> loaded.form |> Expect.equal (Form.fromEvent (Fixture.event { id = 4, version = 1, summary = "Hennes" }))

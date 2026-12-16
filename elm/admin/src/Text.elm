@@ -381,26 +381,37 @@ photoConflictTitle =
 
 
 {-| alts: the descriptions of the photos someone else changed, as stored.
+Her choice applies to every one, so each is named, or at least counted.
 -}
 photoConflict : List String -> String
 photoConflict alts =
     let
-        which =
-            case List.filter ((/=) "") alts of
-                [ alt ] ->
-                    "bildet «" ++ alt ++ "»"
+        named =
+            List.map (\a -> "«" ++ a ++ "»") (List.filter ((/=) "") alts)
 
-                _ ->
-                    "et av bildene her"
+        n =
+            List.length alts
+
+        ( which, used ) =
+            if n == 1 then
+                ( named |> List.map ((++) "bildet ") |> List.head |> Maybe.withDefault "et av bildene her", "Bildet brukes også et annet sted." )
+
+            else if List.length named == n then
+                ( "bildene " ++ String.join ", " (List.take (n - 1) named) ++ " og " ++ String.concat (List.drop (n - 1) named), "Bildene brukes også andre steder." )
+
+            else
+                ( String.fromInt n ++ " av bildene her", "Bildene brukes også andre steder." )
     in
-    "Mens du skrev, har noen andre endret beskrivelsen eller fotografen til "
+    "Mens du skrev, har noen andre endret beskrivelsen, bildeteksten eller fotografen til "
         ++ which
-        ++ ". Bildet brukes også et annet sted. Det du har skrevet er ikke borte."
+        ++ ". "
+        ++ used
+        ++ " Det du har skrevet er ikke borte."
 
 
 photoConflictChoice : String
 photoConflictChoice =
-    "Vil du bruke din beskrivelse og fotograf, eller deres? Resten av det du har skrevet lagres uansett."
+    "Vil du bruke din beskrivelse, bildetekst og fotograf, eller deres? Resten av det du har skrevet lagres uansett."
 
 
 {-| Under the address field. site is where the public site is, slug what
