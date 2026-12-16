@@ -49,6 +49,27 @@ tests:
         alertname: AspargesImageBuildErrors
         exp_alerts: []
 
+  - name: a restart whose first build fails keeps the old process's 1
+    interval: 1m
+    input_series:
+      - series: 'asparges_images_build_errors_total{kind="event", instance="asparges:80", job="asparges"}'
+        values: "1x299"
+      - series: 'process_start_time_seconds{instance="asparges:80", job="asparges"}'
+        values: "0x179 10800x120"
+    alert_rule_test:
+      - eval_time: 185m
+        alertname: AspargesImageBuildErrors
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              kind: event
+              instance: asparges:80
+              job: asparges
+            exp_annotations: *build-errors
+      - eval_time: 245m
+        alertname: AspargesImageBuildErrors
+        exp_alerts: []
+
   - name: a new series at 0 is no build failure
     interval: 1m
     input_series:
@@ -323,6 +344,42 @@ tests:
               instance: asparges:80
               job: asparges
             exp_annotations: *refused
+
+  - name: a restart that refuses its first read keeps the old process's 1
+    interval: 1m
+    input_series:
+      - series: 'asparges_calendar_reads_total{result="refused", instance="asparges:80", job="asparges"}'
+        values: "1x89"
+      - series: 'process_start_time_seconds{instance="asparges:80", job="asparges"}'
+        values: "0x59 3600x30"
+    alert_rule_test:
+      - eval_time: 55m
+        alertname: AspargesCalendarRefused
+        exp_alerts: []
+      - eval_time: 62m
+        alertname: AspargesCalendarRefused
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              result: refused
+              instance: asparges:80
+              job: asparges
+            exp_annotations: *refused
+      - eval_time: 80m
+        alertname: AspargesCalendarRefused
+        exp_alerts: []
+
+  - name: a restart without a refusal is none
+    interval: 1m
+    input_series:
+      - series: 'asparges_calendar_reads_total{result="refused", instance="asparges:80", job="asparges"}'
+        values: "1x59 0x30"
+      - series: 'process_start_time_seconds{instance="asparges:80", job="asparges"}'
+        values: "0x59 3600x30"
+    alert_rule_test:
+      - eval_time: 62m
+        alertname: AspargesCalendarRefused
+        exp_alerts: []
 
   - name: a refused series new at 0 is no refusal
     interval: 1m

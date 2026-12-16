@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -30,16 +32,22 @@ func about(summary, description string) map[string]string {
 
 // rose is a counter that went up within window. Its series start at 0, but a
 // failure before the first scrape makes the first sample 1, which increase()
-// cannot see, so a series newer than the window counts when above 0.
-func rose(counter, window string) string {
-	return `increase(` + counter + `[` + window + `]) > 0 or (` +
-		counter + ` > 0 unless ` + counter + ` offset ` + window + `)`
+// cannot see, so a series newer than the window counts when above 0. Nor can
+// it see the old process's 1 followed by the new one's: a process younger
+// than the window counts when above 0 too.
+func rose(counter string, window time.Duration) string {
+	w := fmt.Sprintf("%dm", int(window.Minutes()))
+
+	return `increase(` + counter + `[` + w + `]) > 0 or (` +
+		counter + ` > 0 unless ` + counter + ` offset ` + w + `) or (` +
+		counter + ` > 0 and on(job, instance) time() - process_start_time_seconds{` + job + `} < ` +
+		strconv.Itoa(int(window.Seconds())) + `)`
 }
 
 var imageRules = []rule{
 	{
 		Alert:  "AspargesImageBuildErrors",
-		Expr:   rose(buildErrors, "1h"),
+		Expr:   rose(buildErrors, time.Hour),
 		Labels: severity("warning"),
 		Annotations: about("asparges failed to build image sizes",
 			"Some photo sizes were not built; pages show those pictures as missing. See journalctl -u asparges."),
@@ -91,7 +99,7 @@ var calendarRules = []rule{
 	{
 		Alert: "AspargesCalendarRefused",
 		// Refused content, not just Google down.
-		Expr:   rose(`asparges_calendar_reads_total{`+job+`,result="refused"}`, "15m"),
+		Expr:   rose(`asparges_calendar_reads_total{`+job+`,result="refused"}`, 15*time.Minute),
 		Labels: severity("warning"),
 		Annotations: about("asparges refused the booking calendar's content",
 			"Google answered, but the calendar holds something the site will not guess at, most likely an event "+
