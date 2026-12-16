@@ -134,14 +134,7 @@ func (e Event) Validate() error {
 		errs = append(errs, fieldErr(FieldSlug, ValidateSlug(e.Slug)))
 	}
 
-	for _, t := range []struct {
-		f     Field
-		clock string
-	}{{FieldStartTime, e.StartTime}, {FieldEndTime, e.EndTime}} {
-		if t.clock != "" && !ValidClock(t.clock) {
-			errs = append(errs, fieldErr(t.f, fmt.Errorf("%w: %q", ErrInvalidTime, t.clock)))
-		}
-	}
+	errs = append(errs, e.clockErr(FieldStartTime, e.StartTime), e.clockErr(FieldEndTime, e.EndTime))
 
 	// The database keeps year 0 as no year at all, so a published one
 	// would break the rule that it has one.
@@ -196,6 +189,27 @@ func (e Event) Validate() error {
 	}
 
 	return errors.Join(errs...)
+}
+
+// clockErr checks a start or end time, f: HH:MM, and a time Oslo has on
+// every day of the event. One spring night the clocks skip an hour: a time
+// in it would put the page's structured data at an hour that never comes.
+func (e Event) clockErr(f Field, clock string) error {
+	if clock == "" {
+		return nil
+	}
+
+	if !ValidClock(clock) {
+		return fieldErr(f, fmt.Errorf("%w: %q", ErrInvalidTime, clock))
+	}
+
+	for _, d := range e.Dates() {
+		if _, ok := d.At(clock); !ok && !e.Start.IsZero() {
+			return fieldErr(f, fmt.Errorf("%w: %s %s", ErrSkippedTime, d, clock))
+		}
+	}
+
+	return nil
 }
 
 // validLink reports whether s is an absolute http or https address: links the

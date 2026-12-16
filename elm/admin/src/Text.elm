@@ -54,6 +54,9 @@ problem p =
         ( "invalid_time", _ ) ->
             "Skriv klokkeslettet som timer og minutter, for eksempel 18:30."
 
+        ( "skipped_time", _ ) ->
+            "Dette klokkeslettet finnes ikke på en av dagene, for natten det blir sommertid, hopper klokken fra 02:00 til 03:00. Velg et annet klokkeslett."
+
         ( "slug_invalid", _ ) ->
             "Adressen kan bare ha små bokstaver uten æ, ø og å, tall og bindestrek, og kan ikke bare være tall."
 

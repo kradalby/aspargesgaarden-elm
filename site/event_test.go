@@ -504,6 +504,15 @@ func TestValidate(t *testing.T) {
 		{"end past a year's run", func(e *Event) { e.End = d("2027-11-02") }, ErrRunTooLong},
 		{"same-day end time before start time", func(e *Event) { e.EndTime = "09:00" }, ErrEndBeforeStart},
 		{"no overnight: the times are each day's", func(e *Event) { e.End = d("2026-11-01"); e.EndTime = "02:00" }, ErrEndBeforeStart},
+		{"start time Oslo skips", func(e *Event) { e.Start = d("2027-03-28"); e.StartTime = "02:15" }, ErrSkippedTime},
+		{"end time Oslo skips", func(e *Event) { e.Start = d("2027-03-28"); e.StartTime = "01:00"; e.EndTime = "02:30" }, ErrSkippedTime},
+		{"skipped on a day of the run", func(e *Event) { e.Start = d("2027-03-27"); e.End = d("2027-03-29"); e.StartTime = "02:15" }, ErrSkippedTime},
+		{"skipped on an extra date", func(e *Event) {
+			e.Start = d("2027-03-21")
+			e.ExtraDates = []Date{d("2027-03-28")}
+			e.StartTime = "02:15"
+		}, ErrSkippedTime},
+		{"the repeated hour is kept", func(e *Event) { e.Start = d("2027-10-31"); e.StartTime = "02:15"; e.EndTime = "02:45" }, nil},
 		{"extra date before start", func(e *Event) { e.ExtraDates = []Date{d("2026-10-01")} }, ErrExtraDate},
 		{"extra date on start", func(e *Event) { e.ExtraDates = []Date{d("2026-10-31")} }, ErrExtraDate},
 		{"extra date twice", func(e *Event) { e.ExtraDates = []Date{d("2026-11-28"), d("2026-11-28")} }, ErrExtraDate},

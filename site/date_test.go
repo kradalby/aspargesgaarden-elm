@@ -63,6 +63,36 @@ func TestToday(t *testing.T) {
 	}
 }
 
+// Both DST nights: the skipped clock time is none, the repeated one the
+// first, summer-time instant.
+func TestDateAt(t *testing.T) {
+	tests := []struct {
+		day, clock string
+		want       time.Time // zero: no such time
+	}{
+		{"2026-11-14", "18:30", time.Date(2026, 11, 14, 17, 30, 0, 0, time.UTC)},
+		{"2027-03-28", "01:59", time.Date(2027, 3, 28, 0, 59, 0, 0, time.UTC)},
+		{"2027-03-28", "02:00", time.Time{}},
+		{"2027-03-28", "02:15", time.Time{}},
+		{"2027-03-28", "02:59", time.Time{}},
+		{"2027-03-28", "03:00", time.Date(2027, 3, 28, 1, 0, 0, 0, time.UTC)},
+		{"2027-10-31", "01:59", time.Date(2027, 10, 30, 23, 59, 0, 0, time.UTC)},
+		{"2027-10-31", "02:00", time.Date(2027, 10, 31, 0, 0, 0, 0, time.UTC)},
+		{"2027-10-31", "02:15", time.Date(2027, 10, 31, 0, 15, 0, 0, time.UTC)},
+		{"2027-10-31", "02:59", time.Date(2027, 10, 31, 0, 59, 0, 0, time.UTC)},
+		{"2027-10-31", "03:00", time.Date(2027, 10, 31, 2, 0, 0, 0, time.UTC)},
+		{"2027-10-31", "2:15", time.Time{}},
+	}
+	for _, tt := range tests {
+		got, ok := d(tt.day).At(tt.clock)
+		require.Equal(t, !tt.want.IsZero(), ok, "%s %s", tt.day, tt.clock)
+		if ok {
+			require.True(t, tt.want.Equal(got), "%s %s: got %s", tt.day, tt.clock, got.UTC())
+			require.Equal(t, tt.clock, got.Format("15:04"), "in Oslo")
+		}
+	}
+}
+
 func TestDateArithmetic(t *testing.T) {
 	d := Date{2027, time.March, 27}
 	require.Equal(t, Date{2027, time.March, 29}, d.AddDays(2), "over the spring DST change")

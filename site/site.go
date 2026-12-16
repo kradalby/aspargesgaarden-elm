@@ -11,6 +11,7 @@ var (
 	ErrNotFound          = errors.New("not found")
 	ErrInvalidDate       = errors.New("invalid date, want YYYY-MM-DD")
 	ErrInvalidTime       = errors.New("invalid time, want HH:MM")
+	ErrSkippedTime       = errors.New("time does not exist in Oslo that day")
 	ErrSlugInvalid       = errors.New("invalid slug")
 	ErrSlugReserved      = errors.New("slug is a fixed address")
 	ErrSlugTaken         = errors.New("slug is already used that year")

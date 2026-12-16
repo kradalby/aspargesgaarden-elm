@@ -3,7 +3,6 @@ package seo
 import (
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -215,17 +214,14 @@ func EventNodes(baseURL string, in EventInput) []any {
 }
 
 // when is a day and an optional HH:MM in Oslo as ISO 8601: with the offset
-// that is in force on that day (+01:00 or +02:00), or the bare date.
+// in force at that time (+01:00 or +02:00), or the bare date.
 func when(d site.Date, clock string) string {
-	h, m, ok := strings.Cut(clock, ":")
-	hh, err1 := strconv.Atoi(h)
-	mm, err2 := strconv.Atoi(m)
-
-	if !ok || err1 != nil || err2 != nil {
+	t, ok := d.At(clock)
+	if !ok {
 		return d.String()
 	}
 
-	return time.Date(d.Year, d.Month, d.Day, hh, mm, 0, 0, site.Oslo).Format(time.RFC3339)
+	return t.Format(time.RFC3339)
 }
 
 // eventImages are the event's share image (EventImage) and its main photo's

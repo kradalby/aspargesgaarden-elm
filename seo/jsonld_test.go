@@ -186,6 +186,10 @@ func TestEventDatesFollowOsloTime(t *testing.T) {
 		{"2026-10-25", "04:00", "2026-10-25T04:00:00+01:00"},
 		{"2026-10-24", "23:00", "2026-10-24T23:00:00+02:00"},
 		{"2026-10-24", "", "2026-10-24"},
+		// The repeated hour is the first, in summer time; a skipped clock
+		// time (refused on save) is no time rather than a wrong one.
+		{"2026-10-25", "02:15", "2026-10-25T02:15:00+02:00"},
+		{"2027-03-28", "02:15", "2027-03-28"},
 	}
 
 	for _, tt := range tests {

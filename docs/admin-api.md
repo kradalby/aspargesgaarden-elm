@@ -12,7 +12,10 @@ change here means a change in both places.
 - Keys are camelCase. Every key listed is always present in responses; an
   empty value is `""`, `[]`, `false` or `null` as shown, never left out.
 - Dates are `YYYY-MM-DD` (Oslo calendar day), clock times `HH:MM` (24 h). An
-  unset date or time is `""`.
+  unset date or time is `""`. A clock time is Oslo's on each day it applies
+  to: one Oslo skips (02:00–02:59 the night summer time starts) is refused
+  with `skipped_time`; one Oslo repeats (02:00–02:59 the night it ends) is
+  the first, in summer time.
 - Timestamps are RFC 3339 in UTC, e.g. `2026-11-10T09:12:44Z`.
 - An Event's or a Photo's `version` is an integer that counts its saves; a
   write names the version it was made from (see [Two editors](#two-editors)).
@@ -65,6 +68,7 @@ Any `4xx`/`5xx` from `/admin/api/` has this body:
 | `conflict`                                                                 | 409         | `ErrStale`             | — or a photo field                   | `version` (the gallery: `seen`) precondition failed, also a missing one, see [Two editors](#two-editors). With `photoId`: that photo changed since the form loaded it.       |
 | `invalid_date`                                                             | 422         | `ErrInvalidDate`       | `start`, `end` or `extraDates`       | Not `YYYY-MM-DD`, or a start in year 0000.                                                                                                                                   |
 | `invalid_time`                                                             | 422         | `ErrInvalidTime`       | `startTime` or `endTime`             | The server checks the two times one by one so it knows which.                                                                                                                |
+| `skipped_time`                                                             | 422         | `ErrSkippedTime`       | `startTime` or `endTime`             | The time does not exist in Oslo on one of the event's days (start, run or extra date): the night summer time starts.                                                         |
 | `slug_invalid`                                                             | 422         | `ErrSlugInvalid`       | `slug`                               |                                                                                                                                                                              |
 | `slug_reserved`                                                            | 422         | `ErrSlugReserved`      | `slug`                               |                                                                                                                                                                              |
 | `slug_taken`                                                               | 422         | `ErrSlugTaken`         | `slug`                               |                                                                                                                                                                              |
@@ -393,7 +397,7 @@ falling back to the login name). In `--dev` it is `"Utvikler"`. `siteUrl` is
 
 `POST /admin/api/events` with EventInput → `201` Event (a new draft). `422`
 with the rule errors that apply to any stored event (`site.Event.Validate`
-for a draft: bad slug, bad date or time, end before start or over a year
+for a draft: bad slug, bad date or time, a time Oslo skips, end before start or over a year
 after it, bad extra date,
 bad ticket link, duplicate photo). A draft may lack a title, date and photo.
 

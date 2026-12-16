@@ -3,6 +3,7 @@ package site
 import (
 	"cmp"
 	"fmt"
+	"strconv"
 	"time"
 	_ "time/tzdata" // the service must not depend on the host's zoneinfo
 )
@@ -90,6 +91,27 @@ func (d Date) Weekday() time.Weekday { return d.civil().Weekday() }
 // MonthStart is the first day of the month n months after d's.
 func (d Date) MonthStart(n int) Date {
 	return DateOf(time.Date(d.Year, d.Month+time.Month(n), 1, 12, 0, 0, 0, time.UTC))
+}
+
+// At is d at clock (HH:MM) in Oslo; ok is false for a clock that is not
+// HH:MM, or that Oslo skips that day as the clocks go forward. In the hour
+// the autumn night repeats, a clock time is the first of the two, in summer
+// time, as people and calendars mean it.
+func (d Date) At(clock string) (t time.Time, ok bool) {
+	if !ValidClock(clock) {
+		return time.Time{}, false
+	}
+
+	hh, _ := strconv.Atoi(clock[:2])
+	mm, _ := strconv.Atoi(clock[3:])
+	t = time.Date(d.Year, d.Month, d.Day, hh, mm, 0, 0, Oslo)
+
+	// time.Date may pick either instant of a repeated clock time.
+	if first := t.Add(-time.Hour); first.Hour() == hh && first.Minute() == mm {
+		return first, true
+	}
+
+	return t, t.Hour() == hh && t.Minute() == mm
 }
 
 // MonthsUntil is how many months o's month is after d's.
