@@ -118,8 +118,9 @@ func (im importer) run(ctx context.Context) error {
 		have[e.Path()] = true
 	}
 
+	claimed := map[string]bool{}
 	for _, f := range files {
-		if err := im.event(ctx, f, have); err != nil {
+		if err := im.event(ctx, f, have, claimed); err != nil {
 			return fmt.Errorf("%s: %w", filepath.Base(f), err)
 		}
 	}
@@ -127,7 +128,9 @@ func (im importer) run(ctx context.Context) error {
 	return im.gallery(ctx)
 }
 
-func (im importer) event(ctx context.Context, file string, have map[string]bool) error {
+// event imports one file. claimed holds the addresses earlier files of this
+// run took, imported or already there; have those in the database.
+func (im importer) event(ctx context.Context, file string, have, claimed map[string]bool) error {
 	src, err := os.ReadFile(file)
 	if err != nil {
 		return fmt.Errorf("reading: %w", err)
@@ -142,6 +145,19 @@ func (im importer) event(ctx context.Context, file string, have map[string]bool)
 	if err != nil {
 		return err
 	}
+
+	// The old site told one title's events in a year apart by file name
+	// only; a later one gets its day in its address, as the admin asks her
+	// to add a word. Files are read in name order, so a rerun gives each
+	// the same address.
+	if claimed[e.Path()] {
+		e.Slug = site.Slugify(e.Slug + " " + site.DayMonth(e.Start))
+		if claimed[e.Path()] {
+			return fmt.Errorf("%w: %s", errSameDay, e.Path())
+		}
+	}
+
+	claimed[e.Path()] = true
 
 	if have[e.Path()] {
 		im.log.InfoContext(ctx, "event already there, kept as is", "path", e.Path())
@@ -231,7 +247,10 @@ func parseOldEvent(src []byte) (oldEvent, string, error) {
 	return old, strings.TrimSpace(string(body)), nil
 }
 
-var errNoFrontmatter = errors.New("no --- frontmatter ---")
+var (
+	errNoFrontmatter = errors.New("no --- frontmatter ---")
+	errSameDay       = errors.New("an earlier file has the same title on the same day")
+)
 
 // toEvent maps the old fields. The file name is not used: two files carry a
 // wrong date in theirs, and eventDate is what the old page showed.

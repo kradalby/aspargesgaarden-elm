@@ -2,6 +2,7 @@ package main
 
 import (
 	"log/slog"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -192,6 +193,34 @@ func TestImportIsIdempotent(t *testing.T) {
 	require.Empty(t, cmp.Diff(beforeGallery, afterGallery))
 	require.Empty(t, cmp.Diff(beforePhotos, afterPhotos))
 	require.Equal(t, "Endret i admin", after[0].Title)
+}
+
+// Two events of one title in one year, as the old site could hold: the
+// first file keeps the plain address, the second gets its day in its own,
+// and a second run finds both there.
+func TestImportSameTitleTwiceInAYear(t *testing.T) {
+	root, data := t.TempDir(), t.TempDir()
+	require.NoError(t, os.CopyFS(root, os.DirFS(oldSite)))
+
+	gourmet, err := os.ReadFile(filepath.Join(oldSite, "content", "events", "2024-13-13-gourmet.md"))
+	require.NoError(t, err)
+
+	again := strings.Replace(string(gourmet), `"2024-10-01"`, `"2024-11-15"`, 1)
+	require.NoError(t, os.WriteFile(filepath.Join(root, "content", "events", "2024-11-15-gourmet.md"), []byte(again), 0o600))
+
+	for range 2 {
+		var got []string
+		for _, e := range summarize(t, runImport(t, root, data)) {
+			if strings.HasPrefix(e.Path, "/arrangementer/2024/") {
+				got = append(got, e.Path+" "+e.Start+" "+e.Status)
+			}
+		}
+
+		require.ElementsMatch(t, []string{
+			"/arrangementer/2024/gourmetaften 2024-11-15 published",
+			"/arrangementer/2024/gourmetaften-1-oktober 2024-10-01 published",
+		}, got)
+	}
 }
 
 func TestParseOldEventNeedsFrontmatter(t *testing.T) {
