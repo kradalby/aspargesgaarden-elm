@@ -123,8 +123,9 @@ func (m WeekendMonths) Folded() bool { return len(m.Weekends) == 0 }
 func (m WeekendMonths) Name() string { return MonthRange(m.From, m.To) }
 
 // WeekendsAhead are the weekends of the next months months, from the one
-// under way, by the month of their Saturday. Two or more months in a row
-// with every weekend free are folded into one.
+// under way, by the month of their Saturday (the one under way in this
+// month's). Two or more months in a row with every weekend free are folded
+// into one.
 func (c Calendar) WeekendsAhead(months int) []WeekendMonths {
 	fri := c.Today
 	for fri.Weekday() != time.Friday {
@@ -142,14 +143,11 @@ func (c Calendar) WeekendsAhead(months int) []WeekendMonths {
 	}
 
 	for ; ; fri = fri.AddDays(7) {
-		i := c.First().MonthsUntil(fri.AddDays(1))
+		// A weekend under way whose Saturday was last month is this
+		// month's: its Sunday is still to come.
+		i := max(0, c.First().MonthsUntil(fri.AddDays(1)))
 		if i >= months {
 			break
-		}
-
-		// A weekend under way whose Saturday was last month.
-		if i < 0 {
-			continue
 		}
 
 		// A day of it already gone, or past Last, is no more free than a

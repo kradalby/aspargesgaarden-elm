@@ -69,11 +69,19 @@ func TestWeekendsAhead(t *testing.T) {
 	assert.True(t, got[3].Folded())
 }
 
+// Sunday 1 August 2027: the weekend under way has its Saturday in July,
+// and its Sunday, taken, must never be folded into a free August.
 func TestWeekendsAheadOnTheFirst(t *testing.T) {
-	// Sunday 1 August 2027: the weekend under way has its Saturday in July.
-	got := NewCalendar(Days{}, noon("2027-08-01"), noon("2027-08-01")).WeekendsAhead(2)
-	require.Len(t, got, 1)
-	assert.Equal(t, "August – september 2027", got[0].Name())
+	first := func(taken Days) WeekendMonths {
+		return NewCalendar(taken, noon("2027-08-01"), noon("2027-08-01")).WeekendsAhead(2)[0]
+	}
+
+	taken := first(days("2027-08-01"))
+	require.Equal(t, "August 2027", taken.Name())
+	assert.Equal(t, "30. juli – 1. august", taken.Weekends[0].Dates())
+	assert.Equal(t, "Opptatt", taken.Weekends[0].Status())
+
+	assert.Equal(t, "Ledig søndag", first(Days{}).Weekends[0].Status())
 }
 
 // Monday 30 November 2026: November has no weekend left, which is not
