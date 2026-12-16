@@ -441,7 +441,9 @@ draft, or the reverse, keep mine sends nothing: the app says what the event
 is now and lets her choose again, so draft text never goes live by it. A
 `DELETE` that meets a newer event deletes nothing; the app reads the list
 again, so she sees the event as it is before she is asked again (and after
-a `404`, that it is gone). `copy`
+a `404`, that it is gone). A save, publish or hide that meets a `404`
+without `field` sends nothing more: the app says the event was deleted and
+keeps her text for her to copy, never making the event anew. `copy`
 needs no precondition: it reads the stored event.
 
 A save can also conflict on a photo it sends words for (see

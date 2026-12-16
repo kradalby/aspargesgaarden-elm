@@ -6,6 +6,7 @@ module Text exposing
     , captionLabel
     , cropTooSmall
     , error
+    , eventDeleted
     , movedTo
     , noAccess
     , noCrop
@@ -366,6 +367,13 @@ photoWordsUnsaved =
 photoChanged : String
 photoChanged =
     "Noen andre har endret bildet mens du skrev. Trykk «Bruk min» for å lagre det du skrev over deres. Trykk «Bruk deres» for å se det de skrev."
+
+
+{-| In the editor, when someone else deleted the event she is writing.
+-}
+eventDeleted : String
+eventDeleted =
+    "Noen andre har slettet dette arrangementet, så det du har skrevet kan ikke lagres. Teksten står her fortsatt, så du kan kopiere det du vil ta vare på."
 
 
 {-| In the gallery, when someone else took out a photo she had changed.

@@ -47,6 +47,9 @@ type alias Model =
     -- «Lagre min versjon» found the event published or hidden by someone
     -- else, so nothing was saved; see KeepMine.
     , statusChanged : Bool
+
+    -- Someone else deleted the event; see deleted.
+    , deleted : Bool
     , crop : Maybe CropDialog
     , preview : Preview
     , announce : String
@@ -99,6 +102,7 @@ type alias Conflict =
 
 type Out
     = Created Int
+    | Leave
 
 
 init : Maybe Int -> ( Model, Cmd Msg )
@@ -128,6 +132,7 @@ init id =
             , failure = Nothing
             , conflict = Nothing
             , statusChanged = False
+            , deleted = False
             , crop = Nothing
             , preview = { device = "mobil", view = "page", html = Nothing, waiting = False, failed = False, seq = 0 }
             , announce = ""
@@ -228,6 +233,7 @@ type Msg
     | RetryPreview
     | ShowPreview
     | Hidden
+    | LeaveDeleted
     | Ignored
 
 
@@ -487,8 +493,12 @@ update msg model =
                     Ok html ->
                         ( { model | preview = { pv | html = Just html, waiting = False, failed = False } }, Cmd.none, Nothing )
 
-                    Err _ ->
-                        ( { model | preview = { pv | waiting = False, failed = True } }, Cmd.none, Nothing )
+                    Err e ->
+                        if Api.gone e && not model.deleted then
+                            schedulePreview ( deleted model, Cmd.none ) |> noOut
+
+                        else
+                            ( { model | preview = { pv | waiting = False, failed = True } }, Cmd.none, Nothing )
 
         SetDevice d ->
             let
@@ -529,7 +539,7 @@ update msg model =
             -- Only a draft: saving a published event would put half-done
             -- changes on the live page. Not while she has to choose again
             -- either: the event is not what her text was meant for.
-            if changed eventOnly (asStored model.saved) && model.busy == Nothing && model.conflict == Nothing && not model.statusChanged && status model /= "published" then
+            if changed eventOnly (asStored model.saved) && model.busy == Nothing && model.conflict == Nothing && not model.statusChanged && not model.deleted && status model /= "published" then
                 let
                     ( m, cmd, out ) =
                         run SaveDraft { model | form = eventOnly, result = Nothing, failure = Nothing }
@@ -538,6 +548,9 @@ update msg model =
 
             else
                 ( model, Cmd.none, Nothing )
+
+        LeaveDeleted ->
+            ( model, Cmd.none, Just Leave )
 
         Ignored ->
             ( model, Cmd.none, Nothing )
@@ -585,7 +598,15 @@ schedulePreview ( model, cmd ) =
 
 requestPreview : Model -> Cmd Msg
 requestPreview model =
-    Api.preview model.preview.view model.id (Form.toInput 0 [] model.form) (GotPreview model.preview.seq)
+    Api.preview model.preview.view
+        (if model.deleted then
+            Nothing
+
+         else
+            model.id
+        )
+        (Form.toInput 0 [] model.form)
+        (GotPreview model.preview.seq)
 
 
 {-| The model answering to the event a conflict says is stored now, or,
@@ -820,13 +841,27 @@ failed action e model =
     in
     case e of
         Api.Problems ps ->
-            ( { m | problems = ps, problemsFor = action }, focus "feil-oppsummering", Nothing )
+            if Api.gone e then
+                ( deleted m, focus "slettet", Nothing )
+
+            else
+                ( { m | problems = ps, problemsFor = action }, focus "feil-oppsummering", Nothing )
 
         Api.Conflict current photos ->
             ( { m | conflict = Just { action = action, current = current, photos = photos } }, Cmd.none, Nothing )
 
         _ ->
             ( { m | failure = Just ( action, e ) }, focus "lagre-feil", Nothing )
+
+
+{-| Someone else deleted the event. Nothing can be saved to it, and making
+it anew would undo their delete, so nothing is sent; her text stays for her
+to copy. It still counts as unsaved, so leaving any other way asks first: the
+notice's own button is the way out she takes having read why.
+-}
+deleted : Model -> Model
+deleted model =
+    { model | deleted = True, busy = Nothing, problems = [], failure = Nothing, conflict = Nothing, result = Nothing }
 
 
 applyPhotosOut : Photos.Out -> ( Model, Cmd Msg, Maybe Out ) -> ( Model, Cmd Msg, Maybe Out )
@@ -1047,7 +1082,7 @@ actionButtons : Model -> List (Html Msg)
 actionButtons model =
     let
         busy =
-            model.busy /= Nothing
+            model.busy /= Nothing || model.deleted
 
         label action idle =
             if model.busy == Just action then
@@ -1069,7 +1104,17 @@ actionButtons model =
 
 messages : Model -> List (Html Msg)
 messages model =
-    [ if model.statusChanged then
+    [ if model.deleted then
+        div [ A.id "slettet", A.tabindex -1 ]
+            [ Ui.notice "error"
+                [ p [ attribute "role" "alert", class "font-bold" ] [ text Text.eventDeleted ]
+                , div [] [ Ui.primaryButton [] LeaveDeleted "Tilbake til arrangementene" ]
+                ]
+            ]
+
+      else
+        text ""
+    , if model.statusChanged then
         Ui.notice "error" [ p [ attribute "role" "alert", class "font-bold" ] [ text (Text.statusChanged (status model)) ] ]
 
       else

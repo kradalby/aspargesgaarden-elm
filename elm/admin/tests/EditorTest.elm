@@ -61,6 +61,18 @@ theirs =
     Fixture.event { id = 4, version = 2, summary = "Deres" }
 
 
+gone : Api.Error
+gone =
+    Api.Problems [ { code = "not_found", field = Nothing, photoId = Nothing } ]
+
+
+{-| Her summary typed, then a save that found the event deleted.
+-}
+deletedWith : String -> Editor.Model
+deletedWith summary =
+    loaded |> step (Set Editor.Summary summary) |> step (Run SaveDraft) |> step (Saved SaveDraft (Err gone))
+
+
 suite : Test
 suite =
     describe "Editor"
@@ -385,6 +397,38 @@ suite =
                         |> step Hidden
                         |> .busy
                         |> Expect.equal Nothing
+            ]
+        , describe "an event deleted elsewhere"
+            [ test "a save says so and keeps her text" <|
+                \_ ->
+                    loaded
+                        |> step (Set Editor.Summary "Ny")
+                        |> step (Run SaveDraft)
+                        |> step (Saved SaveDraft (Err gone))
+                        |> (\m -> ( m.deleted, m.form.summary, m.busy ))
+                        |> Expect.equal ( True, "Ny", Nothing )
+            , test "a publish says so" <|
+                \_ -> loaded |> step (Run Publish) |> step (Done Publish (Err gone)) |> .deleted |> Expect.equal True
+            , test "a photo gone is not the event gone" <|
+                \_ ->
+                    loaded
+                        |> step (Run SaveDraft)
+                        |> step (Saved SaveDraft (Err (Api.Problems [ { code = "not_found", field = Just "mainPhoto", photoId = Just 9 } ])))
+                        |> .deleted
+                        |> Expect.equal False
+            , test "the preview finds it too, and is drawn again" <|
+                \_ ->
+                    loaded
+                        |> step (GotPreview loaded.preview.seq (Err gone))
+                        |> (\m -> ( m.deleted, m.preview.seq > loaded.preview.seq ))
+                        |> Expect.equal ( True, True )
+            , test "a hidden tab then saves nothing" <|
+                \_ -> deletedWith "Ny" |> step (Set Editor.Summary "Mer") |> step Hidden |> .busy |> Expect.equal Nothing
+            , test "her text still counts as unsaved, and the notice's button leaves without asking" <|
+                \_ ->
+                    deletedWith "Ny"
+                        |> (\m -> ( Editor.isDirty m, Editor.update LeaveDeleted m |> (\( _, _, out ) -> out) ))
+                        |> Expect.equal ( True, Just Editor.Leave )
             ]
         , describe "the crop dialog"
             [ test "opens on the list crop when the photo is large enough" <|

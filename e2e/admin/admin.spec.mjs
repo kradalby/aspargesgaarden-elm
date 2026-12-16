@@ -397,6 +397,45 @@ test("two editors: copying an event deleted meanwhile shows it gone", async ({
   await expect(copy).toHaveCount(0);
 });
 
+test("two editors: saving an event deleted meanwhile keeps her text and lets her go", async ({
+  page,
+  request,
+  seed,
+}) => {
+  const draft = await (
+    await request.post("/admin/api/events", { data: draftInput(seed) })
+  ).json();
+  await page.goto(`/admin/arrangementer/${draft.id}`);
+  const summary = page.getByLabel("Kort tekst");
+  await expect(summary).toBeVisible();
+  const deleted = await request.delete(`/admin/api/events/${draft.id}`, {
+    data: { version: draft.version },
+  });
+  expect(deleted.status()).toBe(204);
+
+  await summary.fill("Det hun skrev");
+  await page.getByRole("button", { name: "Lagre kladd" }).click();
+  await expect(
+    page.getByText("Noen andre har slettet dette arrangementet"),
+  ).toBeVisible();
+  await expect(summary).toHaveValue("Det hun skrev");
+  await expect(
+    page.getByRole("button", { name: "Lagre kladd" }),
+  ).toBeDisabled();
+
+  await page
+    .getByRole("button", { name: "Tilbake til arrangementene" })
+    .click();
+  await expect(page).toHaveURL(/[/]admin[/]$/);
+  await expect(
+    page.getByRole("dialog", { name: "Du har endringer som ikke er lagret" }),
+  ).toHaveCount(0);
+  // Her save made nothing anew.
+  expect((await request.get(`/admin/api/events/${draft.id}`)).status()).toBe(
+    404,
+  );
+});
+
 test("warns before leaving with unsaved changes", async ({ page, seed }) => {
   await page.goto("/admin/");
   await page.getByRole("link", { name: "Endre Takkebakstkurs" }).click();

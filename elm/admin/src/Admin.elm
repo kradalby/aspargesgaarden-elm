@@ -272,12 +272,15 @@ editor sub m model =
         ( m2, cmd, out ) =
             Editor.update sub m
     in
-    ( { model | page = Editor m2 }
+    ( { model | page = Editor m2, leaving = model.leaving || out == Just Editor.Leave }
     , Cmd.batch
         [ Cmd.map (EditorMsg model.gen) cmd
         , case out of
             Just (Editor.Created id) ->
                 Nav.replaceUrl model.key (Route.toString (Route.EditEvent id))
+
+            Just Editor.Leave ->
+                Nav.pushUrl model.key (Route.toString Route.Overview)
 
             Nothing ->
                 Cmd.none
