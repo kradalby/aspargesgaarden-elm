@@ -133,8 +133,9 @@ func (s *Server) indexable(ctx context.Context) (seo.Pages, error) {
 		return seo.Pages{}, err
 	}
 
+	now := s.cfg.Now()
 	for _, e := range events {
-		latest = later(latest, lastMod(e))
+		latest = later(latest, lastMod(e, now))
 	}
 
 	var out seo.Pages
@@ -154,24 +155,30 @@ func (s *Server) indexable(ctx context.Context) (seo.Pages, error) {
 			slices.IndexFunc(menu, func(m ui.MenuItem) bool { return m.Href == b.Path }))
 	})
 
-	upcoming, past := site.Split(events, s.cfg.Now())
+	upcoming, past := site.Split(events, now)
 	for _, e := range upcoming {
-		out.Upcoming = append(out.Upcoming, seo.EventPage(e, lastMod(e)))
+		out.Upcoming = append(out.Upcoming, seo.EventPage(e, lastMod(e, now)))
 	}
 
 	for _, e := range past {
-		out.Past = append(out.Past, seo.EventPage(e, lastMod(e)))
+		out.Past = append(out.Past, seo.EventPage(e, lastMod(e, now)))
 	}
 
 	return out, nil
 }
 
-// lastMod is the last edit of anything an event page shows: the event or
-// one of its photos (alt text, crop, credit).
-func lastMod(e site.Event) time.Time {
+// lastMod is the last change to anything an event page shows: an edit of
+// the event or one of its photos (alt text, crop, credit), or the Oslo
+// midnight it ended, which moved it to the past and took its ticket link.
+func lastMod(e site.Event, now time.Time) time.Time {
 	t := e.UpdatedAt
 	for _, p := range e.Photos() {
 		t = later(t, p.UpdatedAt)
+	}
+
+	if e.IsOver(now) {
+		d := e.LastDay().AddDays(1)
+		t = later(t, time.Date(d.Year, d.Month, d.Day, 0, 0, 0, 0, site.Oslo))
 	}
 
 	return t

@@ -128,6 +128,26 @@ func TestSitemapLastmodFollowsRemovals(t *testing.T) {
 	require.Equal(t, "2026-11-12T08:15:00Z", listMod())
 }
 
+// An event ending changes its page and the list with no edit: their
+// lastmod is the Oslo midnight after its last day.
+func TestSitemapLastmodFollowsAnEventEnding(t *testing.T) {
+	f := withMarkets(t)
+
+	e, err := f.store.NewestPublishedEvent(t.Context(), "julemarked")
+	require.NoError(t, err)
+
+	end := e.LastDay().AddDays(1)
+	f.clock.set(time.Date(end.Year, end.Month, end.Day, 10, 0, 0, 0, site.Oslo))
+	f.srv.Changed()
+
+	want := time.Date(end.Year, end.Month, end.Day, 0, 0, 0, 0, site.Oslo).UTC().Format(time.RFC3339)
+	for _, u := range f.sitemap(t).URLs {
+		if strings.HasSuffix(u.Loc, "/arrangementer/2026/julemarked") || strings.HasSuffix(u.Loc, "/arrangementer") {
+			require.Equal(t, want, u.LastMod, u.Loc)
+		}
+	}
+}
+
 func TestRobots(t *testing.T) {
 	rec := withMarkets(t).get(t, "/robots.txt")
 
