@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -413,7 +415,8 @@ func TestInTxRollsBack(t *testing.T) {
 // schema.sql without an update rule would never reach a production database.
 // A database made with each schema an update rule starts from
 // (testdata/schema-<digest>.sql), once opened, must hold exactly what a fresh
-// one does: tables, columns, checks, keys and indexes.
+// one does: tables, columns, checks, keys and indexes; and every value it
+// held.
 func TestMigratedEqualsFresh(t *testing.T) {
 	fresh := schemaOf(t, openTest(t).sql)
 
@@ -436,6 +439,16 @@ func TestMigratedEqualsFresh(t *testing.T) {
 			// The old schema is outside sqlc, which knows only today's.
 			_, err = raw.ExecContext(t.Context(), seedSQL)
 			require.NoError(t, err)
+
+			for _, stmt := range laterSQL {
+				if _, err := raw.ExecContext(t.Context(), stmt); err != nil && !strings.Contains(err.Error(), "no such") {
+					require.NoError(t, err, stmt)
+				}
+			}
+
+			require.Empty(t, unseeded(t, raw), "give each column a value other than its default in seedSQL or laterSQL, so a rule that drops it fails here")
+
+			seeded := rowsOf(t, raw)
 			require.NoError(t, raw.Close())
 
 			d, err := Open(t.Context(), path)
@@ -446,7 +459,7 @@ func TestMigratedEqualsFresh(t *testing.T) {
 				t.Errorf("migrated schema differs from a fresh one (-fresh +migrated):\n%s", diff)
 			}
 
-			if diff := cmp.Diff(seeded, rowsOf(t, d)); diff != "" {
+			if diff := cmp.Diff(seeded, kept(seeded, rowsOf(t, d.sql))); diff != "" {
 				t.Errorf("migration changed rows (-seeded +migrated):\n%s", diff)
 			}
 
@@ -468,11 +481,14 @@ func TestMigratedEqualsFresh(t *testing.T) {
 }
 
 // seedSQL is rows linked as the site links them, in the columns every
-// schema in testdata has; a migration must carry each across.
+// schema in testdata has, each column off its default in some row; a
+// migration must carry each across.
 const seedSQL = `
-INSERT INTO events (id, year, slug, title, start_date, status, published_at, created_at, updated_at) VALUES
-    (7, 2026, 'julemarked', 'Julemarked', '2026-11-14', 'published', 100, 50, 100),
-    (9, NULL, '', '', '', 'draft', NULL, 60, 61);
+INSERT INTO events (id, year, slug, title, summary, body_md, start_date, start_time, end_date, end_time,
+        price_text, ticket_url, show_in_menu, menu_label, status, cancelled, published_at, created_at, updated_at) VALUES
+    (7, 2026, 'julemarked', 'Julemarked', 'Jul på gården', 'Boder og **gløgg**', '2026-11-14', '11:00', '2026-11-15', '16:00',
+        'Gratis inngang', 'https://fabnite.example/jul', 1, 'Jul', 'published', 1, 100, 50, 100),
+    (9, NULL, '', '', '', '', '', '', '', '', '', '', 0, '', 'draft', 0, NULL, 60, 61);
 INSERT INTO event_dates (event_id, date) VALUES (7, '2026-11-21');
 INSERT INTO photographers (id, name, name_key, url) VALUES (3, 'Ola', 'ola', 'https://ola.example');
 INSERT INTO photos (id, sha256, mime, width, height, alt, photographer_id, created_at, updated_at) VALUES
@@ -482,67 +498,124 @@ INSERT INTO photo_crops (photo_id, kind, x, y, w, h) VALUES (12, 'card', 1, 2, 2
 INSERT INTO event_photos (event_id, photo_id, role, position) VALUES (7, 12, 'main', 0), (7, 13, 'extra', 1);
 INSERT INTO gallery_photos (photo_id, position, updated_at) VALUES (13, 0, 30);`
 
-type tableRows struct {
-	Events        []dbsqlc.Event
-	Dates         []dbsqlc.EventDate
-	Photographers []dbsqlc.Photographer
-	Photos        []dbsqlc.Photo
-	Crops         []dbsqlc.PhotoCrop
-	EventPhotos   []dbsqlc.EventPhoto
-	Gallery       []int64
+// laterSQL fills what later schemas added; on a schema without the table
+// or column, a statement is skipped.
+var laterSQL = []string{
+	`INSERT INTO settings (name, value) VALUES ('indexnow_key', 'abc')`,
+	`UPDATE events SET slug_from_title = 1 WHERE id = 9`,
+	`UPDATE photos SET caption = 'Låven i snø' WHERE id = 12`,
 }
 
-// seeded is seedSQL as today's schema holds it, new columns at their defaults.
-var seeded = tableRows{
-	Events: []dbsqlc.Event{
-		{
-			ID: 7, Year: sql.NullInt64{Int64: 2026, Valid: true}, Slug: "julemarked", Title: "Julemarked",
-			StartDate: "2026-11-14", Status: "published", PublishedAt: sql.NullInt64{Int64: 100, Valid: true},
-			CreatedAt: 50, UpdatedAt: 100, Version: 1,
-		},
-		{ID: 9, CreatedAt: 60, UpdatedAt: 61, Status: "draft", Version: 1},
-	},
-	Dates:         []dbsqlc.EventDate{{EventID: 7, Date: "2026-11-21"}},
-	Photographers: []dbsqlc.Photographer{{ID: 3, Name: "Ola", NameKey: "ola", Url: "https://ola.example"}},
-	Photos: []dbsqlc.Photo{
-		{
-			ID: 12, Sha256: strings.Repeat("1", 64), Mime: "image/jpeg", Width: 4000, Height: 3000, Alt: "Låven",
-			PhotographerID: sql.NullInt64{Int64: 3, Valid: true}, CreatedAt: 10, UpdatedAt: 20, Version: 1,
-		},
-		{ID: 13, Sha256: strings.Repeat("2", 64), Mime: "image/png", Width: 800, Height: 600, CreatedAt: 11, UpdatedAt: 21, Version: 1},
-	},
-	Crops: []dbsqlc.PhotoCrop{{PhotoID: 12, Kind: "card", X: 1, Y: 2, W: 2400, H: 3000}},
-	EventPhotos: []dbsqlc.EventPhoto{
-		{EventID: 7, PhotoID: 12, Role: "main", Position: 0},
-		{EventID: 7, PhotoID: 13, Role: "extra", Position: 1},
-	},
-	Gallery: []int64{13},
-}
-
-func rowsOf(t *testing.T, d *DB) tableRows {
+// columns maps each of the database's own tables to its columns' defaults,
+// as SQL. The schema catalog is outside sqlc; raw SQL in a test is the
+// exception, and so are the old schemas sqlc does not know.
+func columns(t *testing.T, db *sql.DB) map[string]map[string]string {
 	t.Helper()
 
-	ctx, q := t.Context(), d.Queries()
+	rows, err := db.QueryContext(t.Context(), `SELECT m.name, p.name, coalesce(p.dflt_value, 'NULL')
+FROM sqlite_schema AS m, pragma_table_info(m.name) AS p
+WHERE m.type = 'table' AND m.name NOT LIKE '\_%' ESCAPE '\' AND m.name NOT LIKE 'sqlite\_%' ESCAPE '\'`)
+	require.NoError(t, err)
+	defer rows.Close()
 
-	var (
-		out tableRows
-		err error
-	)
+	out := map[string]map[string]string{}
+	for rows.Next() {
+		var table, col, dflt string
+		require.NoError(t, rows.Scan(&table, &col, &dflt))
 
-	out.Events, err = q.ListEvents(ctx)
-	require.NoError(t, err)
-	out.Dates, err = q.ListEventDates(ctx, []int64{7, 9})
-	require.NoError(t, err)
-	out.Photographers, err = q.ListPhotographers(ctx)
-	require.NoError(t, err)
-	out.Photos, err = q.ListPhotos(ctx)
-	require.NoError(t, err)
-	out.Crops, err = q.ListAllPhotoCrops(ctx)
-	require.NoError(t, err)
-	out.EventPhotos, err = q.ListEventPhotos(ctx, []int64{7, 9})
-	require.NoError(t, err)
-	out.Gallery, err = q.ListGalleryPhotoIDs(ctx)
-	require.NoError(t, err)
+		if out[table] == nil {
+			out[table] = map[string]string{}
+		}
+
+		out[table][col] = dflt
+	}
+	require.NoError(t, rows.Err())
+
+	return out
+}
+
+// rowsOf is every row of every table, a row as column → value, rows in a
+// fixed order.
+func rowsOf(t *testing.T, db *sql.DB) map[string][]map[string]any {
+	t.Helper()
+
+	out := map[string][]map[string]any{}
+
+	for table, defaults := range columns(t, db) {
+		cols := slices.Sorted(maps.Keys(defaults))
+		out[table] = []map[string]any{}
+
+		func() {
+			rows, err := db.QueryContext(t.Context(), `SELECT "`+strings.Join(cols, `", "`)+`" FROM "`+table+`"`)
+			require.NoError(t, err)
+			defer rows.Close()
+
+			for rows.Next() {
+				vals := make([]any, len(cols))
+				ptrs := make([]any, len(cols))
+				for i := range vals {
+					ptrs[i] = &vals[i]
+				}
+
+				require.NoError(t, rows.Scan(ptrs...))
+
+				row := map[string]any{}
+				for i, c := range cols {
+					row[c] = vals[i]
+				}
+
+				out[table] = append(out[table], row)
+			}
+			require.NoError(t, rows.Err())
+		}()
+
+		slices.SortFunc(out[table], func(a, b map[string]any) int { return strings.Compare(fmt.Sprint(a), fmt.Sprint(b)) })
+	}
+
+	return out
+}
+
+// kept is got's rows in the tables and columns of want: what a migration
+// had to carry across, without what it added.
+func kept(want, got map[string][]map[string]any) map[string][]map[string]any {
+	out := map[string][]map[string]any{}
+
+	for table, rows := range want {
+		out[table] = []map[string]any{}
+
+		for _, row := range got[table] {
+			r := map[string]any{}
+			for c := range rows[0] {
+				r[c] = row[c]
+			}
+
+			out[table] = append(out[table], r)
+		}
+
+		slices.SortFunc(out[table], func(a, b map[string]any) int { return strings.Compare(fmt.Sprint(a), fmt.Sprint(b)) })
+	}
+
+	return out
+}
+
+// unseeded names each column that holds its default in every row: a rule
+// that dropped it would go unseen.
+func unseeded(t *testing.T, db *sql.DB) []string {
+	t.Helper()
+
+	var out []string
+
+	for table, defaults := range columns(t, db) {
+		for col, dflt := range defaults {
+			var n int
+			require.NoError(t, db.QueryRowContext(t.Context(),
+				`SELECT count(*) FROM "`+table+`" WHERE "`+col+`" IS NOT `+dflt).Scan(&n))
+
+			if n == 0 {
+				out = append(out, table+"."+col)
+			}
+		}
+	}
 
 	return out
 }
