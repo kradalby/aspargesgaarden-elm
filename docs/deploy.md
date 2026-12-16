@@ -701,12 +701,23 @@ variable picks the scrape job, `Site` the HTTPS probe.
 
 On the owner's word, once the beta has been used for real:
 
-1. **[you]** This repository: merge `asparges` into `main` (a fast-forward)
-   and push. That also replaces the workflow that deploys the old site to
-   GitHub Pages; the old site keeps being served from `gh-pages` until DNS
-   moves.
-2. **[PR]** `dotfiles`: point the `asparges` input at `main`
-   (`github:kradalby/aspargesgaarden-elm`) and `tack update asparges`,
+1. **[you]** This repository: bring `main`'s own commits into `asparges`
+   first (`main` removed the Hestia cache GC workflow, which `asparges`
+   still has; keep it removed), then fast-forward `main` and push. That
+   also replaces the workflow that deploys the old site to GitHub Pages;
+   the old site keeps being served from `gh-pages` until DNS moves.
+
+   ```bash
+   git fetch origin
+   git switch asparges && git merge origin/main
+   git ls-files .github/workflows   # no gc.yml
+   git merge-base --is-ancestor origin/main asparges   # exits 0
+   git switch main && git merge --ff-only asparges
+   git push origin main asparges
+   ```
+
+2. **[PR]** `dotfiles`: point the `asparges` pin in `.tack/pins.toml` at
+   `main` (`kra:aspargesgaarden-elm`) and `tack update asparges`,
    so the `asparges` branch can go. Set
    `baseURL = "https://aspargesgaarden.no"`, `hostname = "asparges"`,
    `noindex = false`, and `umamiSiteId` to the site's id on
