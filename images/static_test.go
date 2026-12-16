@@ -30,9 +30,24 @@ func TestBuildStaticSparesMasters(t *testing.T) {
 	require.NoError(t, os.Mkdir(src, dirPerm))
 	copyFixture(t, "upright.jpg", filepath.Join(src, "forside.jpg"))
 
-	for _, o := range []string{src, out} {
-		_, err := BuildStatic(context.Background(), src, o, "/static/photos/")
-		require.ErrorContains(t, err, "inside the output")
+	// The same places through links: the output, a folder above it, or the
+	// masters themselves.
+	links := t.TempDir()
+	outLink, srcLink, upLink := filepath.Join(links, "out"), filepath.Join(links, "masters"), filepath.Join(links, "up")
+	require.NoError(t, os.Symlink(out, outLink))
+	require.NoError(t, os.Symlink(src, srcLink))
+	require.NoError(t, os.Symlink(filepath.Dir(out), upLink))
+
+	for _, tt := range [][2]string{
+		{src, src},
+		{src, out},
+		{src, outLink},
+		{srcLink, out},
+		{filepath.Join(outLink, "masters"), out},
+		{src, upLink},
+	} {
+		_, err := BuildStatic(context.Background(), tt[0], tt[1], "/static/photos/")
+		require.ErrorContains(t, err, "inside the output", "%v", tt)
 		require.FileExists(t, filepath.Join(src, "forside.jpg"))
 	}
 }
