@@ -46,6 +46,9 @@ type BookingData struct {
 // BookingCalendarProps configures BookingCalendar.
 type BookingCalendarProps struct {
 	Phone, Tel string
+	// Read is when the bookings were read, "10. november 2026 kl. 10.00":
+	// a page kept open without script says how old its days are.
+	Read string
 	// Range names the months shown, "November 2026 – januar 2027".
 	Range  string
 	Months []BookingMonth
@@ -95,7 +98,7 @@ func BookingCalendar(p BookingCalendarProps) elem.Node {
 	return elem.Section(attrs.Props{attrs.ID: "kalender", "aria-labelledby": "kalender-tittel", attrs.Class: "max-w-5xl px-2 pt-12 pb-16 md:px-0"},
 		elem.H2(attrs.Props{attrs.ID: "kalender-tittel", attrs.Class: "pb-2 font-display text-4xl text-tre"}, elem.Text("Ledige datoer")),
 		elem.P(attrs.Props{attrs.Class: "pb-6 max-w-2xl text-lg text-sort"},
-			elem.Text("Kalenderen viser dagene gården er leid ut.")),
+			elem.Text("Kalenderen viser dagene gården er leid ut, sist oppdatert "+p.Read+".")),
 		elem.Div(attrs.Props{calendarAttr: string(data)},
 			// The app puts its date question here; without it, the box
 			// says how to ask.

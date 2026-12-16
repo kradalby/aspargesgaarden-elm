@@ -61,9 +61,12 @@ func calendar(c booking.Calendar) elem.Node {
 		taken[i] = d.String()
 	}
 
+	read := c.Read.In(site.Oslo)
+
 	return ui.BookingCalendar(ui.BookingCalendarProps{
 		Phone:  seo.Venue.Phone,
 		Tel:    "tel:" + seo.Venue.PhoneE164,
+		Read:   site.NorwegianDate(site.DateOf(read)) + " kl. " + read.Format("15.04"),
 		Range:  booking.MonthRange(first, first.MonthStart(shownMonths-1)),
 		Months: months,
 		Edge:   "Kalenderen går til " + site.MonthName(c.Last.Month) + fmt.Sprintf(" %d. Spør oss om datoer etter det.", c.Last.Year),

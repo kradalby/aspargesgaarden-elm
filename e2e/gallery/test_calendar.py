@@ -86,6 +86,8 @@ def test_without_javascript(browser):
     text = page.locator("#kalender details").text_content()
     assert "13.–15. november" in text and "Opptatt" in text and "Ledig lørdag og søndag" not in text
     assert "Kalenderen går til september 2028." in page.locator("#kalender").inner_text()
+    # A tab kept open says how old its days are.
+    assert "sist oppdatert 10. november 2026 kl. " in page.locator("#kalender").inner_text()
     assert page.locator("iframe").count() == 0
     ctx.close()
 

@@ -16,6 +16,7 @@ var testMonth = BookingMonth{Name: "November 2026", Weeks: [][7]BookingDay{
 func TestBookingCalendar(t *testing.T) {
 	cal := BookingCalendar(BookingCalendarProps{
 		Phone: "+47 90 91 98 12", Tel: "tel:+4790919812",
+		Read:   "3. november 2026 kl. 12.05",
 		Range:  "November 2026",
 		Months: []BookingMonth{testMonth},
 		Edge:   "Kalenderen går til september 2028. Spør oss om datoer etter det.",
