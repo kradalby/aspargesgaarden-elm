@@ -843,8 +843,11 @@ test("gallery: several uploads, order, alt text, and a photo in use", async ({
   ).toBeVisible();
   await dlg.getByRole("button", { name: "Ta ut av galleriet" }).click();
   await expect(page.getByText("Bilde 2 av 2")).toBeVisible();
+  // The card goes at once; the order is stored a moment later.
+  await expect
+    .poll(async () => (await publicText(request, "/galleri")).text)
+    .not.toContain("Kursholder ved kjøkkenbenken");
   const galleri = (await publicText(request, "/galleri")).text;
-  expect(galleri).not.toContain("Kursholder ved kjøkkenbenken");
   expect(galleri.indexOf("Boder med julepynt")).toBeLessThan(
     galleri.indexOf("Hagen i juni"),
   );
