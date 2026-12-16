@@ -761,6 +761,8 @@ litestream and the backups.
      while read -r f; do
        if [ -e $f ]; then mkdir -p $a/stray/${f%/*}; mv -vT $f $a/stray/$f; fi
      done < $a/stray.list
+     rm -rf $a/originals-kept
+     cp -al originals $a/originals-kept
      chown -R asparges:asparges /var/lib/asparges
      chmod 0660 asparges.db
      touch $a/installed
@@ -769,7 +771,16 @@ litestream and the backups.
 
    A database more than a week old: the start deletes the photos it holds
    unused for a week, with their files, though the days lost may have used
-   them. To keep them, `cp -a /var/lib/asparges/originals $a/` first.
+   them. Step 4 kept every original the start sees in `$a/originals-kept`,
+   as hard links (no room taken until the start deletes one): upload one
+   from there to bring it back.
+
+   Start the service, and the rest only once it answers on its loopback
+   listener: an older release refuses a newer database and restarts every
+   30 seconds, and nothing should replicate or back up meanwhile. Its answer
+   means it has the database open, so the first snapshot, run as root, finds
+   the `-wal` and `-shm` the service made; a root-owned pair would keep the
+   service from writing.
 
    ```bash
    ( set -euo pipefail; trap 'echo "stopped at: $BASH_COMMAND" >&2' ERR
