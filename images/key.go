@@ -114,6 +114,11 @@ func hasFile(dir string) (bool, error) {
 	return found, err
 }
 
+// HasOriginals reports whether root holds an uploaded photo.
+func HasOriginals(root string) (bool, error) {
+	return hasFile(filepath.Join(root, "originals"))
+}
+
 // makeKey writes a key in full beside path, then moves it there: a crash
 // leaves no half key. The caller holds the data directory (Claim), so no
 // other start makes one meanwhile.

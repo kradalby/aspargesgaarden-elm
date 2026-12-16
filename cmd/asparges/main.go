@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/url"
 	"os"
@@ -369,9 +370,9 @@ func sweepOnce(ctx context.Context, log *slog.Logger, store *site.Store, srv *se
 }
 
 // openData claims the state directory (images.Claim), reads its image key,
-// then opens the database in it, creating all three. A key refused stops
-// the start before the database is migrated. The caller closes the claim
-// last.
+// then opens the database in it, creating all three. A key refused, or
+// photos without a database, stop the start before the database is made or
+// migrated. The caller closes the claim last.
 func openData(ctx context.Context, log *slog.Logger, dataDir string) (*db.DB, images.Key, io.Closer, error) {
 	// The unit's StateDirectoryMode; group access is for litestream.
 	if err := os.MkdirAll(dataDir, 0o770); err != nil { //nolint:gosec // see above
@@ -380,6 +381,11 @@ func openData(ctx context.Context, log *slog.Logger, dataDir string) (*db.DB, im
 
 	lock, err := images.Claim(dataDir)
 	if err != nil {
+		return nil, "", nil, err
+	}
+
+	if err := dbBesidePhotos(dataDir); err != nil {
+		_ = lock.Close()
 		return nil, "", nil, err
 	}
 
@@ -396,6 +402,29 @@ func openData(ctx context.Context, log *slog.Logger, dataDir string) (*db.DB, im
 	}
 
 	return d, key, lock, nil
+}
+
+// dbBesidePhotos refuses a data directory with photos and no database: it
+// was lost, and an empty one made here would be what litestream replicates
+// and restores from then on.
+func dbBesidePhotos(dataDir string) error {
+	path := filepath.Join(dataDir, "asparges.db")
+
+	_, err := os.Lstat(path)
+	if !errors.Is(err, fs.ErrNotExist) {
+		return nil //nolint:nilerr // anything there is openDB's to judge
+	}
+
+	photos, err := images.HasOriginals(dataDir)
+	if err != nil {
+		return fmt.Errorf("looking for photos: %w", err)
+	}
+
+	if photos {
+		return fmt.Errorf("database %s is missing beside photos in originals/: restore it (docs/deploy.md, Backups and restore), or move originals/ aside to start an empty site", path)
+	}
+
+	return nil
 }
 
 func openDB(ctx context.Context, dataDir string) (*db.DB, error) {

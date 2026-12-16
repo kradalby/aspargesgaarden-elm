@@ -127,7 +127,8 @@ restore needs only the database, `originals/` and `image.key`: at start
 a time; until a size is built, its picture is missing on the page. Without
 `image.key`, `serve` refuses to start beside built sizes; with `variants/`
 removed too, every photo gets new addresses, and links to the old ones stop
-working.
+working. Without `asparges.db`, `serve` refuses to start beside
+`originals/`: the database was lost, and an empty one would be replicated.
 
 Old addresses (`/events`, `/christmas/2026`, `/gallery`, …) redirect to the
 Norwegian ones; a table test in `server/` covers every row.

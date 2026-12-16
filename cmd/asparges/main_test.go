@@ -615,6 +615,28 @@ func TestOpenDataRefusesASecondProcess(t *testing.T) {
 	require.NoError(t, lock.Close())
 }
 
+// Photos with no database beside them are a lost database, not a first
+// start: no empty one is made for litestream to replicate, and no key.
+func TestOpenDataRefusesPhotosWithoutADatabase(t *testing.T) {
+	dir := t.TempDir()
+	orig := filepath.Join(dir, "originals", "ab", strings.Repeat("ab", 32)+".jpg")
+	require.NoError(t, os.MkdirAll(filepath.Dir(orig), 0o750))
+	require.NoError(t, os.WriteFile(orig, []byte("x"), 0o600))
+
+	_, _, _, err := openData(t.Context(), slog.New(slog.DiscardHandler), dir) //nolint:dogsled // a refusal returns nothing else
+	require.ErrorContains(t, err, "missing beside photos")
+	require.NoFileExists(t, filepath.Join(dir, "asparges.db"))
+	require.NoFileExists(t, filepath.Join(dir, images.KeyFile))
+
+	// An empty originals/ is no photo: the start goes on.
+	require.NoError(t, os.RemoveAll(filepath.Dir(orig)))
+
+	d, _, lock, err := openData(t.Context(), slog.New(slog.DiscardHandler), dir)
+	require.NoError(t, err)
+	require.NoError(t, d.Close())
+	require.NoError(t, lock.Close())
+}
+
 // A key refused stops the start before it opens the database, so an
 // upgrade that would migrate it leaves it for the release before.
 func TestOpenDataRefusesABadKeyFirst(t *testing.T) {
