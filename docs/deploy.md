@@ -389,8 +389,9 @@ ssh root@core-oracldn 'id asparges; ls -d /var/lib/asparges'   # both missing; o
 
 ```bash
 rsync -a --chown=root:root --chmod=D2770,F0660 \
-  --exclude '/asparges.db*' --exclude 'tmp/' --exclude 'tsnet/' --exclude README.md \
+  --exclude '/asparges.db*' --exclude '/image.key' --exclude 'tmp/' --exclude 'tsnet/' --exclude README.md \
   $S/ root@core-oracldn:/var/lib/asparges/
+rsync -a --chown=root:root --chmod=F0600 $S/image.key root@core-oracldn:/var/lib/asparges/
 rsync -a --chown=root:root --chmod=F0660 $T/asparges.db root@core-oracldn:/var/lib/asparges/
 ssh root@core-oracldn 'find /var/lib/asparges -type f | wc -l'
 find $S -type f ! -name '*-wal' ! -name '*-shm' ! -name README.md ! -path "$S/tmp/*" ! -path "$S/tsnet/*" | wc -l
@@ -560,9 +561,14 @@ least of all.
    - The files are lost too: everything from one restic snapshot
      (`restic-tjoda`, `restic-ldn` or `restic-jotta`), the database from the
      newest `sqlite-backup` archive in it. The litestream copy is newer than
-     the snapshot and names photos whose originals are in no backup.
+     the snapshot and names photos whose originals are in no backup. What is
+     left of the files goes aside first, so the snapshot is not laid over
+     newer ones.
 
      ```bash
+     for f in originals variants image.key; do
+       if [ -e /var/lib/asparges/$f ]; then mv /var/lib/asparges/$f /root/asparges-old/; fi
+     done
      restic-tjoda snapshots --path /var/lib/asparges
      restic-tjoda restore <id> --target /root/asparges-restore \
        --include /var/lib/asparges/originals --include /var/lib/asparges/variants \
@@ -589,6 +595,24 @@ least of all.
    older database or the files of a later snapshot, and check again. A photo
    whose original is in no backup is lost: start, delete it in the admin,
    and upload it again if a copy exists.
+
+   Files of photos the database does not name (uploaded after it, or kept
+   from a later snapshot) are never removed by the service, and their sizes
+   are still served at their addresses. Move them aside:
+
+   ```bash
+   cd /var/lib/asparges
+   nix shell nixpkgs#sqlite -c sqlite3 -readonly -noheader asparges.db 'SELECT sha256 FROM photos' > /root/asparges-known
+   wc -l < /root/asparges-known   # the database's photos; at 0, stop
+   for f in originals/*/* variants/*/*/*; do
+     sha=$(basename "${f%.*}")
+     grep -qx "$sha" /root/asparges-known || mv "$f" /root/asparges-old/
+   done
+   ```
+
+   Sizes that may be damaged (an unsure disk or backup) are built again at
+   start once `variants/` is removed; `image.key` stays, and so do the
+   addresses.
 
 4. Ownership and mode, then start. Files a root shell made are root's and
    `0644`; litestream, in the group, needs `0660` to replicate. The service
