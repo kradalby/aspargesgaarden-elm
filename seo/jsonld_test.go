@@ -284,6 +284,33 @@ func TestOffer(t *testing.T) {
 		{price: "Ca. 400,-", want: &Offer{Type: "Offer", Description: "Ca. 400,-"}},
 		{price: "Se billettsiden", want: &Offer{Type: "Offer", Description: "Se billettsiden"}},
 		{price: "250", want: &Offer{Type: "Offer", Description: "250"}},
+		// Another price than the entry's, or a bound: the words alone.
+		{price: "Fri inngang. Parkering 50 kr.", want: &Offer{Type: "Offer", Description: "Fri inngang. Parkering 50 kr."}},
+		{price: "250 kr i rabatt ved tidlig bestilling", want: &Offer{Type: "Offer", Description: "250 kr i rabatt ved tidlig bestilling"}},
+		{price: "Under 250 kr", want: &Offer{Type: "Offer", Description: "Under 250 kr"}},
+		{price: "Maks 250 kr", want: &Offer{Type: "Offer", Description: "Maks 250 kr"}},
+		{price: "Barn 100 kr", want: &Offer{Type: "Offer", Description: "Barn 100 kr"}},
+		{price: "Student 150 kr", want: &Offer{Type: "Offer", Description: "Student 150 kr"}},
+		{price: "250 kr pr. barn", want: &Offer{Type: "Offer", Description: "250 kr pr. barn"}},
+		{price: "250 kr + avgift", want: &Offer{Type: "Offer", Description: "250 kr + avgift"}},
+		{price: "Frivillig bidrag 50 kr", want: &Offer{Type: "Offer", Description: "Frivillig bidrag 50 kr"}},
+		{price: "250,- (barn gratis)", want: &Offer{Type: "Offer", Description: "250,- (barn gratis)"}},
+		{price: "250,- (honnør 200,-)", want: &Offer{Type: "Offer", Description: "250,- (honnør 200,-)"}},
+		{price: "Arrangementet er gratis, men du må melde deg på", want: &Offer{Type: "Offer", Description: "Arrangementet er gratis, men du må melde deg på"}},
+		// The forms an amount comes in, as the old site wrote them.
+		{price: "Billettpris 599,-", want: &Offer{Type: "Offer", Price: "599", PriceCurrency: "NOK", Description: "Billettpris 599,-"}},
+		{price: "Billettpris: 695,-", want: &Offer{Type: "Offer", Price: "695", PriceCurrency: "NOK", Description: "Billettpris: 695,-"}},
+		{price: "pris: 370,-", want: &Offer{Type: "Offer", Price: "370", PriceCurrency: "NOK", Description: "pris: 370,-"}},
+		{price: "Pris: 250,-", want: &Offer{Type: "Offer", Price: "250", PriceCurrency: "NOK", Description: "Pris: 250,-"}},
+		{price: "kr 899,- per person", want: &Offer{Type: "Offer", Price: "899", PriceCurrency: "NOK", Description: "kr 899,- per person"}},
+		{
+			price: "Pris: 100,- per person (billetten gir også mulighet til å vinne fine premier!)",
+			want:  &Offer{Type: "Offer", Price: "100", PriceCurrency: "NOK", Description: "Pris: 100,- per person (billetten gir også mulighet til å vinne fine premier!)"},
+		},
+		{price: "250kr", want: &Offer{Type: "Offer", Price: "250", PriceCurrency: "NOK", Description: "250kr"}},
+		{price: "kr250", want: &Offer{Type: "Offer", Price: "250", PriceCurrency: "NOK", Description: "kr250"}},
+		{price: "250 kroner", want: &Offer{Type: "Offer", Price: "250", PriceCurrency: "NOK", Description: "250 kroner"}},
+		{price: "NOK 1.250", want: &Offer{Type: "Offer", Price: "1250", PriceCurrency: "NOK", Description: "NOK 1.250"}},
 	}
 
 	for _, tt := range tests {

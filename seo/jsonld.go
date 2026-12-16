@@ -256,39 +256,41 @@ func eventImages(baseURL string, e site.Event) []string {
 }
 
 var (
-	// amountRE is a whole number of kroner, with thousands spaced or dotted.
-	amountRE = regexp.MustCompile(`\d+(?:[ .]\d{3})*`)
-	// currencyRE marks a number as money: "kr", "NOK" or the trailing ",-".
-	currencyRE = regexp.MustCompile(`(?i)\bkr\b|\bnok\b|\d,-`)
-	// doubtRE is a free part, or a word that makes the one number not
-	// what everyone pays to get in.
-	doubtRE = regexp.MustCompile(`(?i)\b(?:gratis|fra|depositum|ca|cirka|minst|opptil)\b`)
+	// priceRE is the whole text a price: a label, one amount of kroner
+	// (thousands spaced or dotted) with its currency, per person, a note in
+	// brackets with no number in it. Nothing else may stand beside the
+	// amount: "Parkering 50 kr", "Barn 100,-" or "Fra 250 kr" are another
+	// price than the entry's, or none.
+	priceRE = regexp.MustCompile(`(?i)^\s*(?:(?:billett|inngangs)?pris|inngang|entré|billett)?\s*:?\s*` +
+		`(?:(?:kr\.?|nok)\s*(\d+(?:[ .]\d{3})*)(?:,-)?|(\d+(?:[ .]\d{3})*)\s*(?:,-|kr\.?|kroner|nok)(?:\s*,-)?)` +
+		`(?:\s*(?:per|pr\.?|/)\s*(?:person|pers\.?))?` +
+		`\s*(\([^()\d]*\))?\s*[.!]?\s*$`)
+	// noteDoubtRE in a note makes the amount not what everyone pays.
+	noteDoubtRE = regexp.MustCompile(`(?i)gratis|\bfri\b|barn|voksn|student|honnør|pensjonist|medlem|rabatt|halv|tillegg|avgift|depositum|\bfra\b`)
 	// allFreeRE is the whole text saying everyone gets in free; a group
 	// named ("barn gratis") leaves the rest unknown.
 	allFreeRE = regexp.MustCompile(`(?i)^\s*(?:(?:gratis|fri) (?:inngang|adgang|entré)|(?:inngang|adgang|entré)(?: er)? (?:gratis|fri)|gratis)(?: for alle)?\s*[.!]?\s*$`)
 )
 
 // offer is the event's Offer, if the page shows a price or a ticket link.
-// The price text is free-form Norwegian, so it is parsed only when there is
-// no doubt: "Gratis inngang" is free; "Kr 1650,- (inkluderer lunsj)" is 1650
-// kroner. Anything with more than one number ("Voksne 250,-, barn 100,-",
-// "690,- inkl. 1 glass"), a free part ("250,-, barn gratis", "Barn
-// gratis") or a word of doubt ("Fra 250 kr", "250 kr i depositum") has its
-// text as the description and no price.
+// The price text is free-form Norwegian, so it gives a price only in the
+// forms priceRE knows: "Gratis inngang" is free; "Pris: Kr 1650,-
+// (inkluderer lunsj)" is 1650 kroner. Any other text is the description
+// alone: a wrong price in a search result is worse than none.
 func offer(priceText, ticketURL string) (*Offer, bool) {
 	if priceText == "" && ticketURL == "" {
 		return nil, false
 	}
 
 	o := &Offer{Type: "Offer", URL: ticketURL, Description: priceText}
-	amounts := amountRE.FindAllString(priceText, -1)
 
-	switch {
-	case allFreeRE.MatchString(priceText):
+	if allFreeRE.MatchString(priceText) {
 		o.Price, o.PriceCurrency = "0", "NOK"
 		return o, true
-	case len(amounts) == 1 && currencyRE.MatchString(priceText) && !doubtRE.MatchString(priceText):
-		o.Price, o.PriceCurrency = strings.NewReplacer(" ", "", ".", "").Replace(amounts[0]), "NOK"
+	}
+
+	if m := priceRE.FindStringSubmatch(priceText); m != nil && !noteDoubtRE.MatchString(m[3]) {
+		o.Price, o.PriceCurrency = strings.NewReplacer(" ", "", ".", "").Replace(m[1]+m[2]), "NOK"
 	}
 
 	return o, false
