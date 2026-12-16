@@ -775,6 +775,7 @@ litestream and the backups.
        if [ -e $f ]; then mkdir -p $a/stray/${f%/*}; mv -vT $f $a/stray/$f; fi
      done < $a/stray.list
      rm -rf $a/originals-kept
+     mkdir -p originals   # none with every original lost
      cp -al originals $a/originals-kept
      chown -R asparges:asparges /var/lib/asparges
      chmod 0660 asparges.db
