@@ -128,7 +128,11 @@ func (s *Server) indexable(ctx context.Context) (seo.Pages, error) {
 		return seo.Pages{}, err
 	}
 
-	var latest time.Time
+	latest, err := s.cfg.Store.EventListChangedAt(ctx)
+	if err != nil {
+		return seo.Pages{}, err
+	}
+
 	for _, e := range events {
 		latest = later(latest, lastMod(e))
 	}

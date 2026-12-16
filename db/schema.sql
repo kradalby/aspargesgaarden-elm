@@ -155,7 +155,7 @@ CREATE TABLE gallery_photos (
     updated_at INTEGER NOT NULL
 );
 
--- settings holds values the service makes once and then keeps, such as the
+-- settings holds values the service keeps between starts, such as the
 -- IndexNow key search engines check the site's pings against.
 CREATE TABLE settings (
     name  TEXT PRIMARY KEY,

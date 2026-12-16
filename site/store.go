@@ -231,6 +231,12 @@ func (s *Store) DeleteEvent(ctx context.Context, id, seen int64) error {
 			return fmt.Errorf("event %d is at version %d, editor has %d: %w", id, row.Version, seen, ErrStale)
 		}
 
+		if Status(row.Status) == Published {
+			if err := listChanged(ctx, q, s.now()); err != nil {
+				return err
+			}
+		}
+
 		photoIDs, err := q.ListEventPhotoIDs(ctx, id)
 		if err != nil {
 			return fmt.Errorf("photos of event %d: %w", id, err)
@@ -286,6 +292,12 @@ func (s *Store) modify(ctx context.Context, id int64, seen int64, change func(Ev
 		next.ID, next.CreatedAt, next.UpdatedAt = prev.ID, prev.CreatedAt, s.now()
 		if err := q.UpdateEvent(ctx, updateParams(next)); err != nil {
 			return Event{}, eventWriteErr(err, next)
+		}
+
+		if prev.Status == Published && next.Status != Published {
+			if err := listChanged(ctx, q, next.UpdatedAt); err != nil {
+				return Event{}, err
+			}
 		}
 
 		if err := writeEventChildren(ctx, q, id, next); err != nil {

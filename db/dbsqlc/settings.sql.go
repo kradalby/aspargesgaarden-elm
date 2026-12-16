@@ -35,3 +35,18 @@ func (q *Queries) InsertSettingIfMissing(ctx context.Context, arg InsertSettingI
 	_, err := q.db.ExecContext(ctx, insertSettingIfMissing, arg.Name, arg.Value)
 	return err
 }
+
+const setSetting = `-- name: SetSetting :exec
+INSERT INTO settings (name, value) VALUES (?, ?)
+ON CONFLICT (name) DO UPDATE SET value = excluded.value
+`
+
+type SetSettingParams struct {
+	Name  string `db:"name"`
+	Value string `db:"value"`
+}
+
+func (q *Queries) SetSetting(ctx context.Context, arg SetSettingParams) error {
+	_, err := q.db.ExecContext(ctx, setSetting, arg.Name, arg.Value)
+	return err
+}

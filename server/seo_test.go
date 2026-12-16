@@ -94,6 +94,40 @@ func TestSitemapLastmodFollowsEdits(t *testing.T) {
 	}
 }
 
+// An event leaving the list moves the list's lastmod, though every event
+// left on it is older.
+func TestSitemapLastmodFollowsRemovals(t *testing.T) {
+	f := withMarkets(t)
+	ctx := t.Context()
+
+	listMod := func() string {
+		f.srv.Changed()
+
+		for _, u := range f.sitemap(t).URLs {
+			if strings.HasSuffix(u.Loc, "/arrangementer") {
+				return u.LastMod
+			}
+		}
+
+		return ""
+	}
+
+	old, err := f.store.PublishedEvent(ctx, 2025, "julemarked")
+	require.NoError(t, err)
+
+	f.clock.set(oslo("2026-11-11 09:15"))
+	hidden, err := f.store.Unpublish(ctx, old.ID, old.Version)
+	require.NoError(t, err)
+	require.Equal(t, "2026-11-11T08:15:00Z", listMod())
+
+	pub, err := f.store.Publish(ctx, hidden.ID, hidden.Version)
+	require.NoError(t, err)
+
+	f.clock.set(oslo("2026-11-12 09:15"))
+	require.NoError(t, f.store.DeleteEvent(ctx, pub.ID, pub.Version))
+	require.Equal(t, "2026-11-12T08:15:00Z", listMod())
+}
+
 func TestRobots(t *testing.T) {
 	rec := withMarkets(t).get(t, "/robots.txt")
 
