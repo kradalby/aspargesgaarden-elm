@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"math/rand/v2"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -12,9 +13,11 @@ import (
 )
 
 // The rule over random bookings near a DST change, each a week's window
-// with bookings reaching past both its ends.
+// with bookings reaching past both its ends, against the rule worked out
+// the slow way. The seed is new each run; a failure names it.
 func TestTakenProperties(t *testing.T) {
-	r := rand.New(rand.NewPCG(1, 2))
+	seed := rand.Uint64()
+	r := rand.New(rand.NewPCG(seed, 0))
 
 	for range 20_000 {
 		anchor := day([]string{"2027-03-26", "2027-10-29"}[r.IntN(2)])
@@ -24,17 +27,11 @@ func TestTakenProperties(t *testing.T) {
 
 		fail := func(format string, args ...any) {
 			t.Helper()
-			t.Fatalf("%s\nbookings: %s\ntaken: %v", fmt.Sprintf(format, args...), show(spans), got)
+			t.Fatalf("seed %d: %s\nbookings: %s\ntaken: %v", seed, fmt.Sprintf(format, args...), show(spans), got)
 		}
 
-		for d := range got {
-			if d.Before(first) || d.After(last) {
-				fail("%s is outside the window", d)
-			}
-
-			if !touched(spans, d) {
-				fail("%s is taken by no booking on it", d)
-			}
+		if want := slowTaken(spans, first, last); !maps.Equal(got, want) {
+			fail("the rule takes %v", want)
 		}
 
 		shuffled := append([]span(nil), spans...)
@@ -48,13 +45,6 @@ func TestTakenProperties(t *testing.T) {
 		for d := range got {
 			if !taken(more, first, last)[d] {
 				fail("adding %s frees %s", show(more[len(more)-1:]), d)
-			}
-		}
-
-		for _, s := range spans {
-			inside := !site.DateOf(s.start.In(site.Oslo)).Before(first) && !site.DateOf(s.end.In(site.Oslo)).After(last)
-			if inside && s.end.Sub(s.start) >= Long && !takesOne(got, s) {
-				fail("%s takes none of its days", show([]span{s}))
 			}
 		}
 
@@ -86,24 +76,52 @@ func randomSpans(r *rand.Rand, anchor site.Date, n int) []span {
 	return out
 }
 
-func touched(spans []span, d site.Date) bool {
+// slowTaken is taken's rule counted half hour by half hour, the steps
+// randomSpans books in, with no merging or clipping: a day of the window
+// is taken when Long of it is in some booking, and a booking of Long that
+// has Long of no day to itself takes the day it starts on, if that is in
+// the window.
+func slowTaken(spans []span, first, last site.Date) Days {
+	const slot = 30 * time.Minute
+
+	// cover is how much of day d the spans hold.
+	cover := func(d site.Date, spans ...span) time.Duration {
+		var c time.Duration
+
+		for at := midnight(d, 0); at.Before(midnight(d, 1)); at = at.Add(slot) {
+			if slices.ContainsFunc(spans, func(s span) bool { return !at.Before(s.start) && at.Before(s.end) }) {
+				c += slot
+			}
+		}
+
+		return c
+	}
+
+	out := Days{}
+
+	for d := first; !d.After(last); d = d.AddDays(1) {
+		if cover(d, spans...) >= Long {
+			out[d] = true
+		}
+	}
+
 	for _, s := range spans {
-		if s.start.Before(midnight(d, 1)) && midnight(d, 0).Before(s.end) {
-			return true
+		start := site.DateOf(s.start.In(site.Oslo))
+		if s.end.Sub(s.start) < Long || start.Before(first) || start.After(last) {
+			continue
+		}
+
+		alone := false
+		for d := start; midnight(d, 0).Before(s.end); d = d.AddDays(1) {
+			alone = alone || cover(d, s) >= Long
+		}
+
+		if !alone {
+			out[start] = true
 		}
 	}
 
-	return false
-}
-
-func takesOne(days Days, s span) bool {
-	for d := site.DateOf(s.start.In(site.Oslo)); midnight(d, 0).Before(s.end); d = next(d) {
-		if days[d] {
-			return true
-		}
-	}
-
-	return false
+	return out
 }
 
 func show(spans []span) string {
