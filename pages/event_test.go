@@ -76,6 +76,16 @@ func TestEventWithoutSummaryHasNoLead(t *testing.T) {
 	require.Contains(t, got, "<strong class=\"font-bold\">Datoer:</strong> 31. oktober, 28. november og 29. november 2026 kl. 10.00–15.00")
 }
 
+// A body without a paragraph gives no teaser: the description ends with
+// where, not a colon.
+func TestEventWithoutProseEndsAtTheVenue(t *testing.T) {
+	e := testEvents()[0]
+	e.Summary, e.BodyMD = "", "## Program\n\n- Boder\n- Kafé"
+
+	got := Event(testSite, e, testNow).Render()
+	require.Contains(t, got, `<meta content="14.–15. november 2026 på Aspargesgården i Tjølling, Larvik" name="description">`)
+}
+
 // A past event stays at its address, says it is over and sells nothing.
 func TestEventOver(t *testing.T) {
 	e := testEvents()[0]

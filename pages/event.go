@@ -2,6 +2,7 @@ package pages
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/chasefleming/elem-go"
@@ -84,13 +85,13 @@ func eventMeta(s Site, e site.Event, ticketURL string) ui.Meta {
 	if !e.Start.IsZero() {
 		day := e.Days()
 		m.Title += " – " + day
-		description = fmt.Sprintf("%s på %s i %s, %s: %s",
-			day, seo.Venue.Name, seo.Venue.Area, seo.Venue.Municipality, description)
+		when := fmt.Sprintf("%s på %s i %s, %s", day, seo.Venue.Name, seo.Venue.Area, seo.Venue.Municipality)
+		description = strings.TrimSuffix(when+": "+description, ": ")
 	}
 
 	if e.Cancelled {
 		m.Title = "Avlyst: " + m.Title
-		description = "Avlyst. " + description
+		description = strings.TrimSpace("Avlyst. " + description)
 	}
 
 	m.Description = seo.Clip(description, descriptionRunes)
