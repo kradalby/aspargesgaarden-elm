@@ -673,14 +673,18 @@ litestream and the backups.
      r=$(sql 'PRAGMA integrity_check'); echo "integrity: $r"; test "$r" = ok
      sql "SELECT sha256 || '  originals/' || substr(sha256, 1, 2) || '/' || sha256 || '.' || replace(substr(mime, 7), 'jpeg', 'jpg') FROM photos" > $a/originals
      echo "photos: $(wc -l < $a/originals)"; test -s $a/originals
-     if [ -e $c/originals ]; then cd $c; else cd /var/lib/asparges; fi
      declare -A known
      while read -r s _; do known[$s]=1; done < $a/originals
      shopt -s nullglob
-     for f in originals/*/* variants/*/*/*; do
-       s=${f##*/}
-       if [ -z "${known[${s%.*}]-}" ]; then echo "$f"; fi
-     done > $a/stray.list
+     : > $a/stray.list
+     # each folder from where step 4 takes it; originals last, for the hashes
+     for g in 'variants/*/*/*' 'originals/*/*'; do
+       if [ -e $c/${g%%/*} ] || [ ! -e /var/lib/asparges ]; then cd $c; else cd /var/lib/asparges; fi
+       for f in $g; do
+         s=${f##*/}
+         if [ -z "${known[${s%.*}]-}" ]; then echo "$f"; fi
+       done >> $a/stray.list
+     done
      echo "files of photos not in it, for step 4 to move aside: $(wc -l < $a/stray.list)"
      if ! sha256sum -c --quiet $a/originals > $a/hashes; then
        cat $a/hashes; mv $a/hashes $a/lost
