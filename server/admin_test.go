@@ -208,8 +208,13 @@ func (a *adminFixture) do(t *testing.T, method, path string, r req) *httptest.Re
 		rq.Header.Set(k, v)
 	}
 
+	listener := a.srv.TailnetHeaders
+	if a.srv.cfg.Dev {
+		listener = a.srv.LocalHeaders
+	}
+
 	rec := httptest.NewRecorder()
-	a.admin.ServeHTTP(rec, rq)
+	listener(a.admin).ServeHTTP(rec, rq)
 
 	return rec
 }
@@ -468,8 +473,8 @@ func TestAdminHeaders(t *testing.T) {
 	require.Equal(t, []problem{{Code: "not_found"}}, errorsOf(t, rec))
 }
 
-// The admin says noindex too on the beta site, and is no visit and no
-// crawler request in the site's metrics.
+// The admin says noindex as every response does on the beta site, and is no
+// visit and no crawler request in the site's metrics.
 func TestAdminNoIndexAndUncounted(t *testing.T) {
 	a := newAdmin(t, true)
 	a.srv.cfg.NoIndex = true

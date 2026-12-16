@@ -190,8 +190,10 @@ in
         assert "max-image-preview" not in html
         robots = page(beta, "/robots.txt")
         assert "User-agent: *\nDisallow: /\n" in robots, robots
-        _, h, _ = get(beta, "/finnes-ikke", body=False)
-        assert h.get("x-robots-tag") == "noindex", h
+        # The router answers an unclean path itself, before the site's handler.
+        for path in ["/finnes-ikke", "/lokaler//"]:
+            _, h, _ = get(beta, path, body=False)
+            assert h.get("x-robots-tag") == "noindex", (path, h)
 
     with subtest("import an old checkout as the service user"):
         # vips comes with the package, not from the system.

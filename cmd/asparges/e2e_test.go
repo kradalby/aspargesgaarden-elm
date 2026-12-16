@@ -1,11 +1,8 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"io"
-	"log/slog"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -134,41 +131,7 @@ func TestE2EHooks(t *testing.T) {
 // Without --e2e-fixtures, serve has no hooks: a POST that would wipe the
 // data reaches the public site and is not found.
 func TestServeHasNoHooksWithoutTheFlag(t *testing.T) {
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-	addr := l.Addr().String()
-	require.NoError(t, l.Close())
-
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan error, 1)
-
-	go func() {
-		done <- serve(ctx, slog.New(slog.DiscardHandler), serveConfig{
-			dataDir: t.TempDir(), listenAddr: addr, baseURL: "http://" + addr, dev: true,
-		})
-	}()
-
-	t.Cleanup(func() {
-		cancel()
-		require.NoError(t, <-done)
-	})
-
-	base := "http://" + addr
-	require.Eventually(t, func() bool {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/", nil)
-		if err != nil {
-			return false
-		}
-
-		res, err := http.DefaultClient.Do(req)
-		if err != nil {
-			return false
-		}
-
-		_ = res.Body.Close()
-
-		return true
-	}, 30*time.Second, 50*time.Millisecond)
+	base := startServe(t, serveConfig{})
 
 	for _, path := range []string{"/__reset", "/__touch/1", "/__crop/1"} {
 		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, base+path, nil)

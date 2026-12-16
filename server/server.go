@@ -56,7 +56,7 @@ type Config struct {
 	Now func() time.Time
 	Log *slog.Logger
 	// NoIndex keeps the site out of search engines (the beta site): every
-	// page and file says noindex and robots.txt shuts crawlers out.
+	// response says noindex and robots.txt shuts crawlers out.
 	NoIndex bool
 	// IndexNowKey is served at /<key>.txt; empty serves none.
 	IndexNowKey string
@@ -193,17 +193,52 @@ func (s *Server) Public() (http.Handler, error) {
 			return
 		}
 
-		w.Header().Set("Content-Security-Policy", s.csp)
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		if s.cfg.NoIndex {
-			w.Header().Set("X-Robots-Tag", "noindex")
-		}
 		seo.CountBot(r)
 		mux.ServeHTTP(w, r)
 	})
 
 	return promhttp.InstrumentHandlerDuration(metricRequestSeconds,
 		promhttp.InstrumentHandlerCounter(metricRequests, h)), nil
+}
+
+// LocalHeaders wraps all the local listener sends, the router's own answers
+// included, in the public site's headers; in --dev the admin under /admin/
+// gets its own, as on the tailnet listener.
+func (s *Server) LocalHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.cfg.Dev && strings.HasPrefix(r.URL.Path, "/admin/") {
+			s.adminHeaders(w.Header())
+		} else {
+			h := w.Header()
+			h.Set("Content-Security-Policy", s.csp)
+			h.Set("X-Content-Type-Options", "nosniff")
+			s.noIndex(h)
+		}
+
+		next.ServeHTTP(w, r)
+	})
+}
+
+// TailnetHeaders wraps all the tailnet listener sends in the admin's
+// headers: it is the admin's origin, and its files and refusals are too.
+func (s *Server) TailnetHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.adminHeaders(w.Header())
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) adminHeaders(h http.Header) {
+	h.Set("Content-Security-Policy", ui.AdminCSP())
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Referrer-Policy", "same-origin")
+	s.noIndex(h)
+}
+
+func (s *Server) noIndex(h http.Header) {
+	if s.cfg.NoIndex {
+		h.Set("X-Robots-Tag", "noindex")
+	}
 }
 
 // answer is how the site answers an address: a page kept under it, or a

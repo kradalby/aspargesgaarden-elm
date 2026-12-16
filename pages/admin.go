@@ -7,7 +7,6 @@ import (
 	"github.com/chasefleming/elem-go/attrs"
 
 	"github.com/kradalby/asparges/static"
-	"github.com/kradalby/asparges/ui"
 )
 
 // Admin is the document the admin app (elm/admin) runs in: the admin
@@ -47,9 +46,10 @@ func Admin() *elem.Element {
 	)
 }
 
-// AdminHandler answers GET and HEAD of any path with Admin, under the admin
-// CSP, and refuses other methods. Mount it as "/admin/" (no method: a
-// method in the pattern would conflict with a method-less "/admin/api/") on
+// AdminHandler answers GET and HEAD of any path with Admin, and refuses
+// other methods; the listener sets the admin's CSP. Mount it as "/admin/"
+// (no method: a method in the pattern would conflict with a method-less
+// "/admin/api/") on
 // the tailnet listener, so deep links such as /admin/arrangementer/12 load
 // the same document. The more specific /admin/api/ (the JSON API) and
 // /static/ (the files Admin names) are separate handlers on that listener.
@@ -67,8 +67,6 @@ func AdminHandler() http.Handler {
 
 		h := w.Header()
 		h.Set("Content-Type", "text/html; charset=utf-8")
-		h.Set("Content-Security-Policy", ui.AdminCSP())
-		h.Set("X-Content-Type-Options", "nosniff")
 		// Revalidate, so a new deploy's asset hashes reach an open tab's
 		// next load.
 		h.Set("Cache-Control", "no-cache")

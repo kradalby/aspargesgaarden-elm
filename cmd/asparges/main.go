@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
 	"net/url"
 	"os"
 	"os/signal"
@@ -136,7 +137,7 @@ func newServeCmd(a *app, parent *ff.FlagSet) *ff.Command {
 	fs.StringVar(&cfg.baseURL, 0, "base-url", "https://aspargesgaarden.no", "public origin used for absolute links, without a trailing slash")
 	fs.StringVar(&cfg.authKeyPath, 0, "tailscale-auth-key-path", "", "file holding the Tailscale auth key (TS_AUTHKEY takes precedence)")
 	fs.BoolVar(&cfg.dev, 0, "dev", "local development: no Tailscale, metrics and admin on the loopback-only local listener")
-	fs.BoolVar(&cfg.noindex, 0, "noindex", "keep the site out of search engines (beta): noindex on every page and file, robots.txt disallows all, no IndexNow")
+	fs.BoolVar(&cfg.noindex, 0, "noindex", "keep the site out of search engines (beta): noindex on every response, robots.txt disallows all, no IndexNow")
 	fs.StringVar(&cfg.umamiSiteID, 0, "umami-site-id", "", "the site's id on the Umami server; empty puts no tracker on the pages")
 	fs.StringVar(&cfg.calendarURL, 0, "calendar-url", "", "public iCal address of the booking calendar, read every 5 minutes; empty shows no calendar")
 	fs.BoolVar(&cfg.e2eClock, 0, "e2e-clock", "with --dev: run the clock from the browser tests' fixed day, as --e2e-fixtures does")
@@ -207,6 +208,9 @@ func serve(ctx context.Context, log *slog.Logger, cfg serveConfig) error {
 		return err
 	}
 
+	// Built after srv, whose tailnet the admin needs.
+	var public *server.Server
+
 	srv, err := web.NewServer(web.ServerConfig{
 		Hostname:        cfg.hostname,
 		LocalAddr:       cfg.listenAddr,
@@ -216,7 +220,10 @@ func serve(ctx context.Context, log *slog.Logger, cfg serveConfig) error {
 	}, web.WithLogger(log),
 		// tsnet defaults its state to $HOME/.config, which is /var/empty under
 		// the hardened unit; keep it in the writable state directory instead.
-		web.WithTailscaleStateDir(filepath.Join(cfg.dataDir, "tsnet")))
+		web.WithTailscaleStateDir(filepath.Join(cfg.dataDir, "tsnet")),
+		// ListenAndServe, the only caller, starts once public is set.
+		web.WithLocalMiddleware(func(h http.Handler) http.Handler { return public.LocalHeaders(h) }),
+		web.WithTailnetMiddleware(func(h http.Handler) http.Handler { return public.TailnetHeaders(h) }))
 	if err != nil {
 		return fmt.Errorf("build server: %w", err)
 	}
@@ -250,8 +257,6 @@ func serve(ctx context.Context, log *slog.Logger, cfg serveConfig) error {
 	if !cfg.dev {
 		admin.Tailnet = srv.TailscaleLocalClient()
 	}
-
-	var public *server.Server
 
 	var cal *booking.Feed
 	if cfg.calendarURL != "" {

@@ -214,6 +214,13 @@ in
                 assert call(m, "GET", base + path)[0] == 403, (m.name, path)
         assert call(guest, "POST", f"{base}/quitquitquit")[0] == 403
 
+    with subtest("the router's own answers carry the admin's headers"):
+        # A 404 and a redirect from the router, a refusal from the ops gate.
+        for m, path, want in [(admin, "/finnes-ikke", 404), (admin, "/admin//", 307), (guest, "/debug/", 403)]:
+            head = m.succeed(f"curl -sS -o /dev/null -D - --globoff --max-time 60 {shlex.quote(base + path)}").lower()
+            assert head.startswith(f"http/1.1 {want}"), (path, head)
+            assert "x-content-type-options: nosniff" in head and "frame-ancestors 'none'" in head, (path, head)
+
     with subtest("a restart keeps the node's identity"):
         server.systemctl("restart asparges.service")
         server.wait_for_open_port(8090)

@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -27,6 +29,7 @@ import (
 	"github.com/kradalby/asparges/seo"
 	"github.com/kradalby/asparges/server"
 	"github.com/kradalby/asparges/site"
+	"github.com/kradalby/asparges/ui"
 )
 
 func TestServeFlags(t *testing.T) {
@@ -114,6 +117,70 @@ func TestServeFlags(t *testing.T) {
 				t.Errorf("serveConfig mismatch (-want +got):\n%s", diff)
 			}
 		})
+	}
+}
+
+// startServe runs serve in --dev on a free loopback port until the test ends
+// and returns its address once it answers.
+func startServe(t *testing.T, cfg serveConfig) string {
+	t.Helper()
+
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	addr := l.Addr().String()
+	require.NoError(t, l.Close())
+
+	base := "http://" + addr
+	cfg.dataDir, cfg.listenAddr, cfg.baseURL, cfg.dev = t.TempDir(), addr, base, true
+
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+
+	go func() { done <- serve(ctx, slog.New(slog.DiscardHandler), cfg) }()
+
+	t.Cleanup(func() {
+		cancel()
+		require.NoError(t, <-done)
+	})
+
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/", nil)
+		require.NoError(c, err)
+
+		res, err := http.DefaultClient.Do(req)
+		require.NoError(c, err)
+		_ = res.Body.Close()
+	}, 30*time.Second, 50*time.Millisecond)
+
+	return base
+}
+
+// The router answers an unclean path itself, before the site's handler:
+// that answer carries the listener's headers too, and the admin's in --dev.
+func TestServeHeadersOnEveryResponse(t *testing.T) {
+	base := startServe(t, serveConfig{noindex: true})
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
+	for _, tt := range []struct {
+		path string
+		code int
+		csp  string
+	}{
+		{"/lokaler//", http.StatusTemporaryRedirect, ui.CSP(ui.Umami{})},
+		{"/finnes-ikke", http.StatusNotFound, ui.CSP(ui.Umami{})},
+		{"/admin//", http.StatusTemporaryRedirect, ui.AdminCSP()},
+	} {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, base+tt.path, nil)
+		require.NoError(t, err)
+
+		res, err := client.Do(req)
+		require.NoError(t, err)
+		require.NoError(t, res.Body.Close())
+
+		require.Equal(t, tt.code, res.StatusCode, tt.path)
+		require.Equal(t, []string{tt.csp}, res.Header.Values("Content-Security-Policy"), tt.path)
+		require.Equal(t, []string{"nosniff"}, res.Header.Values("X-Content-Type-Options"), tt.path)
+		require.Equal(t, []string{"noindex"}, res.Header.Values("X-Robots-Tag"), tt.path)
 	}
 }
 

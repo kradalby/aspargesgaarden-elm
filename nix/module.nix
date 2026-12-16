@@ -72,9 +72,9 @@ in
       type = lib.types.bool;
       default = false;
       description = ''
-        Keep the site out of search engines, for the beta site: every page and
-        file carries X-Robots-Tag: noindex, robots.txt disallows everything and
-        no IndexNow pings are sent. Turn off at cutover.
+        Keep the site out of search engines, for the beta site: every response
+        carries X-Robots-Tag: noindex, robots.txt disallows everything and no
+        IndexNow pings are sent. Turn off at cutover.
       '';
     };
 

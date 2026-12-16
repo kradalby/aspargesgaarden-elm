@@ -13,7 +13,6 @@ import (
 
 	"github.com/kradalby/asparges/images"
 	"github.com/kradalby/asparges/pages"
-	"github.com/kradalby/asparges/ui"
 )
 
 // CapName is the Tailscale app capability that lets a tailnet user into the
@@ -49,7 +48,8 @@ func userOf(ctx context.Context) tsauth.User {
 
 // Admin returns the admin: the JSON API under /admin/api/ and the app under
 // /admin/, behind tsauth's capability, host and origin checks. Mount it on
-// the tsnet listener only; in --dev, Public carries it.
+// the tsnet listener only; in --dev, Public carries it. Its headers come
+// from TailnetHeaders, or LocalHeaders in --dev.
 func (s *Server) Admin() (http.Handler, error) {
 	mux := http.NewServeMux()
 	s.adminAPI(mux)
@@ -75,17 +75,8 @@ func (s *Server) Admin() (http.Handler, error) {
 	}
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Set before the checks, so refusals carry them too.
-		hdr := w.Header()
-		hdr.Set("Content-Security-Policy", ui.AdminCSP())
-		hdr.Set("X-Content-Type-Options", "nosniff")
-		hdr.Set("Referrer-Policy", "same-origin")
-		hdr.Set("Cache-Control", "no-store")
-		// Its own: the public handler hands the admin on before its headers.
-		if s.cfg.NoIndex {
-			hdr.Set("X-Robots-Tag", "noindex")
-		}
-
+		// Set before the checks, so refusals carry it too.
+		w.Header().Set("Cache-Control", "no-store")
 		h.ServeHTTP(w, r)
 	}), nil
 }

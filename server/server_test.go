@@ -105,7 +105,7 @@ func (f *fixture) get(t *testing.T, target string, header ...string) *httptest.R
 	}
 
 	rec := httptest.NewRecorder()
-	f.h.ServeHTTP(rec, req)
+	f.srv.LocalHeaders(f.h).ServeHTTP(rec, req)
 
 	return rec
 }
