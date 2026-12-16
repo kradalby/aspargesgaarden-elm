@@ -538,15 +538,17 @@ root bash first, `sudo -i bash`, and paste each block whole into it. Each
 runs in a subshell that stops at its first failed command and names it
 (`stopped at: …`); nothing after that line runs. Each block also checks
 that the one before it ran to its end: that block's last act is a file in
-this attempt's folder, `$a` (`fetched`, `checked`, `installed`), so after
-a block that stopped, the blocks below it refuse. Steps 1 to 3 write only
-into `$a`; step 4 alone changes `/var/lib/asparges`, and only with a
-database step 3 checked; nothing starts before step 4 ran to its end. The
-service itself starts beside `originals/` only on a database it made (one
-with its schema history), so a start with the database lost, or an empty
-file in its place, makes no empty site for litestream to replicate. The blocks follow the weekly `litestream-restore-test` unit and
-the tools' own help, but have not been run against this service's real
-backups; the lines marked _untested_ least of all.
+this attempt's folder, `$a` (`fetched`, `checked`, `installed`; the last
+block's is `done`), so after a block that stopped, the blocks below it
+refuse. Steps 1 to 3 write only into `$a`; step 4 alone changes
+`/var/lib/asparges`, and only with a database step 3 checked; nothing
+starts before step 4 ran to its end. The service itself starts beside
+`originals/` only on a database it made (one with its schema history), so
+a start with the database lost, or an empty file in its place, makes no
+empty site for litestream to replicate. The blocks follow the weekly
+`litestream-restore-test` unit and the tools' own help, but have not been
+run against this service's real backups; the lines marked _untested_ least
+of all.
 
 Each attempt starts at step 1 with a new folder of its own, so a second
 try never picks up a file or a mark the first one left. The first
@@ -577,8 +579,14 @@ litestream and the backups.
 
    It prints `this attempt: /var/lib/asparges-restore-…`. Nothing after
    `this attempt:` means it stopped, and the blocks below refuse to run.
-   In a new shell, set `a` again to the newest:
-   `a=$(ls -d /var/lib/asparges-restore-* | tail -n 1)`.
+   In a new shell, set `a` again to the newest attempt, unless that one is
+   done (an earlier restore, when this step 1 stopped before its folder):
+
+   ```bash
+   a=$(ls -d /var/lib/asparges-restore-* | tail -n 1)
+   if [ -e "$a/done" ]; then echo "$a is done: take a new attempt from step 1"; a=; fi
+   echo "this attempt: $a"
+   ```
 
    Until step 4 starts them again, no database on the host replicates and
    no restic backup runs; keep it short.
