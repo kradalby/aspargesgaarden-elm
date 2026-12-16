@@ -146,11 +146,16 @@ eventId =
     .id
 
 
-{-| Unsaved typing, a photo or a moved crop that leaving would lose.
+{-| Unsaved typing, a photo or a moved crop that leaving would lose. Also
+a form changed since the save in flight: typed back to what is stored, it
+looks saved while the older text is about to be.
 -}
 isDirty : Model -> Bool
 isDirty model =
-    model.form /= model.saved || Photos.unsaved model.photos || Maybe.map (\c -> c.rects /= c.opened) model.crop == Just True
+    (model.form /= model.saved)
+        || (model.busy /= Nothing && model.form /= model.sending)
+        || Photos.unsaved model.photos
+        || (Maybe.map (\c -> c.rects /= c.opened) model.crop == Just True)
 
 
 status : Model -> String

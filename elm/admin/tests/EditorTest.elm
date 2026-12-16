@@ -421,6 +421,14 @@ suite =
                         |> List.map (String.contains "lagres uansett")
                         |> Expect.equal [ True, False ]
             ]
+        , test "a form typed back to what is stored while another text is being saved is not saved" <|
+            \_ ->
+                loaded
+                    |> step (Set Editor.Title "Nytt")
+                    |> step (Run SaveDraft)
+                    |> step (Set Editor.Title "Kurs")
+                    |> Editor.isDirty
+                    |> Expect.equal True
         , test "calling it off is an edit like any other, saved with the rest" <|
             \_ ->
                 loaded
