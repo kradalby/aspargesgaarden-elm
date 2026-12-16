@@ -495,7 +495,9 @@ database row.
 - `id`: the saved event being edited; leave it out (or `0`) for a new one.
   With it, a published event keeps its frozen address, and the list shows the
   form in the saved event's place instead of next to it. The app sends it
-  whenever the event has been saved. An unknown id is `404`.
+  whenever the event has been saved. An unknown id is `404`: the app then
+  says the event was deleted, as for a save, and sends later previews
+  without `id`.
 - Rendering never fails on the publish rules: no title, no date and no photo
   render as empty text and a neutral placeholder. Only a body that is not
   valid JSON or a `view` other than `page` or `list` is a `400`, and an
