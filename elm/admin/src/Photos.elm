@@ -62,6 +62,10 @@ type alias Model =
     , announce : String
     , polling : Bool
 
+    -- Photos whose state came in since the status poll that is out was
+    -- asked: for them its answer is the older one.
+    , newer : List Int
+
     -- Bumped to rebuild the photographer selects, so a "new photographer"
     -- choice that was cancelled does not stay selected in the DOM.
     , selectKey : Int
@@ -121,6 +125,7 @@ init =
       , dialog = Nothing
       , announce = ""
       , polling = False
+      , newer = []
       , selectKey = 0
       }
     , Api.getPhotographers GotPhotographers
@@ -152,6 +157,7 @@ add photos model =
                 )
                 model.photos
                 photos
+        , newer = arrived (List.map .id photos) model
         , photographers =
             List.foldl
                 (\p acc ->
@@ -169,6 +175,15 @@ add photos model =
                 model.photographers
                 photos
     }
+
+
+arrived : List Int -> Model -> List Int
+arrived ids model =
+    if model.polling then
+        ids ++ model.newer
+
+    else
+        model.newer
 
 
 {-| Forget a photo the page no longer shows, such as a deleted one, so its
@@ -442,7 +457,7 @@ update msg model =
                         asked =
                             List.take 100 ids
                     in
-                    ( { model | polling = True }, Api.getStatuses asked (GotStatuses asked), [] )
+                    ( { model | polling = True, newer = [] }, Api.getStatuses asked (GotStatuses asked), [] )
 
         GotStatuses asked (Ok answered) ->
             let
@@ -454,6 +469,7 @@ update msg model =
 
                 statuses =
                     Dict.union answered (Dict.fromList (List.filterMap gone asked))
+                        |> Dict.filter (\id _ -> not (List.member id model.newer))
 
                 changed =
                     Dict.toList statuses
@@ -505,7 +521,7 @@ update msg model =
             ( { model | polling = False }, Cmd.none, [] )
 
         Prepare id ->
-            ( setStatus id (\s -> { s | state = Api.Preparing }) model
+            ( setStatus id (\s -> { s | state = Api.Preparing }) { model | newer = arrived [ id ] model }
             , Api.prepare id (Prepared id)
             , []
             )

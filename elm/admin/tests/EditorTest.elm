@@ -251,6 +251,25 @@ suite =
                         step (PhotosMsg (Photos.GotStatuses [ 2 ] (Ok (Dict.singleton 2 { state = Api.Ready, done = 9, total = 9, previewReady = True })))) before
                 in
                 Expect.greaterThan before.preview.seq after.preview.seq
+        , test "a status asked before a crop was saved does not end the new build" <|
+            \_ ->
+                let
+                    spec =
+                        Fixture.spec 2
+
+                    preparing =
+                        Fixture.photoWith { spec | state = "preparing" }
+                in
+                Editor.init (Just 4)
+                    |> Tuple.first
+                    |> step (Loaded (Ok (Fixture.eventWith (Just { spec | state = "preparing" }) { id = 4, version = 1, summary = "" })))
+                    |> step (PhotosMsg Photos.Poll)
+                    |> step (CropSaved (Ok preparing))
+                    |> step (PhotosMsg (Photos.GotStatuses [ 2 ] (Ok (Dict.singleton 2 { state = Api.Ready, done = 9, total = 9, previewReady = True }))))
+                    |> .photos
+                    |> Photos.get 2
+                    |> Maybe.map (.status >> .state)
+                    |> Expect.equal (Just Api.Preparing)
         , describe "what a save sends first"
             [ test "an unchanged event is published at once" <|
                 \_ -> loaded |> Editor.nextRequest Publish |> Expect.equal (PublishOnly 4)
