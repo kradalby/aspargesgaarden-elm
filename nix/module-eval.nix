@@ -51,7 +51,47 @@ let
   };
 
   check = cond: msg: if cond then true else throw "module-eval: ${msg}";
+
+  # The sandbox a decoder of uploads runs in. hardening-smoke runs whatever
+  # the unit holds, so only this notices a line gone.
+  hardening = {
+    CapabilityBoundingSet = [ "CAP_NET_ADMIN" ];
+    AmbientCapabilities = [ "CAP_NET_ADMIN" ];
+    NoNewPrivileges = true;
+    ProtectSystem = "strict";
+    ProtectHome = true;
+    PrivateTmp = true;
+    PrivateDevices = true;
+    ProtectKernelTunables = true;
+    ProtectKernelModules = true;
+    ProtectKernelLogs = true;
+    ProtectControlGroups = true;
+    ProtectClock = true;
+    ProtectHostname = true;
+    ProtectProc = "invisible";
+    RestrictAddressFamilies = [
+      "AF_UNIX"
+      "AF_INET"
+      "AF_INET6"
+      "AF_NETLINK"
+    ];
+    RestrictNamespaces = true;
+    RestrictRealtime = true;
+    RestrictSUIDSGID = true;
+    LockPersonality = true;
+    MemoryDenyWriteExecute = true;
+    PrivateIPC = true;
+    RemoveIPC = true;
+    SystemCallArchitectures = "native";
+    SystemCallFilter = [ "@system-service" ];
+    SystemCallErrorNumber = "EPERM";
+    UMask = "0007";
+  };
 in
+assert check (builtins.intersectAttrs hardening default == hardening)
+  "the unit's sandbox lost or changed a line: ${
+    builtins.toJSON (lib.filterAttrs (k: v: default.${k} or null != v) hardening)
+  }";
 assert check (
   lib.hasInfix "/bin/asparges serve " default.ExecStart
   && lib.hasInfix "--data-dir=/var/lib/asparges'" default.ExecStart
