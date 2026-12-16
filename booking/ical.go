@@ -551,8 +551,8 @@ func (d dur) after(t time.Time) time.Time {
 }
 
 // duration reads an RFC 5545 duration, "PT3H", "P1D", "P2W", "P1DT2H30M":
-// a week alone, or days, then T and hours, minutes and seconds, each once
-// and in that order. A negative one is refused.
+// a week alone, or days, then T and hours, minutes and seconds, each once,
+// in that order and without a gap. A negative one is refused.
 func duration(s string) (dur, error) {
 	bad := fmt.Errorf("duration %q", s)
 
@@ -588,7 +588,7 @@ func duration(s string) (dur, error) {
 		k := strings.IndexByte(order, rest[i])
 
 		switch {
-		case k <= last, last == week, k > tee && last < tee:
+		case k <= last, last == week, k > tee && last < tee, last > tee && k != last+1:
 			return dur{}, bad
 		case k == tee:
 			if i != from {

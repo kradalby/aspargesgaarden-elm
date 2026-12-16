@@ -346,7 +346,9 @@ func TestDuration(t *testing.T) {
 		"P2W":       {days: 14},
 		"P1DT2H30M": {days: 1, clock: 2*time.Hour + 30*time.Minute},
 		"+PT90S":    {clock: 90 * time.Second},
-		"PT1H1S":    {clock: time.Hour + time.Second},
+		"PT1H0M1S":  {clock: time.Hour + time.Second},
+		"P1DT1M":    {days: 1, clock: time.Minute},
+		"PT5S":      {clock: 5 * time.Second},
 	} {
 		got, err := duration(in)
 		require.NoError(t, err, in)
@@ -359,7 +361,7 @@ func TestDuration(t *testing.T) {
 	// time.
 	for _, in := range []string{
 		"", "P", "PT", "P1DT", "P1M", "P1H", "PT1D", "PT6", "-PT1H", "P1X", "PT99999999H",
-		"PT3H3H", "PT1S1H", "P1DT1HT1M", "P1W1D", "P1D1W", "P1W2W", "P1DT1H1D", "PT1HT",
+		"PT3H3H", "PT1S1H", "P1DT1HT1M", "P1W1D", "P1D1W", "P1W2W", "P1DT1H1D", "PT1HT", "PT1H1S", "P1DT2H30S",
 		"PT" + strings.Repeat("99999H", 30),
 		"PT" + strings.Repeat("9", maxLine) + "H",
 	} {
