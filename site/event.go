@@ -139,6 +139,12 @@ func (e Event) Validate() error {
 		}
 	}
 
+	// The database keeps year 0 as no year at all, so a published one
+	// would break the rule that it has one.
+	if !e.Start.IsZero() && e.Start.Year == 0 {
+		errs = append(errs, fieldErr(FieldStart, fmt.Errorf("%w: %s", ErrInvalidDate, e.Start)))
+	}
+
 	if !e.End.IsZero() && (e.Start.IsZero() || e.End.Before(e.Start)) {
 		errs = append(errs, fieldErr(FieldEnd, ErrEndBeforeStart))
 	}

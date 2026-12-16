@@ -468,6 +468,7 @@ func TestValidate(t *testing.T) {
 		{"loose time", func(e *Event) { e.EndTime = "ca. 15:00" }, ErrInvalidTime},
 		{"end day before start", func(e *Event) { e.End = d("2026-10-30") }, ErrEndBeforeStart},
 		{"end without start", func(e *Event) { e.Start = Date{}; e.End = d("2026-10-30") }, ErrEndBeforeStart},
+		{"year 0", func(e *Event) { e.Start = d("0000-10-31") }, ErrInvalidDate},
 		{"a year's run", func(e *Event) { e.End = d("2027-11-01") }, nil},
 		{"end past a year's run", func(e *Event) { e.End = d("2027-11-02") }, ErrRunTooLong},
 		{"same-day end time before start time", func(e *Event) { e.EndTime = "09:00" }, ErrEndBeforeStart},
