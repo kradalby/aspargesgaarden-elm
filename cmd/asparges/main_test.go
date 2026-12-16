@@ -575,7 +575,7 @@ func TestOpenDataGroupWritable(t *testing.T) {
 				require.NoError(t, os.Chmod(filepath.Join(dir, "asparges.db"), 0o644))
 			}
 
-			d, lock, err := openData(t.Context(), dir)
+			d, _, lock, err := openData(t.Context(), slog.New(slog.DiscardHandler), dir)
 			require.NoError(t, err)
 			t.Cleanup(func() { _ = d.Close(); _ = lock.Close() })
 
@@ -596,14 +596,35 @@ func TestOpenDataRefusesASecondProcess(t *testing.T) {
 	lock, err := images.Claim(dir)
 	require.NoError(t, err)
 
-	_, _, err = openData(t.Context(), dir)
+	log := slog.New(slog.DiscardHandler)
+	_, _, _, err = openData(t.Context(), log, dir) //nolint:dogsled // a refusal returns nothing else
 	require.ErrorIs(t, err, images.ErrInUse)
 	require.NoFileExists(t, filepath.Join(dir, "asparges.db"))
 
 	require.NoError(t, lock.Close())
 
-	d, lock, err := openData(t.Context(), dir)
+	d, _, lock, err := openData(t.Context(), log, dir)
 	require.NoError(t, err)
+	require.NoError(t, d.Close())
+	require.NoError(t, lock.Close())
+}
+
+// A key refused stops the start before it opens the database, so an
+// upgrade that would migrate it leaves it for the release before.
+func TestOpenDataRefusesABadKeyFirst(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, images.KeyFile), []byte("short\n"), 0o600))
+
+	_, _, _, err := openData(t.Context(), slog.New(slog.DiscardHandler), dir) //nolint:dogsled // a refusal returns nothing else
+	require.ErrorContains(t, err, "damaged")
+	require.NoFileExists(t, filepath.Join(dir, "asparges.db"))
+
+	// The claim is let go: the next start, with the key put back, runs.
+	require.NoError(t, os.Remove(filepath.Join(dir, images.KeyFile)))
+
+	d, key, lock, err := openData(t.Context(), slog.New(slog.DiscardHandler), dir)
+	require.NoError(t, err)
+	require.NotEmpty(t, key)
 	require.NoError(t, d.Close())
 	require.NoError(t, lock.Close())
 }

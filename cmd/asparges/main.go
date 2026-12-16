@@ -220,7 +220,7 @@ func serve(ctx context.Context, log *slog.Logger, cfg serveConfig) error {
 		return fmt.Errorf("build server: %w", err)
 	}
 
-	d, lock, err := openData(ctx, cfg.dataDir)
+	d, imageKey, lock, err := openData(ctx, log, cfg.dataDir)
 	if err != nil {
 		return err
 	}
@@ -231,11 +231,6 @@ func serve(ctx context.Context, log *slog.Logger, cfg serveConfig) error {
 
 	if cfg.e2eFixtures != "" || cfg.e2eClock {
 		now = (&e2eClock{}).now
-	}
-
-	imageKey, err := images.LoadKey(cfg.dataDir, log)
-	if err != nil {
-		return err
 	}
 
 	store := site.NewStore(d, now, imageKey)
@@ -373,26 +368,34 @@ func sweepOnce(ctx context.Context, log *slog.Logger, store *site.Store, srv *se
 	}
 }
 
-// openData claims the state directory (images.Claim), then opens the
-// database in it, creating both. The caller closes the claim last.
-func openData(ctx context.Context, dataDir string) (*db.DB, io.Closer, error) {
+// openData claims the state directory (images.Claim), reads its image key,
+// then opens the database in it, creating all three. A key refused stops
+// the start before the database is migrated. The caller closes the claim
+// last.
+func openData(ctx context.Context, log *slog.Logger, dataDir string) (*db.DB, images.Key, io.Closer, error) {
 	// The unit's StateDirectoryMode; group access is for litestream.
 	if err := os.MkdirAll(dataDir, 0o770); err != nil { //nolint:gosec // see above
-		return nil, nil, fmt.Errorf("creating %s: %w", dataDir, err)
+		return nil, "", nil, fmt.Errorf("creating %s: %w", dataDir, err)
 	}
 
 	lock, err := images.Claim(dataDir)
 	if err != nil {
-		return nil, nil, err
+		return nil, "", nil, err
+	}
+
+	key, err := images.LoadKey(dataDir, log)
+	if err != nil {
+		_ = lock.Close()
+		return nil, "", nil, err
 	}
 
 	d, err := openDB(ctx, dataDir)
 	if err != nil {
 		_ = lock.Close()
-		return nil, nil, err
+		return nil, "", nil, err
 	}
 
-	return d, lock, nil
+	return d, key, lock, nil
 }
 
 func openDB(ctx context.Context, dataDir string) (*db.DB, error) {

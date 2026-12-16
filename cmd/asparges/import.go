@@ -41,17 +41,12 @@ func newImportCmd(a *app, parent *ff.FlagSet) *ff.Command {
 				return errImportArgs
 			}
 
-			d, lock, err := openData(ctx, dataDir)
+			d, key, lock, err := openData(ctx, a.log, dataDir)
 			if err != nil {
 				return err
 			}
 			defer lock.Close()
 			defer d.Close()
-
-			key, err := images.LoadKey(dataDir, a.log)
-			if err != nil {
-				return err
-			}
 
 			store := site.NewStore(d, time.Now, key)
 
