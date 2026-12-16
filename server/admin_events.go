@@ -79,7 +79,7 @@ func (s *Server) eventJSON(e site.Event) eventJSON {
 func (s *Server) eventJSONWith(e site.Event, photo func(site.Photo) photoJSON) eventJSON {
 	out := eventJSON{
 		ID: e.ID, Status: string(e.Status), Slug: e.Slug, SlugFrozen: e.SlugFrozen(), SlugFromTitle: e.SlugFromTitle, Year: e.Year,
-		DateText: e.DateLine(), IsOver: !e.Start.IsZero() && e.IsOver(s.cfg.Now()),
+		DateText: e.DateLine(), IsOver: e.IsOver(s.cfg.Now()),
 		Title: e.Title, Summary: e.Summary, Body: e.BodyMD,
 		Start: e.Start.String(), StartTime: e.StartTime, End: e.End.String(), EndTime: e.EndTime,
 		ExtraDates: []string{}, PriceText: e.PriceText, TicketURL: e.TicketURL,
