@@ -1075,6 +1075,35 @@ test("the crop dialog works from the keyboard and gives focus back", async ({
   await expect(open).toBeFocused();
 });
 
+// Escape asks the page to close a dialog; the page alone closes it, and
+// keeps the crop dialog while its crop is being saved. Chromium closes a
+// dialog itself on a second Escape, without asking.
+test("Escape twice leaves the crop dialog while its crop is being saved", async ({
+  page,
+  seed,
+}) => {
+  await page.goto(`/admin/arrangementer/${seed.course}`);
+  await page.getByRole("button", { name: "Beskjær" }).click();
+  const crop = page.getByRole("dialog", { name: "Beskjær bildet" });
+  await crop.getByRole("button", { name: /Øverst på siden/ }).click();
+  await crop.getByRole("button", { name: "Flytt rammen ned" }).click();
+  let release;
+  const held = new Promise((r) => (release = r));
+  await page.route("**/crops", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await crop.getByRole("button", { name: "Bruk" }).click();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(crop).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(crop).toBeVisible();
+  release();
+  await expect(crop).toBeHidden();
+  await expect(page.getByRole("button", { name: "Beskjær" })).toBeFocused();
+});
+
 // The course's photo is 900 px wide: its banner is just sharp (the column
 // is 896), one step smaller is not, and the floor of 800 stops Mindre.
 test("the crop dialog says, as she goes, when a crop will look soft", async ({
