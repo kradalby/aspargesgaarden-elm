@@ -793,7 +793,12 @@ uploadRow toMsg u =
                     ]
 
             Checking ->
-                Ui.spinnerText "Sjekker bildet …"
+                -- The answer can hang on a dropped connection, and the
+                -- event's save waits for it.
+                div [ class "flex flex-col gap-2" ]
+                    [ Ui.spinnerText "Sjekker bildet …"
+                    , div [] [ Ui.secondaryButton [] (toMsg (Cancel u.key)) "Avbryt" ]
+                    ]
 
             UploadFailed e ->
                 div [ class "flex flex-col gap-2" ]

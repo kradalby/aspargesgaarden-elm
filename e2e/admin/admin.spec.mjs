@@ -882,6 +882,43 @@ test("saving waits, and says so, while a chosen photo is on its way", async ({
   );
 });
 
+// An answer that never comes, the connection lost after the last byte,
+// must not hold her save for good.
+test("an upload the server never answers can be cancelled", async ({
+  page,
+  request,
+  seed,
+  browserName,
+}) => {
+  test.skip(
+    browserName !== "chromium",
+    "only Chromium's protocol holds an answer after the bytes are sent; a route holds them before",
+  );
+  const draft = await (
+    await request.post("/admin/api/events", { data: draftInput(seed) })
+  ).json();
+  await page.goto(`/admin/arrangementer/${draft.id}`);
+  await expect(page.getByRole("button", { name: "Publiser" })).toBeEnabled();
+  // Paused at the answer and never let go.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Fetch.enable", {
+    patterns: [{ urlPattern: "*/admin/api/photos", requestStage: "Response" }],
+  });
+  await choose(
+    page,
+    page.getByRole("button", { name: "+ Legg til bilder" }),
+    fixture("konsert.jpg"),
+  );
+  const row = page.locator('[data-upload="konsert.jpg"]');
+  await expect(row.getByText("Sjekker bildet …")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Venter på bildet …" }),
+  ).toBeDisabled();
+  await row.getByRole("button", { name: "Avbryt" }).click();
+  await expect(row).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Publiser" })).toBeEnabled();
+});
+
 test("photographer: add in place, correct once, shown on every photo", async ({
   page,
   seed,
