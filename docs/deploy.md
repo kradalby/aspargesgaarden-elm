@@ -323,16 +323,8 @@ Follow `hvor` and `ghdl`, which run the same way on the same host:
   - `(scrapeJob "asparges-beta" [ "asparges-beta:80" ])` beside the ghdl job.
   - `"asparges-beta" = "core-oracldn";` in the VIP backing map.
   - `"https://beta.aspargesgaarden.no"` in the HTTPS probes.
-  - Alerts, each with a promtool test in `checks/prometheus-rules/tests.yaml`:
-    build errors,
-    `increase(asparges_images_build_errors_total[1h]) > 0 or (asparges_images_build_errors_total > 0 unless asparges_images_build_errors_total offset 1h)`
-    (every kind starts at 0, but a build that fails at start, before the
-    first scrape, makes the first sample 1, which `increase` cannot see;
-    test a series that starts at 1); the queue stuck,
-    `asparges_images_queue_length > 0 unless on() increase(asparges_images_variants_built_total[1h]) > 0`
-    for 15 minutes (a full rebuild keeps the queue up for longer than an
-    hour while it builds); and the `absent(asparges_images_queue_length)`
-    canary while the target is up.
+  - The alert rules from this flake, for the job `asparges-beta` (see
+    [Monitoring](#monitoring)).
 - `machines/core.oracldn/grafana.nix`: copy
   `inputs.asparges.packages.${system}.grafanaDashboards`'s `asparges.json`
   into `dashboardDir`, as the tsnixcache one is.
@@ -847,36 +839,28 @@ Go runtime's:
 | `asparges_calendar_taken_dates_ahead`               | Taken days from today on in the calendar in use.                |
 
 The `asparges_calendar_*` gauges exist only where `calendarURL` is set.
-Alerts for the calendar, with the `for:` each needs; `$job` is the
-host's scrape job, which `dotfiles` names after the module's `hostname`
-(the tsnet node, `asparges-beta` on the beta):
 
-```promql
-# critical, for 5m (rides out a restart's first read): the calendar is
-# hidden, or never read since start
-asparges_calendar_shown == 0
-# warning, for 2m: no good read for 15 minutes (three in a row failed);
-# 0 is never read, the case above
-time() - asparges_calendar_last_read_timestamp_seconds > 900
-  and asparges_calendar_last_read_timestamp_seconds > 0
-# warning: refused content, not just Google down (the journal says which
-# event); every result starts at 0, but a refused first read after a start
-# can be the first sample, at 1, and a series new at 0 is no refusal
-increase(asparges_calendar_reads_total{result="refused"}[15m]) > 0
-  or (asparges_calendar_reads_total{result="refused"} > 0
-      unless asparges_calendar_reads_total{result="refused"} offset 15m)
-# warning, for 15m: half the taken days ahead gone within a day, while
-# shown (hidden already pages): cancellations, or a fault; the clock takes
-# two days at most in a day (Oslo's midnights are 23 hours apart in
-# spring), so more than two gone is not the clock
-asparges_calendar_taken_dates_ahead < 0.5 * max_over_time(asparges_calendar_taken_dates_ahead[1d])
-  and max_over_time(asparges_calendar_taken_dates_ahead[1d]) - asparges_calendar_taken_dates_ahead > 2
-  and asparges_calendar_shown == 1
-# critical, for 15m: the host is up and its calendar metrics are gone, so
-# the alerts above are blind; scoped to the job, or another host's gauge
-# would hide it
-absent(asparges_calendar_shown{job="$job"}) and on() up{job="$job"} == 1
+The alert rules are made by `cmd/dashboard`, from the expressions its
+panels chart, each rule with its promtool test in
+`cmd/dashboard/alerts.test.yaml`; the flake check `alerts` runs them.
+`nix run .#dashboard -- -alerts <job> -calendar` prints them. A host
+loads them with the flake's `lib.prometheusRules`, which makes the rule
+file:
+
+```nix
+services.prometheus.ruleFiles = [
+  (inputs.asparges.lib.prometheusRules {
+    inherit pkgs;
+    job = "asparges-beta";
+    calendar = config.services.asparges.calendarURL != null;
+  })
+];
 ```
+
+`job` is the host's scrape job, which `dotfiles` names after the module's
+`hostname`; every rule selects it, so each host on one Prometheus gets
+rules of its own. `calendar` adds the calendar's rules, whose canary pages
+when the gauges are missing.
 
 A photo that fails before any build (its original missing or unreadable)
 counts in no metric; it shows as `images: photo not prepared` in the journal

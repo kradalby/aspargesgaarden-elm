@@ -91,24 +91,26 @@ var external = map[string]bool{
 	"probe_duration_seconds": true,
 }
 
+func requireExported(t *testing.T, declared map[string]bool, where, metric string) {
+	t.Helper()
+
+	if external[metric] {
+		return
+	}
+	// The service runs on Linux; elsewhere the process collector exports less.
+	if runtime.GOOS != "linux" && strings.HasPrefix(metric, "process_") {
+		return
+	}
+
+	require.True(t, declared[metric] || declared[histogramBase(metric)],
+		"%s queries %q, which asparges does not export", where, metric)
+}
+
 // A panel on a metric nobody exports stays empty without an error, so every
 // name the dashboard queries must be declared by the service.
 func TestQueriesNameExportedMetrics(t *testing.T) {
 	declared := declaredMetrics(t)
 	_, m := emitted(t)
-
-	check := func(where, metric string) {
-		if external[metric] {
-			return
-		}
-		// The service runs on Linux; elsewhere the process collector exports less.
-		if runtime.GOOS != "linux" && strings.HasPrefix(metric, "process_") {
-			return
-		}
-
-		require.True(t, declared[metric] || declared[histogramBase(metric)],
-			"%s queries %q, which asparges does not export", where, metric)
-	}
 
 	for _, p := range m.Panels {
 		for _, target := range p.Targets {
@@ -116,14 +118,14 @@ func TestQueriesNameExportedMetrics(t *testing.T) {
 			require.NotEmpty(t, metrics, "no metric found in %s: %s", p.Title, target.Expr)
 
 			for _, metric := range metrics {
-				check(p.Title, metric)
+				requireExported(t, declared, p.Title, metric)
 			}
 		}
 	}
 
 	for _, v := range m.Templating.List {
 		for _, sm := range labelValuesRe.FindAllStringSubmatch(v.Definition, -1) {
-			check("variable "+v.Name, sm[1])
+			requireExported(t, declared, "variable "+v.Name, sm[1])
 		}
 	}
 }
@@ -185,9 +187,10 @@ func declaredMetrics(t *testing.T) map[string]bool {
 var (
 	labelValuesRe = regexp.MustCompile(`label_values\(([a-zA-Z_:][a-zA-Z0-9_:]*)`)
 
-	// Label lists, matchers, ranges and strings hold no metric names.
+	// Label lists, matchers, ranges, strings and numbers (offset 1h) hold no
+	// metric names.
 	promGroupingRe = regexp.MustCompile(`\b(?:by|without|on|ignoring)\s*\([^)]*\)`)
-	promNoiseRe    = regexp.MustCompile(`\[[^\]]*\]|\{[^}]*\}|"[^"]*"`)
+	promNoiseRe    = regexp.MustCompile(`\[[^\]]*\]|\{[^}]*\}|"[^"]*"|\b\d[\w.]*`)
 	promIdentRe    = regexp.MustCompile(`[a-zA-Z_:][a-zA-Z0-9_:]*`)
 	promKeywords   = map[string]bool{
 		"and": true, "or": true, "unless": true, "offset": true, "bool": true,
@@ -234,4 +237,7 @@ func TestMetricsIn(t *testing.T) {
 	require.Equal(t,
 		[]string{"process_start_time_seconds"},
 		metricsIn(`time() - process_start_time_seconds{job="$job"}`))
+	require.Equal(t,
+		[]string{"up", "up"},
+		metricsIn(`up{job="$job"} > 0.5 unless up offset 1h`))
 }

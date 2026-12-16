@@ -19,6 +19,18 @@ const (
 // empty most of the time; an hour matches the build-error alert's window.
 const hour = `[1h]`
 
+// What the alerts watch, so a panel shows exactly what pages.
+const (
+	scrapeUp      = `up{` + job + `}`
+	queueLength   = `asparges_images_queue_length{` + job + `}`
+	variantsBuilt = `asparges_images_variants_built_total{` + job + `}`
+	buildErrors   = `asparges_images_build_errors_total{` + job + `}`
+	calendarShown = `asparges_calendar_shown{` + job + `}`
+	// 0 is never read: now minus it would be decades, not a stale read.
+	calendarAge = `time() - (asparges_calendar_last_read_timestamp_seconds{` + job + `} > 0)`
+	takenAhead  = `asparges_calendar_taken_dates_ahead{` + job + `}`
+)
+
 func promDS() common.DataSourceRef {
 	return common.DataSourceRef{Type: new("prometheus"), Uid: new("${datasource}")}
 }
@@ -79,7 +91,7 @@ func buildDashboard() (dashboard.Dashboard, error) {
 				"with scrape up points at nginx or DNS, not the service.",
 			units.NoUnit,
 			query(`probe_success{`+probe+`}`, "probe"),
-			query(`up{`+job+`}`, "scrape")).
+			query(scrapeUp, "scrape")).
 			Min(0).Max(1)).
 		WithPanel(panel("Requests by status",
 			"Public requests per second the service answered, by HTTP status code. "+
@@ -100,17 +112,17 @@ func buildDashboard() (dashboard.Dashboard, error) {
 			"Photos waiting for their sizes. A rebuild keeps it up for a while; "+
 				"waiting while nothing is built means the worker is stuck.",
 			units.Short,
-			query(`asparges_images_queue_length{`+job+`}`, "waiting"))).
+			query(queueLength, "waiting"))).
 		WithPanel(panel("Sizes built (1h)",
 			"Variant files written in the last hour, by photo kind and format.",
 			units.Short,
-			query(`sum by (kind, format) (increase(asparges_images_variants_built_total{`+job+`}`+hour+`))`, "{{kind}} {{format}}"))).
+			query(`sum by (kind, format) (increase(`+variantsBuilt+hour+`))`, "{{kind}} {{format}}"))).
 		WithPanel(panel("Build errors since start",
 			"Photo groups left with a size unbuilt since the service started; the page "+
 				"shows that picture as missing. A step up is a new failure, also one before "+
 				"the first scrape. The cause is in journalctl -u asparges.",
 			units.Short,
-			query(`sum by (kind) (asparges_images_build_errors_total{`+job+`})`, "{{kind}}"))).
+			query(`sum by (kind) (`+buildErrors+`)`, "{{kind}}"))).
 		WithPanel(panel("Build time p95 (1h)",
 			"95th percentile time to build one photo's missing sizes for one kind. "+
 				"Gaps are hours with no builds.",
@@ -135,15 +147,14 @@ func buildDashboard() (dashboard.Dashboard, error) {
 			"1 while the contact page shows the booking calendar; 0 while it is hidden "+
 				"because no read has succeeded for 30 minutes.",
 			units.NoUnit,
-			query(`asparges_calendar_shown{`+job+`}`, "shown")).
+			query(calendarShown, "shown")).
 			Min(0).Max(1)).
 		WithPanel(panel("Calendar age",
 			"Time since the calendar was last read whole from Google. It is read every "+
 				"5 minutes and hidden at 30; empty while never read. The cause of "+
 				"failures is in journalctl -u asparges.",
 			units.Seconds,
-			// 0 is never read: now minus it would flatten the graph.
-			query(`time() - (asparges_calendar_last_read_timestamp_seconds{`+job+`} > 0)`, "since last good read"))).
+			query(calendarAge, "since last good read"))).
 		WithPanel(panel("Calendar reads (1h)",
 			"Reads by result: ok, fetch_failed (Google not answering), refused (content "+
 				"the reader cannot be sure of; the journal names the event).",
@@ -155,7 +166,7 @@ func buildDashboard() (dashboard.Dashboard, error) {
 			units.Short,
 			// Both are 0 until a read, which is no fall.
 			query(`asparges_calendar_events{`+job+`} and on() (asparges_calendar_last_read_timestamp_seconds{`+job+`} > 0)`, "bookings"),
-			query(`asparges_calendar_taken_dates_ahead{`+job+`} and on() (asparges_calendar_last_read_timestamp_seconds{`+job+`} > 0)`, "taken days ahead"))).
+			query(takenAhead+` and on() (asparges_calendar_last_read_timestamp_seconds{`+job+`} > 0)`, "taken days ahead"))).
 		WithRow(dashboard.NewRowBuilder("Process")).
 		WithPanel(panel("Memory",
 			"Resident memory of the service and the Go heap in use. "+

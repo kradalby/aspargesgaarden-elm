@@ -33,6 +33,20 @@
       # Builds where final's Elm is 0.19.2 (see nix/module.nix).
       overlays.default = final: _: { asparges = callApp final; };
       nixosModules.default = import ./nix/module.nix callApp;
+
+      # The alert rules for one host, a file for services.prometheus.ruleFiles:
+      # job is its scrape job; calendar, whether it sets calendarURL.
+      lib.prometheusRules =
+        {
+          pkgs,
+          job,
+          calendar,
+        }:
+        pkgs.runCommand "asparges-alert-rules.yaml" { } ''
+          ${
+            self.packages.${pkgs.stdenv.hostPlatform.system}.dashboard
+          }/bin/dashboard -alerts ${pkgs.lib.escapeShellArg job} ${pkgs.lib.optionalString calendar "-calendar"} > $out
+        '';
     }
     # eachDefaultSystem still lists x86_64-darwin, which nixpkgs 26.11 dropped:
     # evaluating any output for it throws.
@@ -165,6 +179,31 @@
           );
           photo-variants = staticPhotos;
           inherit grafanaDashboards;
+          # A rule changes only with its promtool test, and an alert with no
+          # test is not done.
+          alerts =
+            let
+              rules =
+                calendar:
+                self.lib.prometheusRules {
+                  inherit pkgs calendar;
+                  job = "asparges";
+                };
+            in
+            pkgs.runCommand "asparges-alert-tests" { nativeBuildInputs = [ pkgs.prometheus.cli ]; } ''
+              mkdir work && cd work
+              cp ${rules true} rules.yaml
+              cp ${./cmd/dashboard/alerts.test.yaml} alerts.test.yaml
+              promtool check rules rules.yaml ${rules false}
+              promtool test rules alerts.test.yaml
+              for a in $(sed -n 's/^ *- alert: //p' rules.yaml); do
+                grep -q "alertname: $a\$" alerts.test.yaml || {
+                  echo "$a has no test in cmd/dashboard/alerts.test.yaml" >&2
+                  exit 1
+                }
+              done
+              touch $out
+            '';
           golangci-lint = withStatic (kn.goLint common);
           formatting = kn.goFormat common;
           # db/dbsqlc is sqlc output with no //go:generate directive, so the

@@ -31,7 +31,7 @@ and the farm's photos are not ([NOTICE](NOTICE)).
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `cmd/asparges`             | The binary: `serve`, `import`. Flags also read `ASPARGES_*` environment variables.                                                                   |
 | `cmd/imagesbuild`          | Builds the embedded photos' variants at build time, with the same `images` code.                                                                     |
-| `cmd/dashboard`            | Prints the Grafana dashboard JSON (`nix build .#grafanaDashboards`).                                                                                 |
+| `cmd/dashboard`            | Prints the Grafana dashboard JSON (`nix build .#grafanaDashboards`), or with `-alerts <job>` the Prometheus rules (`lib.prometheusRules`).           |
 | `cmd/vendorhash`           | Keeps `flakehashes.json` in step with the vendored modules.                                                                                          |
 | `ui/`                      | The component kit: one file per component, typed props, golden tests.                                                                                |
 | `pages/`                   | Pages composed from `ui/`, and the admin's HTML document.                                                                                            |

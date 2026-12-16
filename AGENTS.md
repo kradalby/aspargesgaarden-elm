@@ -32,7 +32,14 @@ conventions (Go, Nix, Elm, git, services, secrets) are in
 - **The dashboard charts what is exported.** `cmd/dashboard` generates it
   with the Grafana Foundation SDK; `TestQueriesNameExportedMetrics` fails
   when a panel queries a metric the service does not export. Renaming a
-  metric means changing its panel, and the alerts in dotfiles, with it.
+  metric means changing its panel with it.
+- **The alerts are tested and charted.** `cmd/dashboard -alerts` makes the
+  Prometheus rules from the dashboard's expressions; hosts load them through
+  the flake's `lib.prometheusRules`. `TestAlertsQueryExportedMetrics` fails
+  on a metric the service does not export, `TestAlertsWatchChartedMetrics`
+  on one no panel charts, `TestAlertsSelectTheirJob` on a selector without
+  the job; the `alerts` check fails on a rule without a case in
+  `cmd/dashboard/alerts.test.yaml`, or one that fails it.
 - **Old addresses keep working.** `TestAddresses` in `server/` lists every
   redirect; never remove a row.
 - **A schema change migrates whole.** Change `db/schema.sql` with an update
