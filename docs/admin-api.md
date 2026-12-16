@@ -267,7 +267,8 @@ to them.
   or by copying an event.
 - `year`/`path`/`url`: where the page is (or will be) on the public site.
   `year` is `0` while there is no start date, and `path`/`url` are `""` while
-  there is no start date or no slug (no title yet). `url` is `path` on the
+  there is no start date or no slug (no title yet, or a title that makes no
+  free address, see [EventInput](#eventinput)). `url` is `path` on the
   configured `baseURL`.
 - `dateText`: `site.Event.DateLine()` (`""` without a start date).
 - `isOver`: `site.Event.IsOver(now)`; `false` for an event without a date.

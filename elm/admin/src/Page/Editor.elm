@@ -1256,7 +1256,17 @@ formView siteUrl model =
                         { site = siteUrl
                         , year = year
                         , slug = f.slug
-                        , path = model.event |> Maybe.map .path |> Maybe.withDefault ""
+                        , made =
+                            model.event
+                                |> Maybe.andThen
+                                    (\e ->
+                                        if e.slugFromTitle then
+                                            Just e.slug
+
+                                        else
+                                            Nothing
+                                    )
+                        , title = f.title
                         , titleSaved = f.title == model.saved.title
                         }
                 , errors = errs model "adresse"

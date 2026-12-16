@@ -1732,6 +1732,14 @@ test("a draft's address follows its title until she chooses one", async ({
   await expect(page.locator("#adresse-hjelp")).toContainText(
     `${host}/arrangementer/2026/jul – tøm feltet`,
   );
+
+  // A title that makes no address of its own saves the draft without one.
+  await field.fill("");
+  await page.getByLabel("Tittel").fill("Galleri");
+  await page.getByRole("button", { name: "Lagre kladd" }).click();
+  await expect(page.locator("#adresse-hjelp")).toContainText(
+    "Det går ikke å lage en adresse av denne tittelen",
+  );
 });
 
 test("a poster: chosen in its slot, whole in the preview and on the page, and shared", async ({

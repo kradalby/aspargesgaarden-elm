@@ -435,29 +435,38 @@ photoConflictChoice eventChanged =
            )
 
 
-{-| Under the address field. site is where the public site is, slug what
-she typed (empty: made from the title), path the address as last saved
-("" while there is none), titleSaved whether the title is as saved, so
-path is still true.
+{-| Under the address field. site is where the public site is, year the
+start date's, slug what she typed (empty: made from the title). made is
+what the title made at the last save, "" when it made none (a fixed page's
+name, a number, or another event's address that year), Nothing when the
+stored address is not the title's. titleSaved: the title is as saved, so
+made still follows from it.
 -}
-address : { site : String, year : String, slug : String, path : String, titleSaved : Bool } -> String
+address : { site : String, year : String, slug : String, made : Maybe String, title : String, titleSaved : Bool } -> String
 address a =
-    if a.slug == "" then
-        if a.path /= "" && a.titleSaved then
-            "Lages av tittelen: " ++ withoutScheme a.site ++ a.path ++ ". Den følger tittelen til arrangementet publiseres. Vil du ha en annen, skriv den her."
+    let
+        at slug =
+            withoutScheme a.site
+                ++ "/arrangementer/"
+                ++ (if a.year == "" then
+                        "<år>"
 
-        else
-            "Lages av tittelen når du lagrer, og følger tittelen til arrangementet publiseres. Vil du ha en annen, skriv den her."
+                    else
+                        a.year
+                   )
+                ++ "/"
+                ++ slug
+    in
+    if a.slug /= "" then
+        at a.slug ++ " – tøm feltet for å lage den av tittelen igjen. Kan ikke endres etter publisering."
 
     else
-        withoutScheme a.site
-            ++ "/arrangementer/"
-            ++ (if a.year == "" then
-                    "<år>"
+        case ( a.made, a.titleSaved && String.trim a.title /= "" ) of
+            ( Just "", True ) ->
+                "Det går ikke å lage en adresse av denne tittelen, så arrangementet har ingen ennå. Skriv en adresse her før du publiserer, for eksempel tittelen med et ord til."
 
-                else
-                    a.year
-               )
-            ++ "/"
-            ++ a.slug
-            ++ " – tøm feltet for å lage den av tittelen igjen. Kan ikke endres etter publisering."
+            ( Just made, True ) ->
+                "Lages av tittelen: " ++ at made ++ ". Den følger tittelen til arrangementet publiseres. Vil du ha en annen, skriv den her."
+
+            _ ->
+                "Lages av tittelen når du lagrer, og følger tittelen til arrangementet publiseres. Vil du ha en annen, skriv den her."
