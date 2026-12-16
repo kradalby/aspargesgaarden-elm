@@ -30,6 +30,7 @@ module Api exposing
     , getMe
     , getPhotographers
     , getStatuses
+    , gone
     , photoDecoder
     , prepare
     , preview
@@ -214,6 +215,19 @@ type Error
     | PhotoInUse (List UsedBy)
     | NameTaken Photographer
     | Unexpected
+
+
+{-| What the request named is gone: someone else deleted it. A field names
+something else it referred to, such as a photographer.
+-}
+gone : Error -> Bool
+gone e =
+    case e of
+        Problems ps ->
+            List.any (\p -> p.code == "not_found" && p.field == Nothing) ps
+
+        _ ->
+            False
 
 
 

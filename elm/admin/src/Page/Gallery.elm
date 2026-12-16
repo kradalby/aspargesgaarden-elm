@@ -297,7 +297,12 @@ update msg model =
             )
 
         PhotoSaved id (Err e) ->
-            ( { model | saves = Dict.insert id (SaveFailed e) model.saves, announce = "Ikke lagret. " ++ Text.error e }, Cmd.none )
+            if Api.gone e then
+                -- Deleted elsewhere: its card would offer a retry forever.
+                ( drop id { model | announce = Text.photoRemovedElsewhere }, Cmd.none )
+
+            else
+                ( { model | saves = Dict.insert id (SaveFailed e) model.saves, announce = "Ikke lagret. " ++ Text.error e }, Cmd.none )
 
         KeepMine id ->
             case Dict.get id model.saves of
@@ -331,17 +336,7 @@ update msg model =
                     ( model, Cmd.none )
 
         Deleted id (Ok ()) ->
-            let
-                m =
-                    forget id model
-            in
-            ( { m
-                | delete = Nothing
-                , order = List.filter ((/=) id) model.order
-                , savedOrder = List.filter ((/=) id) model.savedOrder
-                , photos = Photos.remove id model.photos
-                , announce = "Bildet er slettet."
-              }
+            ( { model | delete = Nothing } |> drop id |> (\m -> { m | announce = "Bildet er slettet." })
             , focus "legg-til-bilder"
             )
 
@@ -349,7 +344,12 @@ update msg model =
             ( { model | delete = Just { id = id, state = InUse used } }, Cmd.none )
 
         Deleted id (Err e) ->
-            ( { model | delete = Just { id = id, state = DeleteFailed e } }, Cmd.none )
+            if Api.gone e then
+                -- Deleted elsewhere first: what she asked for is done.
+                update (Deleted id (Ok ())) model
+
+            else
+                ( { model | delete = Just { id = id, state = DeleteFailed e } }, Cmd.none )
 
         RemoveFromGallery id ->
             let
@@ -538,6 +538,21 @@ forget id model =
         , credits = Dict.remove id model.credits
         , bases = Dict.remove id model.bases
         , saves = Dict.remove id model.saves
+    }
+
+
+{-| The page without a photo that is gone from the server.
+-}
+drop : Int -> Model -> Model
+drop id model =
+    let
+        m =
+            forget id model
+    in
+    { m
+        | order = List.filter ((/=) id) model.order
+        , savedOrder = List.filter ((/=) id) model.savedOrder
+        , photos = Photos.remove id model.photos
     }
 
 

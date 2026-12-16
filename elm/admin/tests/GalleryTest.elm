@@ -297,4 +297,27 @@ suite =
                     |> step (Deleted 2 (Ok ()))
                     |> (\m -> ( m.order, Photos.get 2 m.photos ))
                     |> Expect.equal ( [ 1 ], Nothing )
+        , describe "a photo already gone"
+            [ test "is deleted as she asked" <|
+                \_ ->
+                    loaded [ 1, 2 ]
+                        |> step (AskDelete 2)
+                        |> step ConfirmDelete
+                        |> step (Deleted 2 (Err gone))
+                        |> (\m -> ( m.order, m.delete == Nothing ))
+                        |> Expect.equal ( [ 1 ], True )
+            , test "takes its card and her change to it away" <|
+                \_ ->
+                    loaded [ 1, 2 ]
+                        |> step (SetAlt 2 "Ny")
+                        |> step (SavePhoto 2)
+                        |> step (PhotoSaved 2 (Err gone))
+                        |> (\m -> ( m.order, Gallery.isDirty m ))
+                        |> Expect.equal ( [ 1 ], False )
+            ]
         ]
+
+
+gone : Api.Error
+gone =
+    Api.Problems [ { code = "not_found", field = Nothing, photoId = Nothing } ]

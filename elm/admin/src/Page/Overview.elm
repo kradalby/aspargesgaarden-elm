@@ -76,7 +76,16 @@ update msg model =
             ( { model | working = False }, Cmd.none, Just (Open e.id) )
 
         Copied (Err e) ->
-            ( { model | working = False, failure = Just ("Kopien ble ikke laget. " ++ Text.error e) }, Cmd.none, Nothing )
+            ( { model | working = False, failure = Just ("Kopien ble ikke laget. " ++ Text.error e) }
+            , case e of
+                -- Deleted by someone else: she sees it gone.
+                Api.Problems _ ->
+                    Api.getEvents Got
+
+                _ ->
+                    Cmd.none
+            , Nothing
+            )
 
         AskDelete e ->
             ( { model | confirmDelete = Just e, failure = Nothing }, Cmd.none, Nothing )

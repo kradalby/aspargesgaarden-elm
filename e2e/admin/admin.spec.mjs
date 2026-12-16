@@ -376,6 +376,27 @@ test("two editors: deleting a draft published meanwhile deletes nothing", async 
   ).toBe(200);
 });
 
+test("two editors: copying an event deleted meanwhile shows it gone", async ({
+  page,
+  request,
+  seed,
+}) => {
+  const draft = await (
+    await request.post("/admin/api/events", { data: draftInput(seed) })
+  ).json();
+  await page.goto("/admin/");
+  const copy = page.getByRole("button", { name: "Lag kopi av Høstmarked" });
+  await expect(copy).toBeVisible();
+  const deleted = await request.delete(`/admin/api/events/${draft.id}`, {
+    data: { version: draft.version },
+  });
+  expect(deleted.status()).toBe(204);
+
+  await copy.click();
+  await expect(page.getByText("Kopien ble ikke laget.")).toBeVisible();
+  await expect(copy).toHaveCount(0);
+});
+
 test("warns before leaving with unsaved changes", async ({ page, seed }) => {
   await page.goto("/admin/");
   await page.getByRole("link", { name: "Endre Takkebakstkurs" }).click();
