@@ -113,6 +113,27 @@ func TestTakenRule(t *testing.T) {
 			want:   []string{"2027-06-11"},
 		},
 		{
+			name: "another booking's day does not free the party's evening",
+			events: []string{
+				"DTSTART:20270611T200000\nDTEND:20270612T030000",
+				"DTSTART:20270612T120000\nDTEND:20270612T180000",
+			},
+			want: []string{"2027-06-11", "2027-06-12"},
+		},
+		{
+			name: "nor does the clean-up straight after it",
+			events: []string{
+				"DTSTART:20270611T200000\nDTEND:20270612T030000",
+				"DTSTART:20270612T030000\nDTEND:20270612T120000",
+			},
+			want: []string{"2027-06-11", "2027-06-12"},
+		},
+		{
+			name:   "a party over the window's last midnight",
+			events: []string{"DTSTART:20281231T200000\nDTEND:20290101T030000"},
+			want:   []string{"2028-12-31"},
+		},
+		{
 			name:   "long night mostly after midnight",
 			events: []string{"DTSTART:20270611T230000\nDTEND:20270612T070000"},
 			want:   []string{"2027-06-12"},

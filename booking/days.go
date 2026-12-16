@@ -17,11 +17,12 @@ type Days map[site.Date]bool
 
 // taken applies the rule to spans, counting only days from first to last:
 //
-//   - Overlapping and touching bookings count as one.
 //   - A day is taken when bookings cover Long or more of it, midnight to
-//     midnight in Oslo (a DST day has 23 or 25 hours).
-//   - A booking of Long or more that takes none of its days that way, an
-//     evening party from 20:00 to 03:00 say, takes the day it starts on.
+//     midnight in Oslo (a DST day has 23 or 25 hours); hours booked twice
+//     count once.
+//   - A booking of Long or more that covers none of its days that much by
+//     itself, an evening party from 20:00 to 03:00 say, takes the day it
+//     starts on, whatever other bookings take.
 //
 // Friday 10:00 to Sunday 17:00 takes all three days (14, 24 and 17 hours);
 // Friday 18:00 to Saturday 02:00 takes Friday only.
@@ -70,18 +71,16 @@ func taken(spans []span, first, last site.Date) Days {
 		}
 	}
 
-	for _, s := range merged {
-		if s.end.Sub(s.start) < Long {
-			continue
-		}
+	// Each booking whole, not merged or clipped: a neighbour or the window's
+	// edge must not change which day it takes. Past its second midnight a
+	// booking covers the day between whole, so two days tell.
+	for _, s := range spans {
+		d := site.DateOf(s.start.In(site.Oslo))
+		own := earlier(s.end, midnight(d, 1)).Sub(s.start)
+		after := earlier(s.end, midnight(d, 2)).Sub(midnight(d, 1))
 
-		hit := false
-		for d := site.DateOf(s.start.In(site.Oslo)); midnight(d, 0).Before(s.end); d = next(d) {
-			hit = hit || out[d]
-		}
-
-		if !hit {
-			out[site.DateOf(s.start.In(site.Oslo))] = true
+		if s.end.Sub(s.start) >= Long && own < Long && after < Long && !d.Before(first) && !d.After(last) {
+			out[d] = true
 		}
 	}
 
