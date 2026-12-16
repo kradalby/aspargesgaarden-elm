@@ -637,6 +637,8 @@ keepMine c model =
     let
         -- Only the photos the question named are hers over theirs; another
         -- photo changed elsewhere must still meet her save as a conflict.
+        -- Her words are measured against what they were made from before
+        -- adopting moves that on, photos added since the save included.
         adopted =
             adopt c model
 
@@ -644,7 +646,7 @@ keepMine c model =
             { adopted
                 | form =
                     model.form
-                        |> Form.rebasePhotos { base = model.saved, stored = adopted.saved }
+                        |> Form.rebasePhotos { base = Form.takeRefs model.madeFrom model.form, stored = adopted.saved }
                         |> Form.withVersions c.photos
                         |> withAddress adopted.event
             }

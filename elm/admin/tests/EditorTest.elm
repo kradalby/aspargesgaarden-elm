@@ -159,6 +159,18 @@ suite =
                         |> step KeepMine
                         |> (\m -> m.form.mainPhoto |> Maybe.map (\r -> ( r.alt, r.version )))
                         |> Expect.equal (Just ( "Min tekst", 1 ))
+            , test "keeping hers sends a photo she added since the save, and did not describe, by id" <|
+                -- Theirs has the same photo with their words: hers were never
+                -- changed, so they are not put to her again.
+                \_ ->
+                    loaded
+                        |> added Photos.Main (Fixture.photo 2)
+                        |> step (Run SaveDraft)
+                        |> step (Saved SaveDraft (Err (Api.Conflict (Just { mainEvent | version = 2, mainPhoto = Just changedPhoto }) [])))
+                        |> step KeepMine
+                        |> Editor.sent
+                        |> .mainPhoto
+                        |> Expect.equal (Just (Api.ById 2))
             , test "keeping hers, then hiding, leaves her photo words at the version they were made from" <|
                 \_ ->
                     withMain 1300 900
