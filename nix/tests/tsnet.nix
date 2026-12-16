@@ -223,7 +223,9 @@ in
 
     with subtest("HTTPS needs a control server that issues certificates"):
         # headscale issues none, so here the admin is plain HTTP on :80; the
-        # handshake on :443 fails rather than serving anything.
-        admin.fail(f"curl -sS -o /dev/null --max-time 20 https://{fqdn}/admin/")
+        # handshake on :443 fails rather than serving anything. -k: an
+        # answer under any certificate fails the test, not only a trusted
+        # one.
+        admin.fail(f"curl -k -sS -o /dev/null --max-time 20 https://{fqdn}/admin/")
   '';
 }
