@@ -173,6 +173,34 @@ suite =
                         |> step KeepMine
                         |> (\m -> ( m.form.mainPhoto |> Maybe.map (\r -> ( r.alt, r.version )), Editor.nextRequest SaveDraft m ))
                         |> Expect.equal ( Just ( "Min tekst", 3 ), Update 4 )
+            , test "using theirs when the event changed too asks about the event before saving" <|
+                \_ ->
+                    withMain 1300 900
+                        |> step (SetAlt 2 "Min tekst")
+                        |> step (Run SaveDraft)
+                        |> step (Saved SaveDraft (Err (Api.Conflict (Just (published { mainEvent | version = 2 })) [ changedPhoto ])))
+                        |> step TakeTheirs
+                        |> (\m -> ( m.busy, m.conflict |> Maybe.map (\c -> List.length c.photos), m.form.mainPhoto |> Maybe.map (\r -> ( r.alt, r.version )) ))
+                        |> Expect.equal ( Nothing, Just 0, Just ( "Deres tekst", 3 ) )
+            , test "using hers when the event changed too asks about the event, then keeps her photo choice" <|
+                \_ ->
+                    withMain 1300 900
+                        |> step (SetAlt 2 "Min tekst")
+                        |> step (Run SaveDraft)
+                        |> step (Saved SaveDraft (Err (Api.Conflict (Just { mainEvent | version = 2, mainPhoto = Just changedPhoto }) [ changedPhoto ])))
+                        |> step KeepMine
+                        |> (\m -> ( m.busy, m.conflict |> Maybe.map (\c -> List.length c.photos) ))
+                        |> Expect.equal ( Nothing, Just 0 )
+            , test "and her event choice then saves her photo words at their version" <|
+                \_ ->
+                    withMain 1300 900
+                        |> step (SetAlt 2 "Min tekst")
+                        |> step (Run SaveDraft)
+                        |> step (Saved SaveDraft (Err (Api.Conflict (Just { mainEvent | version = 2, mainPhoto = Just changedPhoto }) [ changedPhoto ])))
+                        |> step KeepMine
+                        |> step KeepMine
+                        |> (\m -> ( m.busy, m.form.mainPhoto |> Maybe.map (\r -> ( r.alt, r.version )) ))
+                        |> Expect.equal ( Just SaveDraft, Just ( "Min tekst", 3 ) )
             ]
         , test "the preview is drawn again once its photo is ready" <|
             \_ ->
@@ -246,6 +274,37 @@ suite =
                 \_ -> loaded |> step (Set Editor.Summary "Ny") |> step Hidden |> .busy |> Expect.equal (Just SaveDraft)
             , test "leaves a draft without changes alone" <|
                 \_ -> loaded |> step Hidden |> .busy |> Expect.equal Nothing
+            , test "leaves her photo words for her own save" <|
+                -- A photo is shared: its words would change live pages too.
+                \_ ->
+                    withMain 1300 900
+                        |> step (SetAlt 2 "Min tekst")
+                        |> step (Set Editor.Summary "Ny")
+                        |> step Hidden
+                        |> (\m -> ( m.busy, m.sending.mainPhoto |> Maybe.map .alt, m.form.mainPhoto |> Maybe.map .alt ))
+                        |> Expect.equal ( Just SaveDraft, Just "Bilde 2", Just "Min tekst" )
+            , test "keeps her photo words unsaved, and says so, once the draft is saved" <|
+                \_ ->
+                    withMain 1300 900
+                        |> step (SetAlt 2 "Min tekst")
+                        |> step (Set Editor.Summary "Ny")
+                        |> step Hidden
+                        |> step (Saved SaveDraft (Ok { mainEvent | version = 2, summary = "Ny" }))
+                        |> (\m -> ( m.form.mainPhoto |> Maybe.map (\r -> ( r.alt, r.version )), Editor.isDirty m, String.contains "bildene" m.announce ))
+                        |> Expect.equal ( Just ( "Min tekst", 1 ), True, True )
+            , test "saves nothing when only photo words changed" <|
+                \_ -> withMain 1300 900 |> step (SetAlt 2 "Min tekst") |> step Hidden |> .busy |> Expect.equal Nothing
+            , test "saves nothing while she must choose again after the event was hidden elsewhere" <|
+                \_ ->
+                    loaded
+                        |> step (Done Publish (Ok (published (Fixture.event { id = 4, version = 2, summary = "Hennes" }))))
+                        |> step (Set Editor.Summary "Ny")
+                        |> step (Run SaveLive)
+                        |> step (Saved SaveLive (Err (Api.Conflict (Just (Fixture.event { id = 4, version = 3, summary = "Deres" })) [])))
+                        |> step KeepMine
+                        |> step Hidden
+                        |> .busy
+                        |> Expect.equal Nothing
             , test "never saves a published event by itself" <|
                 \_ ->
                     loaded

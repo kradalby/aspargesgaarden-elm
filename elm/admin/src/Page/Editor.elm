@@ -347,31 +347,11 @@ update msg model =
         KeepMine ->
             case model.conflict of
                 Just c ->
-                    let
-                        -- Only the photos the question named are hers over
-                        -- theirs; another photo changed elsewhere must still
-                        -- meet her save as a conflict.
-                        m =
-                            { model
-                                | event = orStored c.current model
-                                , saved = savedForm c.current model
-                                , form =
-                                    model.form
-                                        |> Form.rebasePhotos { base = model.saved, stored = savedForm c.current model }
-                                        |> Form.withVersions c.photos
-                                , conflict = Nothing
-                            }
-                    in
-                    if status m /= status model then
-                        -- Her action was meant for the event as it was: a
-                        -- draft saved now would go live, or the reverse. She
-                        -- chooses again with the buttons for what it is now.
-                        ( { m | statusChanged = True, announce = Text.statusChanged (status m) }, Cmd.none, Nothing )
+                    if eventChangedToo c model then
+                        ( { model | form = Form.withVersions c.photos model.form, conflict = Just { c | photos = [] } }, Cmd.none, Nothing )
 
                     else
-                        -- Theirs is what is stored now, so hers must be saved
-                        -- over it before a publish, even if she typed nothing.
-                        run c.action m
+                        keepMine c model
 
                 Nothing ->
                     ( model, Cmd.none, Nothing )
@@ -388,16 +368,17 @@ update msg model =
                             schedulePreview ( load current { model | conflict = Nothing, announce = Text.tookTheirs }, Cmd.none ) |> noOut
 
                         _ ->
-                            -- Only those photos' words are theirs; the rest of
-                            -- what she wrote is saved as she meant to.
-                            run c.action
-                                { model
-                                    | event = orStored c.current model
-                                    , saved = savedForm c.current model
-                                    , form = Form.takePhotos c.photos model.form
-                                    , photos = Photos.add c.photos model.photos
-                                    , conflict = Nothing
-                                }
+                            let
+                                m =
+                                    { model | form = Form.takePhotos c.photos model.form, photos = Photos.add c.photos model.photos }
+                            in
+                            if eventChangedToo c model then
+                                ( { m | conflict = Just { c | photos = [] } }, Cmd.none, Nothing )
+
+                            else
+                                -- Only those photos' words are theirs; the rest
+                                -- of what she wrote is saved as she meant to.
+                                run c.action (adopt c m)
 
                 Nothing ->
                     ( model, Cmd.none, Nothing )
@@ -504,10 +485,25 @@ update msg model =
             )
 
         Hidden ->
+            let
+                -- Her words for a photo change it on every page it is on,
+                -- live ones and the gallery too, so they wait for her own
+                -- save; only the event's own fields are saved here.
+                asStored =
+                    Form.takePhotos (formPhotos model)
+
+                sent =
+                    asStored model.form
+            in
             -- Only a draft: saving a published event would put half-done
-            -- changes on the live page.
-            if model.form /= model.saved && model.busy == Nothing && model.conflict == Nothing && status model /= "published" then
-                run SaveDraft { model | result = Nothing, failure = Nothing }
+            -- changes on the live page. Not while she has to choose again
+            -- either: the event is not what her text was meant for.
+            if sent /= asStored model.saved && model.busy == Nothing && model.conflict == Nothing && not model.statusChanged && status model /= "published" then
+                let
+                    ( m, cmd, out ) =
+                        run SaveDraft { model | form = sent, result = Nothing, failure = Nothing }
+                in
+                ( { m | form = model.form }, cmd, out )
 
             else
                 ( model, Cmd.none, Nothing )
@@ -561,22 +557,55 @@ requestPreview model =
     Api.preview model.preview.view model.id (Form.toInput 0 model.form) (GotPreview model.preview.seq)
 
 
-{-| The event a conflict says is stored now, or, when it names none (a new
-event), the one she has.
+{-| The model answering to the event a conflict says is stored now, or,
+when it names none (a new event), to the one she has.
 -}
-orStored : Maybe Event -> Model -> Maybe Event
-orStored current model =
-    case current of
-        Just _ ->
-            current
+adopt : Conflict -> Model -> Model
+adopt c model =
+    case c.current of
+        Just e ->
+            { model | event = Just e, saved = Form.fromEvent e, photos = Photos.add (eventPhotos e) model.photos, conflict = Nothing }
 
         Nothing ->
-            model.event
+            { model | conflict = Nothing }
 
 
-savedForm : Maybe Event -> Model -> Form
-savedForm current model =
-    current |> Maybe.map Form.fromEvent |> Maybe.withDefault model.saved
+keepMine : Conflict -> Model -> ( Model, Cmd Msg, Maybe Out )
+keepMine c model =
+    let
+        -- Only the photos the question named are hers over theirs; another
+        -- photo changed elsewhere must still meet her save as a conflict.
+        adopted =
+            adopt c model
+
+        m =
+            { adopted
+                | form =
+                    model.form
+                        |> Form.rebasePhotos { base = model.saved, stored = adopted.saved }
+                        |> Form.withVersions c.photos
+            }
+    in
+    if status m /= status model then
+        -- Her action was meant for the event as it was: a draft saved now
+        -- would go live, or the reverse. She chooses again with the buttons
+        -- for what it is now.
+        ( { m | statusChanged = True, announce = Text.statusChanged (status m) }, Cmd.none, Nothing )
+
+    else
+        -- Theirs is what is stored now, so hers must be saved over it before
+        -- a publish, even if she typed nothing.
+        run c.action m
+
+
+{-| A photo question whose answer came with a newer event: someone saved
+the event between her write and the answer. Her choice for the photos
+settles only them; the event's question is asked next, so the save never
+puts her event over theirs, or on the live page, unasked.
+-}
+eventChangedToo : Conflict -> Model -> Bool
+eventChangedToo c model =
+    not (List.isEmpty c.photos) && Maybe.map .version c.current /= Maybe.map .version model.event
 
 
 load : Event -> Model -> Model
@@ -702,6 +731,12 @@ doneText action model =
     case action of
         SaveDraft ->
             "Kladden er lagret. Den vises ikke på nettsiden."
+                ++ (if Form.takePhotos (formPhotos model) model.form /= model.form then
+                        " " ++ Text.photoWordsUnsaved
+
+                    else
+                        ""
+                   )
 
         SaveLive ->
             "Endringene er lagret og vises på nettsiden."

@@ -14,6 +14,7 @@ module Text exposing
     , photoConflictChoice
     , photoConflictTitle
     , photoFailure
+    , photoWordsUnsaved
     , problem
     , sharp
     , shownSmaller
@@ -349,6 +350,14 @@ statusChanged status =
 
     else
         "Ikke lagret ennå. Noen andre har gjort arrangementet om til kladd mens du skrev, så det vises ikke på nettsiden nå. Trykk «Lagre kladd» for å lagre det du har skrevet, eller «Publiser» for å vise det."
+
+
+{-| After a draft is saved while what she wrote about a photo is not: a
+hidden tab saves only the event, since a photo can be on other pages.
+-}
+photoWordsUnsaved : String
+photoWordsUnsaved =
+    "Det du har skrevet om bildene, er ikke lagret ennå. Et bilde kan vises flere steder på nettsiden, så det lagres først når du trykker «Lagre kladd»."
 
 
 {-| In the gallery, when someone else saved the photo while she wrote.

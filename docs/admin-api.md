@@ -453,7 +453,9 @@ Keep mine resends with each photo's `version` from `photos`, and no other
 photo's (one it did not name must still meet its own conflict); take theirs
 takes `alt`, `caption` and `photographer` from there. `photos` is `[]` when only the
 event itself conflicts. The event is checked first, so a save stale on both
-reports the event, and the photo on the next try.
+reports the event, and the photo on the next try. `current` is read after
+the failed write, so it can be newer than the version sent: the app then
+takes her photo choice and asks about the event before it saves anything.
 
 Every `409 conflict` has both keys. `current` is `null` where there is no
 stored event: a create (which can conflict only on a photo it shares), a
