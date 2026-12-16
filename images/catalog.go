@@ -32,6 +32,9 @@ type Catalog interface {
 	// Photo returns the photo whose original has this sha256, or an error
 	// wrapping ErrNotFound.
 	Photo(ctx context.Context, sha256 string) (Photo, error)
+	// Hold runs fn on the photo as Photo returns it, and no change to the
+	// catalogue commits until fn returns.
+	Hold(ctx context.Context, sha256 string, fn func(Photo) error) error
 	// Photos returns every photo; Run builds what they miss at start.
 	Photos(ctx context.Context) ([]Photo, error)
 	// Storing is told before an upload's files go into place, so that a

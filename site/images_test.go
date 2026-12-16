@@ -37,3 +37,26 @@ func TestCatalog(t *testing.T) {
 	require.Len(t, all, 2)
 	require.Equal(t, want, all[0])
 }
+
+// A crop change waits for Hold: the photo store prunes by what it holds.
+func TestCatalogHold(t *testing.T) {
+	s, _ := newTestStore(t, time.Date(2026, 11, 10, 12, 0, 0, 0, Oslo))
+	ctx := t.Context()
+	p := addPhoto(t, s, 'a', "")
+
+	set := make(chan error, 1)
+	err := s.Catalog().Hold(ctx, sha('a'), func(images.Photo) error {
+		go func() {
+			_, err := s.SetCrops(ctx, p.ID, map[images.Kind]images.Rect{images.Card: {X: 0, Y: 0, W: 2400, H: 3000}})
+			set <- err
+		}()
+		require.Never(t, func() bool { return len(set) > 0 }, 200*time.Millisecond, 10*time.Millisecond)
+
+		return nil
+	})
+	require.NoError(t, err)
+	require.NoError(t, <-set)
+
+	err = s.Catalog().Hold(ctx, sha('c'), func(images.Photo) error { return nil })
+	require.ErrorIs(t, err, images.ErrNotFound)
+}

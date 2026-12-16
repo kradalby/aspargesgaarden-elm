@@ -176,10 +176,10 @@ func (s *Store) Run(ctx context.Context) error {
 	}
 }
 
-// prepare brings a photo's files in line with the catalogue: it removes the
-// variants the photo no longer has (an old crop), then builds the missing
-// ones a group at a time in groups order, so the crop tool's picture comes
-// first. A photo the catalogue does not have loses all its files.
+// prepare brings a photo's files in line with the catalogue: it builds the
+// missing variants a group at a time in groups order, so the crop tool's
+// picture comes first, then removes those the photo no longer has (an old
+// crop). A photo the catalogue does not have loses all its files.
 func (s *Store) prepare(ctx context.Context, sha string) error {
 	if !shaRE.MatchString(sha) {
 		return fmt.Errorf("prepare %q: not a sha256", sha)
@@ -194,9 +194,18 @@ func (s *Store) prepare(ctx context.Context, sha string) error {
 		return fmt.Errorf("prepare %s: %w", sha, err)
 	}
 
-	if err := s.prune(p); err != nil {
-		return err
+	yielded, err := s.build(ctx, p)
+	if yielded {
+		return nil
 	}
+
+	return errors.Join(err, s.prune(ctx, sha))
+}
+
+// build builds the variants p misses. It stops early, saying so, when a
+// photo someone asked for should go first (see yield).
+func (s *Store) build(ctx context.Context, p Photo) (yielded bool, err error) {
+	sha := p.SHA256
 
 	type work struct {
 		g     group
@@ -219,24 +228,24 @@ func (s *Store) prepare(ctx context.Context, sha string) error {
 	}
 
 	if len(todo) == 0 {
-		return nil
+		return false, nil
 	}
 
 	orig := s.originalPath(p.SHA256, p.MIME)
 	if _, err := os.Stat(orig); err != nil {
-		return fmt.Errorf("original of %s: %w", sha, err)
+		return false, fmt.Errorf("original of %s: %w", sha, err)
 	}
 
 	// Once per photo, whatever the groups: each probe is three processes.
 	hdr, err := s.preflight(ctx, orig, p.MIME)
 	if err != nil {
-		return fmt.Errorf("preflight %s: %w", sha, err)
+		return false, fmt.Errorf("preflight %s: %w", sha, err)
 	}
 
 	// Crops are in the frame the catalogue recorded; a different original
 	// would put them in the wrong place.
 	if hdr.width != p.Width || hdr.height != p.Height {
-		return fmt.Errorf("original is %dx%d, the catalogue says %dx%d", hdr.width, hdr.height, p.Width, p.Height)
+		return false, fmt.Errorf("original is %dx%d, the catalogue says %dx%d", hdr.width, hdr.height, p.Width, p.Height)
 	}
 
 	var (
@@ -248,7 +257,7 @@ func (s *Store) prepare(ctx context.Context, sha string) error {
 	for i, w := range todo {
 		// A group that failed so far is tried again, and reported, on resume.
 		if i > 0 && s.yield(sha) {
-			return nil
+			return true, nil
 		}
 
 		n += len(w.specs)
@@ -261,7 +270,7 @@ func (s *Store) prepare(ctx context.Context, sha string) error {
 		s.log.Info("images: photo prepared", "photo", sha, "variants", n, "took", time.Since(start))
 	}
 
-	return errors.Join(errs...)
+	return false, errors.Join(errs...)
 }
 
 // photoDir is the folder of a photo's variants.
@@ -269,33 +278,44 @@ func (s *Store) photoDir(sha string) string {
 	return filepath.Join(s.root, "variants", fmt.Sprintf("v%d", PipelineVersion), sha[:2], sha)
 }
 
-// prune removes the variant files of p that its current crops do not
-// explain. Pages link only to current names, and Changed has dropped every
-// kept page before the worker gets here.
-func (s *Store) prune(p Photo) error {
-	keep := map[string]bool{}
-	for _, sp := range Expected(p) {
-		keep[sp.file()] = true
-	}
+// prune removes the variant files of a photo that its crops do not
+// explain, as the catalogue has them now, not as the build read them: a
+// crop put back while the build ran keeps its files, which a page rendered
+// since links. Hold keeps a crop change from committing between the read
+// and the removal. Pages link only to current names, and Changed has
+// dropped every kept page before the worker gets here.
+func (s *Store) prune(ctx context.Context, sha string) error {
+	err := s.cat.Hold(ctx, sha, func(p Photo) error {
+		keep := map[string]bool{}
+		for _, sp := range Expected(p) {
+			keep[sp.file()] = true
+		}
 
-	entries, err := os.ReadDir(s.photoDir(p.SHA256))
-	if errors.Is(err, fs.ErrNotExist) {
+		entries, err := os.ReadDir(s.photoDir(sha))
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+
+		if err != nil {
+			return fmt.Errorf("prune %s: %w", sha, err)
+		}
+
+		var errs []error
+
+		for _, e := range entries {
+			if !keep[e.Name()] {
+				errs = append(errs, os.Remove(filepath.Join(s.photoDir(sha), e.Name())))
+			}
+		}
+
+		return errors.Join(errs...)
+	})
+	// Deleted since the build read it: the delete queued its forget.
+	if errors.Is(err, ErrNotFound) {
 		return nil
 	}
 
-	if err != nil {
-		return fmt.Errorf("prune %s: %w", p.SHA256, err)
-	}
-
-	var errs []error
-
-	for _, e := range entries {
-		if !keep[e.Name()] {
-			errs = append(errs, os.Remove(filepath.Join(s.photoDir(p.SHA256), e.Name())))
-		}
-	}
-
-	return errors.Join(errs...)
+	return err
 }
 
 // forget removes every file of a photo the catalogue does not have: its

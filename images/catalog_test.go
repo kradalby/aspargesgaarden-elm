@@ -61,6 +61,16 @@ func (c *fakeCatalog) Photo(_ context.Context, sha string) (Photo, error) {
 	return p, nil
 }
 
+// Hold holds nothing off: site's tests prove the database's does.
+func (c *fakeCatalog) Hold(ctx context.Context, sha string, fn func(Photo) error) error {
+	p, err := c.Photo(ctx, sha)
+	if err != nil {
+		return err
+	}
+
+	return fn(p)
+}
+
 func (c *fakeCatalog) Storing(_ context.Context, sha string) error {
 	if c.onStoring != nil {
 		c.onStoring(sha)

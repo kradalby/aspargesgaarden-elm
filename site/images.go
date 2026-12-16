@@ -25,23 +25,38 @@ type catalog struct{ s *Store }
 // land between the two and turn "no such photo" into an error of another
 // kind.
 func (c catalog) Photo(ctx context.Context, sha256 string) (images.Photo, error) {
-	return read(ctx, c.s, func(q *dbsqlc.Queries) (images.Photo, error) {
-		id, err := q.GetPhotoIDBySha256(ctx, sha256)
-		if errors.Is(err, sql.ErrNoRows) {
-			return images.Photo{}, fmt.Errorf("photo %s: %w", sha256, images.ErrNotFound)
-		}
+	return read(ctx, c.s, func(q *dbsqlc.Queries) (images.Photo, error) { return c.lookup(ctx, q, sha256) })
+}
 
+// Hold reads in a write transaction: it takes the write lock at its start
+// (IMMEDIATE), so every other write waits for fn.
+func (c catalog) Hold(ctx context.Context, sha256 string, fn func(images.Photo) error) error {
+	return c.s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
+		p, err := c.lookup(ctx, q, sha256)
 		if err != nil {
-			return images.Photo{}, fmt.Errorf("finding photo %s: %w", sha256, err)
+			return err
 		}
 
-		p, err := c.s.photo(ctx, q, id)
-		if err != nil {
-			return images.Photo{}, err
-		}
-
-		return p.Image(), nil
+		return fn(p)
 	})
+}
+
+func (c catalog) lookup(ctx context.Context, q *dbsqlc.Queries, sha256 string) (images.Photo, error) {
+	id, err := q.GetPhotoIDBySha256(ctx, sha256)
+	if errors.Is(err, sql.ErrNoRows) {
+		return images.Photo{}, fmt.Errorf("photo %s: %w", sha256, images.ErrNotFound)
+	}
+
+	if err != nil {
+		return images.Photo{}, fmt.Errorf("finding photo %s: %w", sha256, err)
+	}
+
+	p, err := c.s.photo(ctx, q, id)
+	if err != nil {
+		return images.Photo{}, err
+	}
+
+	return p.Image(), nil
 }
 
 // Photos fails rather than return a short list: images/ builds the files

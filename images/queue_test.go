@@ -448,6 +448,34 @@ func TestPruneOldCrop(t *testing.T) {
 	require.NotEqual(t, Expected(p), old)
 }
 
+// A crop put back while the new crop's job runs keeps its files: a page
+// rendered since links them.
+func TestCropPutBackKeepsItsFiles(t *testing.T) {
+	t.Parallel()
+	cat := newFakeCatalog()
+	s := newTestStore(t, cat)
+	ctx := t.Context()
+
+	a := photoOf(intake(t, s, "upright.jpg"))
+	cat.put(a)
+	require.NoError(t, s.prepare(ctx, a.SHA256))
+
+	b := a
+	b.Crops = map[Kind]Rect{Card: {X: 0, Y: 0, W: 480, H: 600}}
+	cat.put(b)
+	// The job reads b; the admin puts a back.
+	cat.onPhoto = func(string) { cat.put(a) }
+	require.NoError(t, s.prepare(ctx, a.SHA256))
+
+	for _, sp := range Expected(a) {
+		require.FileExists(t, s.path(sp))
+	}
+
+	entries, err := os.ReadDir(s.photoDir(a.SHA256))
+	require.NoError(t, err)
+	require.Len(t, entries, len(Expected(a)), "b's files are gone")
+}
+
 // A deleted photo loses every file: variants and original.
 func TestForgetDeletedPhoto(t *testing.T) {
 	t.Parallel()
