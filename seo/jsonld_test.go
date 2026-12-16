@@ -296,6 +296,12 @@ func TestOffer(t *testing.T) {
 		{price: "Frivillig bidrag 50 kr", want: &Offer{Type: "Offer", Description: "Frivillig bidrag 50 kr"}},
 		{price: "250,- (barn gratis)", want: &Offer{Type: "Offer", Description: "250,- (barn gratis)"}},
 		{price: "250,- (honnør 200,-)", want: &Offer{Type: "Offer", Description: "250,- (honnør 200,-)"}},
+		// A note in brackets other than the two the old texts have: the
+		// words alone, whatever the note says.
+		{price: "50 kr (kun parkering)", want: &Offer{Type: "Offer", Description: "50 kr (kun parkering)"}},
+		{price: "250 kr (ungdom)", want: &Offer{Type: "Offer", Description: "250 kr (ungdom)"}},
+		{price: "250 kr (eks. mva)", want: &Offer{Type: "Offer", Description: "250 kr (eks. mva)"}},
+		{price: "Kr 1650,- (inkluderer råvarer)", want: &Offer{Type: "Offer", Description: "Kr 1650,- (inkluderer råvarer)"}},
 		{price: "Arrangementet er gratis, men du må melde deg på", want: &Offer{Type: "Offer", Description: "Arrangementet er gratis, men du må melde deg på"}},
 		// The forms an amount comes in, as the old site wrote them.
 		{price: "Billettpris 599,-", want: &Offer{Type: "Offer", Price: "599", PriceCurrency: "NOK", Description: "Billettpris 599,-"}},
@@ -303,6 +309,9 @@ func TestOffer(t *testing.T) {
 		{price: "pris: 370,-", want: &Offer{Type: "Offer", Price: "370", PriceCurrency: "NOK", Description: "pris: 370,-"}},
 		{price: "Pris: 250,-", want: &Offer{Type: "Offer", Price: "250", PriceCurrency: "NOK", Description: "Pris: 250,-"}},
 		{price: "kr 899,- per person", want: &Offer{Type: "Offer", Price: "899", PriceCurrency: "NOK", Description: "kr 899,- per person"}},
+		// The two notes in brackets that keep a price, each from one old
+		// text: "Takkebakstkurs med Anita Saga" (above, its "Pris:" label
+		// aside) and "Mannekengoppvisning" (here).
 		{
 			price: "Pris: 100,- per person (billetten gir også mulighet til å vinne fine premier!)",
 			want:  &Offer{Type: "Offer", Price: "100", PriceCurrency: "NOK", Description: "Pris: 100,- per person (billetten gir også mulighet til å vinne fine premier!)"},
