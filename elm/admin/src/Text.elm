@@ -190,17 +190,18 @@ softKind usedFor =
 
 
 {-| What a photo too small for a crop kind gets instead. minWidth is the
-server's minimum for the kind.
+server's minimum for the kind. The crop falls short, not always the photo:
+a panorama wide enough itself can make a narrow crop of a taller shape.
 -}
 noCrop : String -> Int -> String
 noCrop key minWidth =
     let
         under =
-            "under " ++ String.fromInt minWidth ++ " punkter bredt"
+            "utsnittet blir under " ++ String.fromInt minWidth ++ " punkter bredt"
     in
     case key of
         "share" ->
-            "Bildet er " ++ under ++ ", så det får ikke eget bilde for deling på Facebook. Da brukes bildet fra toppen av siden. Det går fint."
+            "Bildet er for lite (" ++ under ++ "), så det får ikke eget bilde for deling på Facebook. Da brukes bildet fra toppen av siden. Det går fint."
 
         "banner" ->
             "Bildet er for lite til toppen av siden (" ++ under ++ "), så der brukes et utsnitt fra midten."

@@ -511,6 +511,8 @@ suite =
                 \_ -> withMain 1300 900 |> step OpenCrop |> step SaveCrop |> .crop |> Expect.equal Nothing
             , test "does not open for a photo too small for every crop" <|
                 \_ -> withMain 600 300 |> step OpenCrop |> .crop |> Expect.equal Nothing
+            , test "a crop too narrow says the crop is, for a panorama wide enough itself" <|
+                \_ -> Text.noCrop "banner" 800 |> String.contains "utsnittet blir under 800 punkter bredt" |> Expect.equal True
             ]
         , describe "the photo question names every photo it settles"
             [ test "two by their descriptions" <|
