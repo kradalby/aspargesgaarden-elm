@@ -154,6 +154,10 @@ func (s *Store) insert(ctx context.Context, q *dbsqlc.Queries, e Event, publish 
 	next.CreatedAt, next.UpdatedAt = now, now
 
 	id, err := q.CreateEvent(ctx, createParams(next))
+	if titleSlugTaken(err, next) {
+		next.Slug = ""
+		id, err = q.CreateEvent(ctx, createParams(next))
+	}
 	if err != nil {
 		return Event{}, eventWriteErr(err, next)
 	}
@@ -339,7 +343,12 @@ func (s *Store) modify(ctx context.Context, id int64, seen int64, change func(*d
 		}
 
 		next.ID, next.CreatedAt, next.UpdatedAt = prev.ID, prev.CreatedAt, s.now()
-		if err := q.UpdateEvent(ctx, updateParams(next)); err != nil {
+		err = q.UpdateEvent(ctx, updateParams(next))
+		if titleSlugTaken(err, next) {
+			next.Slug = ""
+			err = q.UpdateEvent(ctx, updateParams(next))
+		}
+		if err != nil {
 			return Event{}, eventWriteErr(err, next)
 		}
 
@@ -467,6 +476,13 @@ func setPhotoMeta(ctx context.Context, q *dbsqlc.Queries, p Photo, now time.Time
 	}
 
 	return nil
+}
+
+// titleSlugTaken reports whether err is another event holding the address
+// a draft's title made. She gave none, so the draft saves without one, as
+// with a title that makes none (Apply), and publishing asks for one.
+func titleSlugTaken(err error, e Event) bool {
+	return db.IsUniqueViolation(err) && e.SlugFromTitle && !e.SlugFrozen()
 }
 
 func eventWriteErr(err error, e Event) error {

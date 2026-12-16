@@ -321,10 +321,11 @@ photos as references:
   `0`).
 - `slug`: until first publish, `""` means "make it from the title" (none
   while the title makes no address one could choose, such as `galleri` or
-  `2026`: the draft saves, and publish asks for one), so a corrected title
-  corrects the address; the app sends `""` while `slugFromTitle`. Any other
-  slug is one the user chose, the title's own included, and stays when the
-  title changes until she empties the field.
+  `2026`, or one another event has that year: the draft saves, and publish
+  asks for one), so a corrected title corrects the address; the app sends
+  `""` while `slugFromTitle`. Any other slug is one the user chose, the
+  title's own included, and stays when the title changes until she empties
+  the field.
   A copy's slug counts as chosen, so next year's market keeps its address.
   (`site.Apply`.) Once `slugFrozen`, a save takes `""` or the stored slug
   and keeps the address; any other is `422 slug_frozen` and nothing is

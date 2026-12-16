@@ -245,6 +245,39 @@ func TestStoreCopyAndEvergreen(t *testing.T) {
 	require.Equal(t, []int64{e.ID}, ids(past))
 }
 
+// Two events of one title in a year are ordinary, a market in spring and
+// one in autumn: a draft she gave no address saves without one, and takes
+// the title's once it is free.
+func TestStoreDraftTitleAddressTaken(t *testing.T) {
+	s, _ := newTestStore(t, oslo("2026-03-01 12:00"))
+	ctx := t.Context()
+
+	spring, err := s.CreateEvent(ctx, Event{Title: "Loppemarked", Start: d("2026-05-02")})
+	require.NoError(t, err)
+	require.Equal(t, "loppemarked", spring.Slug)
+
+	autumn, err := s.CreateEvent(ctx, Event{Title: "Loppemarked", Start: d("2026-09-05")})
+	require.NoError(t, err)
+	require.Empty(t, autumn.Slug)
+	require.True(t, autumn.SlugFromTitle)
+
+	autumn.Summary = "Høstens loppemarked."
+	autumn, err = s.UpdateEvent(ctx, autumn, autumn.Version)
+	require.NoError(t, err)
+	require.Empty(t, autumn.Slug)
+
+	_, err = s.Publish(ctx, autumn.ID, autumn.Version)
+	require.ErrorIs(t, err, ErrSlugInvalid, "publishing asks for one")
+
+	spring.Title, spring.Slug = "Vårens loppemarked", ""
+	_, err = s.UpdateEvent(ctx, spring, spring.Version)
+	require.NoError(t, err)
+
+	autumn, err = s.UpdateEvent(ctx, autumn, autumn.Version)
+	require.NoError(t, err)
+	require.Equal(t, "loppemarked", autumn.Slug)
+}
+
 // The import publishes what the old site showed in the same step as it
 // stores it: a failure leaves nothing, so a second run imports it whole
 // instead of skipping a draft left behind.
