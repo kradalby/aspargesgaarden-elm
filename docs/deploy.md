@@ -48,7 +48,7 @@ state: /var/lib/asparges/{asparges.db, originals/, variants/, image.key, tmp/, t
 | `baseURL`            | `https://beta.aspargesgaarden.no` | `https://aspargesgaarden.no` |
 | `hostname` (tailnet) | `asparges-beta`                   | `asparges`                   |
 | `noindex`            | `true`                            | `false`                      |
-| `umamiSiteId`        | unset                             | the site's id                |
+| `umamiSiteId`        | the beta's own site's id          | the main domain's site's id  |
 | `calendarURL`        | the farm's Google feed            | same                         |
 | `dataDir`            | `/var/lib/asparges`               | `/var/lib/asparges`          |
 
@@ -59,7 +59,7 @@ Every `asparges serve` flag is an option (a test fails otherwise):
 | Option             | Default                      |                                                                                                                        |
 | ------------------ | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | `enable`           | `false`                      |                                                                                                                        |
-| `package`          | this flake's package         | Must find `vips`; the flake's binary carries it.                                                                       |
+| `package`          | built on the host's nixpkgs  | Must find `vips`; the flake's binary carries it. Needs Elm 0.19.2 in that nixpkgs, else the flake's `packages`.        |
 | `user`, `group`    | `asparges`                   | Created by the module. Do not define them again.                                                                       |
 | `dataDir`          | `/var/lib/asparges`          | Must be under `/var/lib`.                                                                                              |
 | `listenAddr`       | `127.0.0.1:8090`             | Public site; the vhost proxies here.                                                                                   |
@@ -158,7 +158,7 @@ Worked example, the beta (a new file `machines/core.oracldn/asparges.nix` in
 `dotfiles`):
 
 ```nix
-{ config, ... }:
+{ config, inputs, pkgs, ... }:
 let
   cfg = config.services.asparges;
 in
@@ -167,10 +167,13 @@ in
 
   services.asparges = {
     enable = true;
+    # The host's nixpkgs has Elm 0.19.1; the apps need 0.19.2.
+    package = inputs.asparges.packages.${pkgs.stdenv.hostPlatform.system}.default;
     hostname = "asparges-beta";
     baseURL = "https://beta.aspargesgaarden.no";
     listenAddr = "127.0.0.1:63464";
     noindex = true;
+    umamiSiteId = (import ../../metadata/umami.nix).asparges-beta.id;
     tailscaleKeyPath = config.age.secrets.asparges-tskey.path;
     calendarURL = "https://calendar.google.com/calendar/ical/klatrerosen.no_hgf7kiksq8hrmilogq5nd6f4rs%40group.calendar.google.com/public/basic.ics";
   };
@@ -185,6 +188,9 @@ in
 ```
 
 ## Runbook: the beta
+
+Steps 1 to 5 set up a host once; the beta on `core.oracldn` has been
+through them. Every later release is [Releases](#releases), then step 7.
 
 The order:
 
@@ -275,20 +281,18 @@ until the zone is added to the token.
 
 Follow `hvor` and `ghdl`, which run the same way on the same host:
 
-- `flake.nix`: the input, and the module in `core.oracldn`'s module list.
+- `.tack/pins.toml`: the pin, then `tack update asparges`. tack's
+  `all_follow` gives it the fleet's `nixpkgs` (unstable) and `go`.
 
-  ```nix
-  asparges = {
-    url = "github:kradalby/aspargesgaarden-elm/asparges";
-    inputs.nixpkgs.follows = "nixpkgs-unstable";
-    inputs.go.follows = "go";
-  };
-  # core.oracldn modules:
-  asparges.nixosModules.default
+  ```toml
+  [inputs.services.asparges]
+  url = "kra:aspargesgaarden-elm/asparges"
   ```
 
-  The module's `package` defaults to asparges built on the host's nixpkgs
-  with the followed Go; without the `go` follows it uses this flake's pin.
+- `flake.nix`: `asparges.nixosModules.default` in `core.oracldn`'s module
+  list. The module's default `package` is built on the host's nixpkgs
+  (stable), whose Elm is older than the apps need, so the worked example
+  sets `package` to this flake's build, which uses the pinned unstable.
 
 - `machines/core.oracldn/asparges.nix`: the worked example above, imported
   from `machines/core.oracldn/default.nix`.
@@ -427,11 +431,11 @@ If it is, a live switch would cut colmena's own connection: use
 `colmena apply boot`, read the closure diff, reboot, as the deploy skill
 describes.
 
-### 7. Verify — the first real ARM deploy
+### 7. Verify — after a deploy
 
 The binary is built and tested on aarch64 in CI (`build`, `gotest` with the
-real vips, and the unit's sandbox on a real kernel), but has never run on
-this host. Check, in order:
+real vips, and the unit's sandbox on a real kernel); the host is where its
+state, backups and tailnet meet. Check, in order:
 
 ```bash
 ssh root@core-oracldn
@@ -444,7 +448,7 @@ curl -s http://asparges-beta/metrics | grep '^asparges_images_queue_length'   # 
 
 The directory is `2770 asparges:asparges`; the database, `-wal` and `-shm`
 are `660 asparges:asparges`. At start the worker checks every photo; with
-the seed's `variants/` and `image.key` in place it only confirms them, and
+`variants/` and `image.key` in place it only confirms them, and
 the journal has no `images: made a new image key`. `serve` makes
 `image.key` `0600` at every start.
 

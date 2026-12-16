@@ -2,10 +2,13 @@
 #
 #   services.asparges = {
 #     enable = true;
+#     package = inputs.asparges.packages.${pkgs.stdenv.hostPlatform.system}.default;
 #     baseURL = "https://beta.aspargesgaarden.no";
 #     tailscaleKeyPath = config.age.secrets.asparges-tskey.path;
 #   };
 # callApp builds the package on the host's pkgs with the flake's pinned Go.
+# The Elm apps need Elm 0.19.2; a host whose nixpkgs has an older one sets
+# package to the flake's own build, as above.
 callApp:
 {
   config,
@@ -25,7 +28,7 @@ in
       type = lib.types.package;
       default = callApp pkgs;
       defaultText = lib.literalMD "asparges built on `pkgs` with the flake's pinned Go";
-      description = "The asparges package to run. It must find vips on its own, as the flake's wrapped binary does.";
+      description = "The asparges package to run. It must find vips on its own, as the flake's wrapped binary does. The default builds only where `pkgs.elmPackages.elm` is 0.19.2; elsewhere use the flake's `packages.<system>.default`.";
     };
 
     user = lib.mkOption {

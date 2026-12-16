@@ -30,8 +30,9 @@ yet.
 
 ## Settings to look up
 
-- [ ] Umami site id: find or create the site on umami.kradalby.no and set
-      `services.asparges.umamiSiteId` at cutover (unset means no tracker).
+- [ ] Umami site id for the main domain: the beta has a site of its own.
+      Create the main domain's on umami.kradalby.no and set
+      `services.asparges.umamiSiteId` to it at cutover.
 - [ ] Font licence: Cardillac is a commercial font, served from the binary.
       Confirm the web licence covers self-hosting.
 
@@ -55,8 +56,9 @@ yet.
 - [ ] Safari and iOS on a real device: the admin (photo upload from the
       camera roll, the cropper by touch) and the gallery's swipe. The browser
       suites use Playwright's WebKit, not Safari.
-- [ ] The first deploy on `core.oracldn` (aarch64): the checklist in
-      [docs/deploy.md](docs/deploy.md#7-verify--the-first-real-arm-deploy).
+- [ ] The beta on `core.oracldn` (aarch64) against the checklist in
+      [docs/deploy.md](docs/deploy.md#7-verify--after-a-deploy), with its
+      build time and memory peak.
 
 ## Known limits
 

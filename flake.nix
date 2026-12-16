@@ -30,6 +30,7 @@
       callApp = pkgs: kn.callGoApp pkgs inputs.go ./package.nix { };
     in
     {
+      # Builds where final's Elm is 0.19.2 (see nix/module.nix).
       overlays.default = final: _: { asparges = callApp final; };
       nixosModules.default = import ./nix/module.nix callApp;
     }
