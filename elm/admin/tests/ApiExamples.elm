@@ -12,7 +12,7 @@ event =
 
 eventInput : String
 eventInput =
-    """{"version":4,"slug":"","title":"Julemarked 2026","summary":"","body":"","start":"2026-11-14","startTime":"12:00","end":"","endTime":"","extraDates":[],"priceText":"","ticketUrl":"","showInMenu":false,"menuLabel":"","cancelled":false,"mainPhoto":{"id":12,"alt":"Låven pyntet til jul","caption":"","photographerId":3,"version":3},"extraPhotos":[{"id":13,"alt":"Boder i fjøset","caption":"Fjøset fylt av boder","photographerId":null,"version":1}],"poster":null}"""
+    """{"version":4,"slug":"","title":"Julemarked 2026","summary":"","body":"","start":"2026-11-14","startTime":"12:00","end":"","endTime":"","extraDates":[],"priceText":"","ticketUrl":"","showInMenu":false,"menuLabel":"","cancelled":false,"mainPhoto":{"id":12,"alt":"Låven pyntet til jul","caption":"","photographerId":3,"version":3},"extraPhotos":[{"id":13,"alt":"Boder i fjøset","caption":"Fjøset fylt av boder","photographerId":null,"version":1},{"id":14}],"poster":null}"""
 
 
 photo : String

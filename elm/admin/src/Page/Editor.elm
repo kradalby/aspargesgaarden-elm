@@ -1,4 +1,4 @@
-module Page.Editor exposing (Action(..), Field(..), Model, Msg(..), Out(..), Request(..), eventId, init, isDirty, nextRequest, subscriptions, update, view)
+module Page.Editor exposing (Action(..), Field(..), Model, Msg(..), Out(..), Request(..), eventId, init, isDirty, nextRequest, sent, subscriptions, update, view)
 
 {-| "Endre arrangement": the form, the crop dialog and the live preview. The
 preview is the server's own rendering of the unsaved form, so what she sees
@@ -504,18 +504,18 @@ update msg model =
                 -- live ones and the gallery too, so they wait for her own
                 -- save; only the event's own fields are saved here.
                 asStored =
-                    Form.takePhotos (formPhotos model)
+                    Form.takeRefs (Form.madeFrom model.saved (formPhotos model))
 
-                sent =
+                eventOnly =
                     asStored model.form
             in
             -- Only a draft: saving a published event would put half-done
             -- changes on the live page. Not while she has to choose again
             -- either: the event is not what her text was meant for.
-            if sent /= asStored model.saved && model.busy == Nothing && model.conflict == Nothing && not model.statusChanged && status model /= "published" then
+            if eventOnly /= asStored model.saved && model.busy == Nothing && model.conflict == Nothing && not model.statusChanged && status model /= "published" then
                 let
                     ( m, cmd, out ) =
-                        run SaveDraft { model | form = sent, result = Nothing, failure = Nothing }
+                        run SaveDraft { model | form = eventOnly, result = Nothing, failure = Nothing }
                 in
                 ( { m | form = model.form }, cmd, out )
 
@@ -568,7 +568,7 @@ schedulePreview ( model, cmd ) =
 
 requestPreview : Model -> Cmd Msg
 requestPreview model =
-    Api.preview model.preview.view model.id (Form.toInput 0 model.form) (GotPreview model.preview.seq)
+    Api.preview model.preview.view model.id (Form.toInput 0 [] model.form) (GotPreview model.preview.seq)
 
 
 {-| The model answering to the event a conflict says is stored now, or,
@@ -717,24 +717,31 @@ run action model =
         version =
             model.event |> Maybe.map .version |> Maybe.withDefault 0
 
-        input =
-            Form.toInput version model.form
-
         busy sending =
             { model | busy = Just action, sending = sending, announce = busyText action }
     in
     case nextRequest action model of
         Create ->
-            ( busy model.form, Api.createEvent input (Saved action), Nothing )
+            ( busy model.form, Api.createEvent (sent (busy model.form)) (Saved action), Nothing )
 
         Update id ->
-            ( busy model.form, Api.updateEvent id input (Saved action), Nothing )
+            ( busy model.form, Api.updateEvent id (sent (busy model.form)) (Saved action), Nothing )
 
         PublishOnly id ->
             ( busy model.saved, Api.publish id version (Done action), Nothing )
 
         UnpublishOnly id ->
             ( busy model.saved, Api.unpublish id version (Done action), Nothing )
+
+
+{-| The body of the save in flight.
+-}
+sent : Model -> Api.EventInput
+sent model =
+    Form.toInput
+        (model.event |> Maybe.map .version |> Maybe.withDefault 0)
+        (Form.madeFrom model.saved (photosIn model.sending model))
+        model.sending
 
 
 busyText : Action -> String
@@ -937,7 +944,12 @@ eventPhotos e =
 
 formPhotos : Model -> List Photo
 formPhotos model =
-    (List.filterMap identity [ model.form.mainPhoto, model.form.poster ] ++ model.form.extraPhotos)
+    photosIn model.form model
+
+
+photosIn : Form -> Model -> List Photo
+photosIn form model =
+    (List.filterMap identity [ form.mainPhoto, form.poster ] ++ form.extraPhotos)
         |> List.filterMap (\r -> Photos.get r.id model.photos)
 
 

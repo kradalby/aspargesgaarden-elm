@@ -118,8 +118,10 @@ func (s *Server) eventJSONWith(e site.Event, photo func(site.Photo) photoJSON) e
 }
 
 type photoRefJSON struct {
-	ID  int64  `json:"id"`
-	Alt string `json:"alt"`
+	ID int64 `json:"id"`
+	// Alt left out (nil) takes the photo as stored: words she did not edit
+	// are neither written nor compared, so they never conflict.
+	Alt *string `json:"alt"`
 	// Caption left out (nil) keeps the stored one.
 	Caption        *string `json:"caption"`
 	PhotographerID *int64  `json:"photographerId"`
@@ -150,7 +152,7 @@ type eventInput struct {
 }
 
 // toEvent turns the form into an event, loading each photo it refers to
-// and setting the alt text, caption and credit the form gives it. strict is for
+// and setting the alt text, caption and credit a reference carries. strict is for
 // saves: an unreadable date is an error; a preview leaves it out.
 func (s *Server) toEvent(ctx context.Context, in eventInput, strict bool) (site.Event, error) {
 	e := site.Event{
@@ -198,7 +200,11 @@ func (s *Server) toEvent(ctx context.Context, in eventInput, strict bool) (site.
 			return site.Photo{}, false
 		}
 
-		p.Alt, p.Photographer, p.Version = ref.Alt, nil, ref.Version
+		if ref.Alt == nil {
+			return p, true
+		}
+
+		p.Alt, p.Photographer, p.Version = *ref.Alt, nil, ref.Version
 		if ref.Caption != nil {
 			p.Caption = *ref.Caption
 		}

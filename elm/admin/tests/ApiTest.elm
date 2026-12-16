@@ -143,7 +143,7 @@ suite =
                     , showInMenu = False
                     , menuLabel = ""
                     , cancelled = False
-                    , mainPhoto = Just { id = 12, alt = "Låven", caption = "", photographerId = Nothing, version = 3 }
+                    , mainPhoto = Just (Api.WithWords { id = 12, alt = "Låven", caption = "", photographerId = Nothing, version = 3 })
                     , extraPhotos = []
                     , poster = Nothing
                     }
@@ -160,15 +160,23 @@ suite =
         , test "a photo reference carries the photo's version" <|
             \_ ->
                 Api.encodeEventInput
-                    { version = 0, slug = "", title = "", summary = "", body = "", start = "", startTime = "", end = "", endTime = "", extraDates = [], priceText = "", ticketUrl = "", showInMenu = False, menuLabel = "", cancelled = False, mainPhoto = Just { id = 12, alt = "", caption = "", photographerId = Nothing, version = 3 }, extraPhotos = [], poster = Nothing }
+                    { version = 0, slug = "", title = "", summary = "", body = "", start = "", startTime = "", end = "", endTime = "", extraDates = [], priceText = "", ticketUrl = "", showInMenu = False, menuLabel = "", cancelled = False, mainPhoto = Just (Api.WithWords { id = 12, alt = "", caption = "", photographerId = Nothing, version = 3 }), extraPhotos = [], poster = Nothing }
                     |> E.encode 0
                     |> D.decodeString (D.at [ "mainPhoto", "version" ] D.int)
                     |> Expect.equal (Ok 3)
         , test "a photo reference without a photographer sends null" <|
             \_ ->
                 Api.encodeEventInput
-                    { version = 0, slug = "", title = "", summary = "", body = "", start = "", startTime = "", end = "", endTime = "", extraDates = [], priceText = "", ticketUrl = "", showInMenu = False, menuLabel = "", cancelled = False, mainPhoto = Just { id = 12, alt = "", caption = "", photographerId = Nothing, version = 0 }, extraPhotos = [], poster = Nothing }
+                    { version = 0, slug = "", title = "", summary = "", body = "", start = "", startTime = "", end = "", endTime = "", extraDates = [], priceText = "", ticketUrl = "", showInMenu = False, menuLabel = "", cancelled = False, mainPhoto = Just (Api.WithWords { id = 12, alt = "", caption = "", photographerId = Nothing, version = 0 }), extraPhotos = [], poster = Nothing }
                     |> E.encode 0
                     |> D.decodeString (D.at [ "mainPhoto", "photographerId" ] (D.null "none"))
                     |> Expect.equal (Ok "none")
+        , test "a photo sent by id carries nothing else" <|
+            \_ ->
+                Api.encodeEventInput
+                    { version = 0, slug = "", title = "", summary = "", body = "", start = "", startTime = "", end = "", endTime = "", extraDates = [], priceText = "", ticketUrl = "", showInMenu = False, menuLabel = "", cancelled = False, mainPhoto = Just (Api.ById 12), extraPhotos = [], poster = Nothing }
+                    |> E.encode 0
+                    |> inputKeys
+                    |> Result.map Tuple.second
+                    |> Expect.equal (Ok [ "id" ])
         ]

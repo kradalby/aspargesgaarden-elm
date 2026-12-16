@@ -307,7 +307,8 @@ photos as references:
       "caption": "Fjøset fylt av boder",
       "photographerId": null,
       "version": 1
-    }
+    },
+    { "id": 14 }
   ],
   "poster": null
 }
@@ -328,6 +329,9 @@ photos as references:
   (`photographerId`, or `null` for none), because the form edits them with
   the rest of the event. Saving the event stores each referenced photo's
   `alt`, `caption` and photographer (in the same transaction as the event).
+  A reference with only `id` (no `alt`, or `null`) takes the photo as
+  stored: its words are neither written nor compared, so it never conflicts.
+  The app sends that for every photo whose words she has not changed.
   A reference without `caption` (or with `null`) keeps the stored one. An unknown
   `photographerId` is `404 not_found` with `field` and `photoId`. Crops are
   not part of this body; they are saved on their own (see [Crops](#crops)).
@@ -436,7 +440,7 @@ again, so she sees the event as it is before she is asked again (and after
 a `404`, that it is gone). `copy`
 needs no precondition: it reads the stored event.
 
-A save can also conflict on a photo it refers to (see
+A save can also conflict on a photo it sends words for (see
 [EventInput](#eventinput)): the photo's description, caption or credit was changed
 elsewhere (another event that shows it, or the gallery) since the form
 loaded it. Each such photo is one entry with `field` and `photoId`, and

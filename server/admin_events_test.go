@@ -413,6 +413,30 @@ func TestAdminEventPhotoConflict(t *testing.T) {
 	require.Equal(t, "Boder i låven", decode[eventJSON](t, rec).MainPhoto.Alt)
 }
 
+// A photo she did not describe is sent by id alone: a change made to it
+// elsewhere since she loaded it is no conflict, and stays.
+func TestAdminEventPhotoByIDKeepsStoredWords(t *testing.T) {
+	a := newAdmin(t, false)
+	main := a.storedPhoto(t, 'a')
+
+	e := decode[eventJSON](t, a.do(t, "POST", "/admin/api/events", req{body: julemarked(main)}))
+
+	rec := a.do(t, "PUT", "/admin/api/photos/"+itoa(main.ID), req{body: map[string]any{
+		"alt": "Boder med julepynt", "caption": "Fra i fjor", "photographerId": nil, "version": e.MainPhoto.Version,
+	}})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+	form := julemarked(main)
+	form["version"], form["title"] = e.Version, "Julemarked"
+	form["mainPhoto"] = map[string]any{"id": main.ID}
+	rec = a.do(t, "PUT", "/admin/api/events/"+itoa(e.ID), req{body: form})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+	got := decode[eventJSON](t, rec)
+	require.Equal(t, "Julemarked", got.Title)
+	require.Equal(t, []string{"Boder med julepynt", "Fra i fjor"}, []string{got.MainPhoto.Alt, got.MainPhoto.Caption})
+}
+
 // A new event can conflict only on a photo it shares; the answer has no
 // stored event, and the photos as stored, as every conflict does: each
 // stale one, so one question settles them all.

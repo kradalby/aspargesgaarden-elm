@@ -1,5 +1,6 @@
 module FormTest exposing (suite)
 
+import Api
 import Expect
 import Fixture
 import Form
@@ -18,16 +19,25 @@ suite =
         [ describe "toInput"
             [ test "drops date rows left empty" <|
                 \_ ->
-                    Form.toInput 0 { emptyForm | extraDates = [ "2026-11-21", "", "2026-11-28" ] }
+                    Form.toInput 0 [] { emptyForm | extraDates = [ "2026-11-21", "", "2026-11-28" ] }
                         |> .extraDates
                         |> Expect.equal [ "2026-11-21", "2026-11-28" ]
             , test "forgets the menu name when the event leaves the menu" <|
                 \_ ->
-                    Form.toInput 0 { emptyForm | showInMenu = False, menuLabel = "Julemarked" }
+                    Form.toInput 0 [] { emptyForm | showInMenu = False, menuLabel = "Julemarked" }
                         |> .menuLabel
                         |> Expect.equal ""
             , test "carries the precondition" <|
-                \_ -> Form.toInput 4 emptyForm |> .version |> Expect.equal 4
+                \_ -> Form.toInput 4 [] emptyForm |> .version |> Expect.equal 4
+            , test "sends a photo by id alone while its words are those they were made from" <|
+                \_ ->
+                    let
+                        r =
+                            { id = 2, alt = "Låven", caption = "", photographerId = Nothing, version = 1 }
+                    in
+                    Form.toInput 0 [ r, { r | id = 3, alt = "Tunet" } ] { emptyForm | mainPhoto = Just r, extraPhotos = [ { r | id = 3 }, { r | id = 5 } ] }
+                        |> (\i -> ( i.mainPhoto, i.extraPhotos ))
+                        |> Expect.equal ( Just (Api.ById 2), [ Api.WithWords { r | id = 3 }, Api.WithWords { r | id = 5 } ] )
             ]
         , describe "where an error goes"
             [ test "a missing description goes to that photo's field" <|

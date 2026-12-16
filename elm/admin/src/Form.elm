@@ -5,12 +5,14 @@ module Form exposing
     , errorsFor
     , fieldId
     , fromEvent
+    , madeFrom
     , move
     , rebasePhotos
     , removeAt
     , setAt
     , summaryLimit
     , takePhotos
+    , takeRefs
     , toInput
     , withVersions
     )
@@ -125,15 +127,37 @@ given photos, as stored.
 -}
 takePhotos : List Photo -> Form -> Form
 takePhotos photos =
-    mapRefs
-        (\r ->
-            case List.filter (\p -> p.id == r.id) photos of
-                p :: _ ->
-                    ref p
+    takeRefs (List.map ref photos)
 
-                [] ->
-                    r
-        )
+
+{-| The form's photos as the first of refs with their id has them.
+-}
+takeRefs : List PhotoRef -> Form -> Form
+takeRefs refs =
+    mapRefs (\r -> find r.id refs |> Maybe.withDefault r)
+
+
+{-| What her photo words were made from: the form as last stored, and for a
+photo added since, the photo as it came.
+-}
+madeFrom : Form -> List Photo -> List PhotoRef
+madeFrom saved photos =
+    refsOf saved ++ List.map ref photos
+
+
+refsOf : Form -> List PhotoRef
+refsOf f =
+    List.filterMap identity [ f.mainPhoto, f.poster ] ++ f.extraPhotos
+
+
+find : Int -> List PhotoRef -> Maybe PhotoRef
+find id =
+    List.filter (\r -> r.id == id) >> List.head
+
+
+words : PhotoRef -> ( String, String, Maybe Int )
+words r =
+    ( r.alt, r.caption, r.photographerId )
 
 
 mapRefs : (PhotoRef -> PhotoRef) -> Form -> Form
@@ -142,10 +166,20 @@ mapRefs f form =
 
 
 {-| The request body. A date row left empty is an unused "add a date" click,
-not an invalid date, so it is not sent.
+not an invalid date, so it is not sent. A photo whose words are still those
+in from (see madeFrom) goes by id alone: words she did not change are never
+written, so someone else's change to them is never put to her.
 -}
-toInput : Int -> Form -> EventInput
-toInput version f =
+toInput : Int -> List PhotoRef -> Form -> EventInput
+toInput version from f =
+    let
+        photo r =
+            if Maybe.map words (find r.id from) == Just (words r) then
+                Api.ById r.id
+
+            else
+                Api.WithWords r
+    in
     { version = version
     , slug = f.slug
     , title = f.title
@@ -166,9 +200,9 @@ toInput version f =
         else
             ""
     , cancelled = f.cancelled
-    , mainPhoto = f.mainPhoto
-    , extraPhotos = f.extraPhotos
-    , poster = f.poster
+    , mainPhoto = Maybe.map photo f.mainPhoto
+    , extraPhotos = List.map photo f.extraPhotos
+    , poster = Maybe.map photo f.poster
     }
 
 
@@ -286,16 +320,9 @@ her save meets the other change as a conflict instead of writing over it.
 -}
 rebasePhotos : { base : Form, stored : Form } -> Form -> Form
 rebasePhotos { base, stored } =
-    let
-        find id f =
-            List.filter (\r -> r.id == id) (List.filterMap identity [ f.mainPhoto, f.poster ] ++ f.extraPhotos) |> List.head
-
-        words r =
-            ( r.alt, r.caption, r.photographerId )
-    in
     mapRefs
         (\r ->
-            case ( find r.id base, find r.id stored ) of
+            case ( find r.id (refsOf base), find r.id (refsOf stored) ) of
                 ( Just b, Just s ) ->
                     if words r == words b then
                         s

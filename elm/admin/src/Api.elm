@@ -6,6 +6,7 @@ module Api exposing
     , EventLists
     , Me
     , Photo
+    , PhotoInput(..)
     , PhotoRef
     , PhotoStatus
     , Photographer
@@ -161,6 +162,14 @@ type alias PhotoRef =
     { id : Int, alt : String, caption : String, photographerId : Maybe Int, version : Int }
 
 
+{-| A photo as a save sends it: by id alone while its words are the stored
+ones, so they are neither written nor compared and never conflict.
+-}
+type PhotoInput
+    = ById Int
+    | WithWords PhotoRef
+
+
 type alias EventInput =
     { version : Int
     , slug : String
@@ -177,9 +186,9 @@ type alias EventInput =
     , showInMenu : Bool
     , menuLabel : String
     , cancelled : Bool
-    , mainPhoto : Maybe PhotoRef
-    , extraPhotos : List PhotoRef
-    , poster : Maybe PhotoRef
+    , mainPhoto : Maybe PhotoInput
+    , extraPhotos : List PhotoInput
+    , poster : Maybe PhotoInput
     }
 
 
@@ -368,15 +377,20 @@ encodeRect r =
     E.object [ ( "x", E.int r.x ), ( "y", E.int r.y ), ( "w", E.int r.w ), ( "h", E.int r.h ) ]
 
 
-encodePhotoRef : PhotoRef -> E.Value
-encodePhotoRef p =
-    E.object
-        [ ( "id", E.int p.id )
-        , ( "alt", E.string p.alt )
-        , ( "caption", E.string p.caption )
-        , ( "photographerId", maybe E.int p.photographerId )
-        , ( "version", E.int p.version )
-        ]
+encodePhotoInput : PhotoInput -> E.Value
+encodePhotoInput input =
+    case input of
+        ById id ->
+            E.object [ ( "id", E.int id ) ]
+
+        WithWords p ->
+            E.object
+                [ ( "id", E.int p.id )
+                , ( "alt", E.string p.alt )
+                , ( "caption", E.string p.caption )
+                , ( "photographerId", maybe E.int p.photographerId )
+                , ( "version", E.int p.version )
+                ]
 
 
 encodeEventInput : EventInput -> E.Value
@@ -397,9 +411,9 @@ encodeEventInput e =
         , ( "showInMenu", E.bool e.showInMenu )
         , ( "menuLabel", E.string e.menuLabel )
         , ( "cancelled", E.bool e.cancelled )
-        , ( "mainPhoto", maybe encodePhotoRef e.mainPhoto )
-        , ( "extraPhotos", E.list encodePhotoRef e.extraPhotos )
-        , ( "poster", maybe encodePhotoRef e.poster )
+        , ( "mainPhoto", maybe encodePhotoInput e.mainPhoto )
+        , ( "extraPhotos", E.list encodePhotoInput e.extraPhotos )
+        , ( "poster", maybe encodePhotoInput e.poster )
         ]
 
 

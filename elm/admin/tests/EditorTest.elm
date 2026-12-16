@@ -173,7 +173,23 @@ suite =
                         |> Expect.equal ( "Deres", False )
             ]
         , describe "a photo changed elsewhere"
-            [ test "using theirs takes their words for that photo and saves the rest" <|
+            [ test "goes by id when she did not describe it, so it is never put to her" <|
+                \_ ->
+                    withMain 1300 900
+                        |> step (Set Editor.Summary "Ny")
+                        |> step (Run SaveDraft)
+                        |> Editor.sent
+                        |> .mainPhoto
+                        |> Expect.equal (Just (Api.ById 2))
+            , test "goes with her words, at the version they were made from, when she described it" <|
+                \_ ->
+                    withMain 1300 900
+                        |> step (SetAlt 2 "Min tekst")
+                        |> step (Run SaveDraft)
+                        |> Editor.sent
+                        |> .mainPhoto
+                        |> Expect.equal (Just (Api.WithWords { id = 2, alt = "Min tekst", caption = "", photographerId = Nothing, version = 1 }))
+            , test "using theirs takes their words for that photo and saves the rest" <|
                 \_ ->
                     withMain 1300 900
                         |> step (SetAlt 2 "Min tekst")
@@ -309,6 +325,15 @@ suite =
                         |> step Hidden
                         |> (\m -> ( m.busy, m.sending.mainPhoto |> Maybe.map .alt, m.form.mainPhoto |> Maybe.map .alt ))
                         |> Expect.equal ( Just SaveDraft, Just "Bilde 2", Just "Min tekst" )
+            , test "sends every photo by id, so a change made to one elsewhere cannot stop it" <|
+                \_ ->
+                    withMain 1300 900
+                        |> step (SetAlt 2 "Min tekst")
+                        |> step (Set Editor.Summary "Ny")
+                        |> step Hidden
+                        |> Editor.sent
+                        |> .mainPhoto
+                        |> Expect.equal (Just (Api.ById 2))
             , test "keeps her photo words unsaved, and says so, once the draft is saved" <|
                 \_ ->
                     withMain 1300 900

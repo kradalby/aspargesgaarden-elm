@@ -1394,6 +1394,62 @@ test("a draft is saved when she leaves the tab", async ({ page }) => {
   await expect(page.getByText("Ikke lagret")).toHaveCount(0);
 });
 
+// A photo she has not described is no part of her save: another admin's
+// words for it neither stop the save when the tab is hidden nor make a
+// question when she saves.
+test("a photo changed elsewhere stops no save of hers", async ({
+  page,
+  request,
+  seed,
+}) => {
+  const draft = await (
+    await request.post("/admin/api/events", { data: draftInput(seed) })
+  ).json();
+  await page.goto(`/admin/arrangementer/${draft.id}`);
+  await expect(page.getByLabel("Tittel")).toHaveValue("Høstmarked");
+  const theirs = await request.put(`/admin/api/photos/${seed.landskap}`, {
+    data: {
+      alt: "Låven i desember",
+      photographerId: seed.photographer,
+      version: draft.mainPhoto.version,
+    },
+  });
+  expect(theirs.ok()).toBe(true);
+
+  await page.getByLabel("Tittel").fill("Høstmarked i låven");
+  const hiddenSave = page.waitForResponse(
+    (r) =>
+      r.url().endsWith(`/admin/api/events/${draft.id}`) &&
+      r.request().method() === "PUT",
+  );
+  await page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", {
+      value: "hidden",
+      configurable: true,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  expect((await hiddenSave).status()).toBe(200);
+
+  await page.getByLabel("Kort tekst").fill("Epler og most.");
+  const saved = page.waitForResponse(
+    (r) =>
+      r.url().endsWith(`/admin/api/events/${draft.id}`) &&
+      r.request().method() === "PUT",
+  );
+  await page.getByRole("button", { name: "Lagre kladd" }).click();
+  expect((await saved).status()).toBe(200);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const stored = await (
+    await request.get(`/admin/api/events/${draft.id}`)
+  ).json();
+  expect([stored.title, stored.summary, stored.mainPhoto.alt]).toEqual([
+    "Høstmarked i låven",
+    "Epler og most.",
+    "Låven i desember",
+  ]);
+});
+
 test("a draft's address follows its title until she chooses one", async ({
   page,
 }) => {
