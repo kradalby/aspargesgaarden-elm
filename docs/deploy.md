@@ -758,7 +758,9 @@ On the owner's word, once the beta has been used for real:
    `aspargesgaarden.no`, same `listenAddr`. The binary answers every host
    name alike and redirects no hosts, so `www` and `beta` need nginx vhosts
    of their own that redirect to the main domain (`globalRedirect`; the
-   `services.vhost` module has no option for it). Rename the scrape job, VIP
+   `services.vhost` module has no option for it). Neither the binary nor
+   the vhost sends `Strict-Transport-Security`; add it to the main
+   domain's vhost here if wanted. Rename the scrape job, VIP
    backing, probe and the alerts' `job`. The data directory stays where it
    is. Deploy; the certificates come by DNS-01, before DNS moves.
 3. **[you]** Tailscale: the node keeps its identity in `tsnet/`, so a new
