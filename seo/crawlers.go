@@ -65,8 +65,6 @@ func init() {
 	for _, s := range sources {
 		metricReferrals.WithLabelValues(s)
 	}
-
-	metricReferrals.WithLabelValues("google")
 }
 
 // crawler names the known crawler in a User-Agent; ok is false for anyone
@@ -99,6 +97,7 @@ var sources = map[string]string{
 	"copilot":               "copilot",
 	"bing.com":              "bing",
 	"duckduckgo.com":        "duckduckgo",
+	"google":                "google",
 }
 
 // isGoogle reports whether host is Google search in some country: google
@@ -168,8 +167,13 @@ func CountBot(r *http.Request) {
 // CountReferral counts r in the referral metric. Call it for a page
 // answered: a redirect keeps the query and the referrer, and a page's
 // photos and files carry it as referrer, so counting those too would count
-// one visit many times.
+// one visit many times. A crawler's fetch is no visit, whatever link it
+// followed.
 func CountReferral(r *http.Request) {
+	if _, _, bot := crawler(r.UserAgent()); bot {
+		return
+	}
+
 	if source, ok := referral(r); ok {
 		metricReferrals.WithLabelValues(source).Inc()
 	}

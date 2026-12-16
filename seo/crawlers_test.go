@@ -64,6 +64,7 @@ func TestReferral(t *testing.T) {
 		{"/?utm_source=Claude.ai", "", "claude"},
 		{"/", "https://notchatgpt.com/", ""},
 		{"/?utm_source=newsletter", "", ""},
+		{"/?utm_source=google", "https://www.google.no/", "google"},
 		{"/", "", ""},
 	}
 
@@ -83,6 +84,13 @@ func TestCount(t *testing.T) {
 
 	page := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/lokaler?utm_source=chatgpt.com", nil)
 	page.Header.Set("User-Agent", "Mozilla/5.0 (compatible; GPTBot/1.1; +https://openai.com/gptbot)")
+	CountBot(page)
+	CountReferral(page)
+
+	require.InDelta(t, chatgpt, testutil.ToFloat64(metricReferrals.WithLabelValues("chatgpt")), 0, "a crawler is no visit")
+	require.InDelta(t, bots+1, testutil.ToFloat64(metricBots.WithLabelValues("gptbot", "ai_training")), 0)
+
+	page.Header.Set("User-Agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1")
 	CountBot(page)
 	CountReferral(page)
 
