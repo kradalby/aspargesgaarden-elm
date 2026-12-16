@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/chasefleming/elem-go"
@@ -35,6 +36,26 @@ func TestBookingCalendar(t *testing.T) {
 	}
 	require.Contains(t, page(cal), "/static/calendar.js")
 	require.NotContains(t, page(elem.P(nil)), "/static/calendar.js")
+	require.NotContains(t, page(elem.P(nil)), "refresh")
+}
+
+// Without script, the page loads again when the app would stop showing
+// the days: never sooner than minRefresh, a whole second late at most.
+func TestBookingCalendarRefresh(t *testing.T) {
+	for _, tt := range []struct {
+		left int64
+		want string
+	}{
+		{left: 1200000, want: "1200"},
+		{left: 1200001, want: "1201"},
+		{left: 2000, want: "30"},
+		{left: -5000, want: "30"},
+	} {
+		got := Page(PageProps{BaseURL: "https://x.no", Meta: Meta{Title: "x", Path: "/"}},
+			BookingCalendar(BookingCalendarProps{Data: BookingData{Left: tt.left}})).Render()
+		head, _, _ := strings.Cut(got, "</head>")
+		require.Contains(t, head, `<noscript><meta content="`+tt.want+`" http-equiv="refresh"></noscript>`, tt.left)
+	}
 }
 
 func TestBookingUnavailable(t *testing.T) {

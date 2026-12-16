@@ -90,8 +90,10 @@ func Page(p PageProps, body ...elem.Node) *elem.Element {
 		head = append(head, elem.Script(attrs.Props{attrs.Src: static.Assets.URL("gallery.js"), attrs.Defer: "true"}))
 	}
 
-	if holdsCalendar(body) {
-		head = append(head, elem.Script(attrs.Props{attrs.Src: static.Assets.URL("calendar.js"), attrs.Defer: "true"}))
+	if cal, ok := calendarIn(body); ok {
+		head = append(head,
+			elem.Script(attrs.Props{attrs.Src: static.Assets.URL("calendar.js"), attrs.Defer: "true"}),
+			calendarRefresh(cal))
 	}
 
 	kids := append([]elem.Node{Header(p.Menu, p.Meta.Path)},

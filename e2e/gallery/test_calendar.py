@@ -91,6 +91,10 @@ def test_without_javascript(browser):
     # A tab kept open says how old its days are.
     assert "sist oppdatert 10. november 2026 kl. " in page.locator("#kalender").inner_text()
     assert page.locator("iframe").count() == 0
+    # A tab kept open loads again when its days stop counting.
+    refresh = page.locator("head noscript meta[http-equiv='refresh']")
+    assert refresh.count() == 1
+    assert 30 <= int(refresh.get_attribute("content")) <= 30 * 60
     ctx.close()
 
 

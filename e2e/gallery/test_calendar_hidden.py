@@ -12,6 +12,7 @@ def check(page):
     expect(section.get_by_role("link", name="+47 90 91 98 12")).to_have_attribute("href", "tel:+4790919812")
     assert page.locator("#kalender table, #kalender input, #kalender details, [data-calendar]").count() == 0
     assert page.locator("script[src*='/static/calendar.js']").count() == 0
+    assert page.locator("meta[http-equiv='refresh']").count() == 0
 
 
 def test_hidden(desktop):

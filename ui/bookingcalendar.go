@@ -3,6 +3,7 @@ package ui
 import (
 	"encoding/json"
 	"strconv"
+	"time"
 
 	"github.com/chasefleming/elem-go"
 	"github.com/chasefleming/elem-go/attrs"
@@ -222,10 +223,35 @@ func bookingLegend() elem.Node {
 	)
 }
 
-// holdsCalendar reports whether a BookingCalendar is among nodes.
-func holdsCalendar(nodes []elem.Node) bool {
-	return holds(nodes, func(e *elem.Element) bool {
-		_, ok := e.Attrs[calendarAttr]
+// calendarIn is the data of the BookingCalendar among nodes, if one is.
+func calendarIn(nodes []elem.Node) (BookingData, bool) {
+	var d BookingData
+
+	found := holds(nodes, func(e *elem.Element) bool {
+		v, ok := e.Attrs[calendarAttr]
+		if ok {
+			// BookingCalendar's own marshalling.
+			if err := json.Unmarshal([]byte(v), &d); err != nil {
+				panic("ui: calendar data: " + err.Error())
+			}
+		}
+
 		return ok
 	})
+
+	return d, found
+}
+
+// minRefresh keeps a copy rendered just before its deadline from reloading
+// in a loop while the server has not yet hidden it.
+const minRefresh = 30 * time.Second
+
+// calendarRefresh is the meta refresh that reloads a page without script
+// when its calendar stops being current (the app's Left), so a tab left
+// open shows what the server shows then, not old days.
+func calendarRefresh(d BookingData) elem.Node {
+	wait := max(time.Duration(d.Left)*time.Millisecond, minRefresh)
+	secs := int64((wait + time.Second - 1) / time.Second)
+
+	return elem.NoScript(nil, elem.Meta(attrs.Props{attrs.HTTPequiv: "refresh", attrs.Content: strconv.FormatInt(secs, 10)}))
 }
