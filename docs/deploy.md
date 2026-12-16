@@ -871,7 +871,10 @@ On the owner's word, once the beta has been used for real:
    Facebook Sharing Debugger.
 
 The redirects from the old addresses are in the binary; nothing in nginx is
-needed for them.
+needed for them. They cover pages only: the old site's image files
+(`/galleri/`, `/arrangementer/*.jpeg`, `/bilder/`, `/muligheter/`,
+`/ressurser/`) answer 404 once DNS moves, so old share previews and image
+search results lose their picture.
 
 Open: the second zone, `aspargesgården.no` (`xn--aspargesgrden-xfb.no`),
 apex and `www`, is a proxied CNAME to GitHub Pages, which serves only
