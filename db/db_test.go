@@ -411,20 +411,23 @@ func TestInTxRollsBack(t *testing.T) {
 
 // Squibble compares column lists only, so a constraint changed in
 // schema.sql without an update rule would never reach a production database.
-// A database made with each schema the service has run in production
+// A database made with each schema an update rule starts from
 // (testdata/schema-<digest>.sql), once opened, must hold exactly what a fresh
 // one does: tables, columns, checks, keys and indexes.
 func TestMigratedEqualsFresh(t *testing.T) {
 	fresh := schemaOf(t, openTest(t).sql)
 
-	olds, err := filepath.Glob("testdata/schema-*.sql")
-	require.NoError(t, err)
-	require.NotEmpty(t, olds)
+	require.NotEmpty(t, schema.Updates)
 
-	for _, file := range olds {
+	for _, rule := range schema.Updates {
+		file := "testdata/schema-" + rule.Source[:8] + ".sql"
 		t.Run(filepath.Base(file), func(t *testing.T) {
 			src, err := os.ReadFile(file)
+			require.NoError(t, err, "keep the schema this rule migrates from")
+
+			digest, err := squibble.SQLDigest(string(src))
 			require.NoError(t, err)
+			require.Equal(t, rule.Source, digest, "%s is not the schema this rule migrates from", file)
 
 			path := filepath.Join(t.TempDir(), "old.db")
 			raw, err := sql.Open("sqlite", path)
