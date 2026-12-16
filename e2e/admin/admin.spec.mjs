@@ -895,13 +895,22 @@ test("gallery: several uploads, order, alt text, and a photo in use", async ({
   await dlg.getByRole("button", { name: "Ta ut av galleriet" }).click();
   await expect(page.getByText("Bilde 2 av 2")).toBeVisible();
   // The card goes at once; the order is stored a moment later.
+  const alts = [
+    "Boder med julepynt",
+    "Hagen i juni",
+    "Kursholder ved kjøkkenbenken",
+  ];
   await expect
-    .poll(async () => (await publicText(request, "/galleri")).text)
-    .not.toContain("Kursholder ved kjøkkenbenken");
-  const galleri = (await publicText(request, "/galleri")).text;
-  expect(galleri.indexOf("Boder med julepynt")).toBeLessThan(
-    galleri.indexOf("Hagen i juni"),
-  );
+    .poll(async () => {
+      const { status, text } = await publicText(request, "/galleri");
+      const found = alts
+        .map((a) => [text.indexOf(a), a])
+        .filter(([i]) => i >= 0)
+        .sort(([a], [b]) => a - b)
+        .map(([, a]) => a);
+      return { status, found };
+    })
+    .toEqual({ status: 200, found: ["Boder med julepynt", "Hagen i juni"] });
 });
 
 test("the crop dialog works from the keyboard and gives focus back", async ({
@@ -1078,23 +1087,36 @@ test("gallery: quick moves and another admin's photo all end up saved", async ({
     ).ok(),
   ).toBe(true);
 
-  // Her first save is slow; her second move comes before its answer.
+  // Her first save is held until her second move is made; the test then
+  // waits for the write that follows it, so the order checked is not the
+  // one stored before.
+  let arrived, release, last;
+  const first = new Promise((r) => (arrived = r));
+  const held = new Promise((r) => (release = r));
+  const written = new Promise((r) => (last = r));
   let puts = 0;
   await page.route("**/admin/api/gallery", async (route) => {
-    if (route.request().method() === "PUT" && puts++ === 0)
-      await new Promise((r) => setTimeout(r, 1500));
-    await route.continue();
+    if (route.request().method() !== "PUT") return route.fallback();
+    const n = puts++;
+    if (n === 0) {
+      arrived(route.request().postDataJSON().photoIds);
+      await held;
+    }
+    await route.fulfill({ response: await route.fetch() });
+    if (n === 1) last();
   });
-  await page.getByRole("button", { name: "Flytt bilde 2 tidligere" }).click();
-  await page.getByRole("button", { name: "Flytt bilde 2 tidligere" }).click();
+  const move = page.getByRole("button", { name: "Flytt bilde 2 tidligere" });
+  await move.click();
+  expect((await first).slice(0, 2)).toEqual([seed.portrett, seed.landskap]);
+  await move.click();
+  release();
+  await written;
 
   const stored = async () =>
     (await (await request.get("/admin/api/gallery")).json()).photos.map(
       (p) => p.id,
     );
-  await expect
-    .poll(stored, { timeout: 15_000 })
-    .toEqual([seed.landskap, seed.portrett, theirs]);
+  expect(await stored()).toEqual([seed.landskap, seed.portrett, theirs]);
   await expect(page.getByText("Bilde 3 av 3")).toBeVisible();
   const shown = await page
     .locator("[data-photo]")
@@ -1102,24 +1124,15 @@ test("gallery: quick moves and another admin's photo all end up saved", async ({
   expect(shown).toEqual([seed.landskap, seed.portrett, theirs]);
 });
 
-// Holds requests to url (a glob) with the method for ms before they go on;
-// answered resolves once the first answer has reached the page.
-async function hold(page, url, ms, method = "POST") {
-  let done;
-  const answered = new Promise((r) => (done = r));
-  await page.route(url, async (route) => {
-    if (route.request().method() !== method) return route.fallback();
-    await new Promise((r) => setTimeout(r, ms));
-    await route.continue();
-    done();
-  });
-  return { answered };
-}
-
 test("a late answer stays with the page that asked", async ({ page, seed }) => {
   await page.goto(`/admin/arrangementer/${seed.course}`);
   await expect(page.getByLabel("Tittel")).toHaveValue("Takkebakstkurs");
-  const { answered: late } = await hold(page, "**/unpublish", 1500);
+  let release;
+  const held = new Promise((r) => (release = r));
+  await page.route("**/unpublish", async (route) => {
+    await held;
+    await route.continue();
+  });
   await page.getByRole("button", { name: "Gjør om til kladd" }).click();
   await page
     .getByRole("link", { name: "Arrangementer", exact: true })
@@ -1127,9 +1140,18 @@ test("a late answer stays with the page that asked", async ({ page, seed }) => {
     .click();
   await page.getByRole("link", { name: "Nytt arrangement" }).click();
   await expect(page).toHaveURL(/\/admin\/arrangementer\/ny$/);
+  const late = page.waitForEvent("requestfinished", (r) =>
+    r.url().endsWith("/unpublish"),
+  );
+  release();
   await late;
-  // The answer would land within a frame or two of reaching the page.
-  await page.waitForTimeout(300);
+  // Its load event has run, and what it drew is on screen.
+  await page.evaluate(
+    () =>
+      new Promise((r) =>
+        setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(r))),
+      ),
+  );
   await expect(page).toHaveURL(/\/admin\/arrangementer\/ny$/);
   await expect(page.getByLabel("Tittel")).toHaveValue("");
   await expect(page.getByText("Kladd – vises ikke på nettsiden")).toBeVisible();
