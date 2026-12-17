@@ -1,55 +1,19 @@
 package main
 
 import (
-	"fmt"
 	"io"
 	"slices"
-	"strconv"
-	"strings"
 	"time"
 
-	"go.yaml.in/yaml/v3"
+	"github.com/kradalby/kra/promrules"
 )
 
-type rule struct {
-	Alert       string            `yaml:"alert"`
-	Expr        string            `yaml:"expr"`
-	For         string            `yaml:"for,omitempty"`
-	Labels      map[string]string `yaml:"labels"`
-	Annotations map[string]string `yaml:"annotations"`
-}
-
-type ruleGroup struct {
-	Name  string `yaml:"name"`
-	Rules []rule `yaml:"rules"`
-}
-
-func severity(s string) map[string]string { return map[string]string{"severity": s} }
-
-func about(summary, description string) map[string]string {
-	return map[string]string{"summary": summary, "description": description}
-}
-
-// rose is a counter that went up within window. Its series start at 0, but a
-// failure before the first scrape makes the first sample 1, which increase()
-// cannot see, so a series newer than the window counts when above 0. Nor can
-// it see the old process's 1 followed by the new one's: a process younger
-// than the window counts when above 0 too.
-func rose(counter string, window time.Duration) string {
-	w := fmt.Sprintf("%dm", int(window.Minutes()))
-
-	return `increase(` + counter + `[` + w + `]) > 0 or (` +
-		counter + ` > 0 unless ` + counter + ` offset ` + w + `) or (` +
-		counter + ` > 0 and on(job, instance) time() - process_start_time_seconds{` + job + `} < ` +
-		strconv.Itoa(int(window.Seconds())) + `)`
-}
-
-var imageRules = []rule{
+var imageRules = []promrules.Rule{
 	{
 		Alert:  "AspargesImageBuildErrors",
-		Expr:   rose(buildErrors, time.Hour),
-		Labels: severity("warning"),
-		Annotations: about("asparges failed to build image sizes",
+		Expr:   promrules.Rose(buildErrors, time.Hour),
+		Labels: promrules.Severity("warning"),
+		Annotations: promrules.About("asparges failed to build image sizes",
 			"Some photo sizes were not built; pages show those pictures as missing. See journalctl -u asparges."),
 	},
 	{
@@ -58,30 +22,30 @@ var imageRules = []rule{
 		// builds, so only waiting with nothing built is stuck.
 		Expr:   queueLength + ` > 0 unless on() increase(` + variantsBuilt + hour + `) > 0`,
 		For:    "15m",
-		Labels: severity("warning"),
-		Annotations: about("asparges image queue is stuck at {{ $value }}",
+		Labels: promrules.Severity("warning"),
+		Annotations: promrules.About("asparges image queue is stuck at {{ $value }}",
 			"Photos wait for their sizes but none were built in the last hour. See journalctl -u asparges."),
 	},
 	{
 		Alert:  "AspargesMetricsMissing",
 		Expr:   `absent(` + queueLength + `) and on() ` + scrapeUp + ` == 1`,
 		For:    "15m",
-		Labels: severity("warning"),
-		Annotations: about("asparges is up but asparges_images_queue_length is absent",
+		Labels: promrules.Severity("warning"),
+		Annotations: promrules.About("asparges is up but asparges_images_queue_length is absent",
 			"The asparges metric names changed; its image alerts are blind until fixed."),
 	},
 }
 
 // The calendar's gauges exist only where calendarURL is set, so these rules
 // are added only for such a host.
-var calendarRules = []rule{
+var calendarRules = []promrules.Rule{
 	{
 		Alert: "AspargesCalendarHidden",
 		// Also never read since start. The for rides out a restart's first read.
 		Expr:   calendarShown + ` == 0`,
 		For:    "5m",
-		Labels: severity("critical"),
-		Annotations: about("aspargesgaarden.no is not showing the booking calendar",
+		Labels: promrules.Severity("critical"),
+		Annotations: promrules.About("aspargesgaarden.no is not showing the booking calendar",
 			`Visitors to /kontakt see "Kalenderen er ikke tilgjengelig" and a phone number instead of the calendar: `+
 				"no good read of the Google feed for 30 minutes, or none since start. "+
 				"journalctl -u asparges names the fetch error or the refused event."),
@@ -91,17 +55,17 @@ var calendarRules = []rule{
 		// Three 5-minute reads in a row failed; never read is Hidden's case.
 		Expr:   calendarAge + ` > 900`,
 		For:    "2m",
-		Labels: severity("warning"),
-		Annotations: about("asparges has not read the booking calendar for 15 minutes",
+		Labels: promrules.Severity("warning"),
+		Annotations: promrules.About("asparges has not read the booking calendar for 15 minutes",
 			"The calendar is still shown from the last good read; it is hidden at 30 minutes. "+
 				"journalctl -u asparges says why the reads fail."),
 	},
 	{
 		Alert: "AspargesCalendarRefused",
 		// Refused content, not just Google down.
-		Expr:   rose(`asparges_calendar_reads_total{`+job+`,result="refused"}`, 15*time.Minute),
-		Labels: severity("warning"),
-		Annotations: about("asparges refused the booking calendar's content",
+		Expr:   promrules.Rose(`asparges_calendar_reads_total{`+job+`,result="refused"}`, 15*time.Minute),
+		Labels: promrules.Severity("warning"),
+		Annotations: promrules.About("asparges refused the booking calendar's content",
 			"Google answered, but the calendar holds something the site will not guess at, most likely an event "+
 				"just made or changed in Google Calendar (an unusual repeat, a time zone, a date that ends before it starts). "+
 				"journalctl -u asparges names the event; change it in Google Calendar and the next read, within 5 minutes, "+
@@ -117,8 +81,8 @@ var calendarRules = []rule{
 			` and max_over_time(` + takenAhead + `[1d]) - ` + takenAhead + ` > 2` +
 			` and ` + calendarShown + ` == 1`,
 		For:    "15m",
-		Labels: severity("warning"),
-		Annotations: about("The booking calendar lost half its taken days within a day",
+		Labels: promrules.Severity("warning"),
+		Annotations: promrules.About("The booking calendar lost half its taken days within a day",
 			"asparges shows {{ $value }} taken days from today on, under half of the day's highest. "+
 				"If no one cancelled that many bookings, check the calendar's events and sharing in Google Calendar."),
 	},
@@ -127,8 +91,8 @@ var calendarRules = []rule{
 		// Critical: without the gauges, Hidden cannot fire.
 		Expr:   `absent(` + calendarShown + `) and on() ` + scrapeUp + ` == 1`,
 		For:    "15m",
-		Labels: severity("critical"),
-		Annotations: about("asparges is up but asparges_calendar_shown is absent",
+		Labels: promrules.Severity("critical"),
+		Annotations: promrules.About("asparges is up but asparges_calendar_shown is absent",
 			"The calendar metrics are gone (a rename, or the calendar no longer configured); "+
 				"the calendar alerts are blind until fixed."),
 	},
@@ -136,33 +100,15 @@ var calendarRules = []rule{
 
 // alertRules binds the rules to one host's scrape job. Every selector names
 // the job: unscoped, another host's series would answer for this one.
-func alertRules(scrapeJob string, calendar bool) ruleGroup {
+func alertRules(scrapeJob string, calendar bool) promrules.Group {
 	rules := imageRules
 	if calendar {
 		rules = slices.Concat(imageRules, calendarRules)
 	}
 
-	g := ruleGroup{Name: "asparges/" + scrapeJob}
-	for _, r := range rules {
-		r.Expr = strings.ReplaceAll(r.Expr, job, fmt.Sprintf("job=%q", scrapeJob))
-		g.Rules = append(g.Rules, r)
-	}
-
-	return g
+	return promrules.Bind("asparges", scrapeJob, rules)
 }
 
 func runAlerts(w io.Writer, scrapeJob string, calendar bool) error {
-	b, err := yaml.Marshal(struct {
-		Groups []ruleGroup `yaml:"groups"`
-	}{[]ruleGroup{alertRules(scrapeJob, calendar)}})
-	if err != nil {
-		return fmt.Errorf("marshal rules: %w", err)
-	}
-
-	_, err = w.Write(b)
-	if err != nil {
-		return fmt.Errorf("write rules: %w", err)
-	}
-
-	return nil
+	return promrules.Write(w, alertRules(scrapeJob, calendar))
 }
