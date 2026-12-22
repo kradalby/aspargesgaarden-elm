@@ -27,8 +27,13 @@ const (
 	buildErrors   = `asparges_images_build_errors_total{` + job + `}`
 	calendarShown = `asparges_calendar_shown{` + job + `}`
 	// 0 is never read: now minus it would be decades, not a stale read.
-	calendarAge = `time() - (asparges_calendar_last_read_timestamp_seconds{` + job + `} > 0)`
-	takenAhead  = `asparges_calendar_taken_dates_ahead{` + job + `}`
+	calendarAge     = `time() - (` + calendarRead + ` > 0)`
+	calendarRead    = `asparges_calendar_last_read_timestamp_seconds{` + job + `}`
+	calendarRefused = `asparges_calendar_reads_total{` + job + `,result="refused"}`
+	takenAhead      = `asparges_calendar_taken_dates_ahead{` + job + `}`
+	// Whole days: increase() extrapolates past what was counted.
+	takenLost      = `round(increase(` + takenLostTotal + `[1d]))`
+	takenLostTotal = `asparges_calendar_taken_dates_lost_total{` + job + `}`
 )
 
 func promDS() common.DataSourceRef {
@@ -161,12 +166,14 @@ func buildDashboard() (dashboard.Dashboard, error) {
 			units.Short,
 			query(`sum by (result) (increase(asparges_calendar_reads_total{`+job+`}`+hour+`))`, "{{result}}"))).
 		WithPanel(panel("Calendar contents",
-			"Bookings, and taken days from today on, in the calendar in use. A sudden fall "+
-				"is either cancellations or a fault in the feed; empty while never read.",
+			"Bookings, and taken days from today on, in the calendar in use, and the taken "+
+				"days reads took away in the last day. A sudden fall is either cancellations "+
+				"or a fault in the feed; a day that passes is not lost. Empty while never read.",
 			units.Short,
 			// Both are 0 until a read, which is no fall.
 			query(`asparges_calendar_events{`+job+`} and on() (asparges_calendar_last_read_timestamp_seconds{`+job+`} > 0)`, "bookings"),
-			query(takenAhead+` and on() (asparges_calendar_last_read_timestamp_seconds{`+job+`} > 0)`, "taken days ahead"))).
+			query(takenAhead+` and on() (asparges_calendar_last_read_timestamp_seconds{`+job+`} > 0)`, "taken days ahead"),
+			query(takenLost, "taken days lost (1d)"))).
 		WithRow(dashboard.NewRowBuilder("Process")).
 		WithPanel(panel("Memory",
 			"Resident memory of the service and the Go heap in use. "+
