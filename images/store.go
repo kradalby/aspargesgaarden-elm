@@ -205,10 +205,6 @@ func (s *Store) buildGroup(ctx context.Context, p Photo, orig string, g group, s
 		}
 	}
 
-	if err != nil && ctx.Err() == nil {
-		metricBuildErrors.WithLabelValues(string(g.kind)).Inc()
-	}
-
 	s.log.Debug("images: group built", "photo", p.SHA256, "kind", g.kind, "variants", len(specs), "took", time.Since(start), "err", err)
 
 	return err

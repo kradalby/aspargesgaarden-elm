@@ -9,7 +9,7 @@ var (
 	}, []string{"kind", "format"}))
 	metricBuildErrors = register(prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: "asparges_images_build_errors_total",
-		Help: "Variant group builds that left at least one file unbuilt.",
+		Help: "Variant group builds of stored photos that left at least one file unbuilt.",
 	}, []string{"kind"}))
 	metricBuildSeconds = register(prometheus.NewHistogramVec(prometheus.HistogramOpts{
 		Name:    "asparges_images_build_seconds",
