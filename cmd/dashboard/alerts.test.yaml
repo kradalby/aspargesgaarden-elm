@@ -35,6 +35,8 @@ tests:
     input_series:
       - series: 'asparges_images_build_errors_total{kind="event", instance="asparges:80", job="asparges"}'
         values: "_x10 1x70"
+      - series: 'process_start_time_seconds{instance="asparges:80", job="asparges"}'
+        values: "_x10 600x70"
     alert_rule_test:
       - eval_time: 12m
         alertname: AspargesImageBuildErrors
@@ -67,6 +69,41 @@ tests:
               job: asparges
             exp_annotations: *build-errors
       - eval_time: 245m
+        alertname: AspargesImageBuildErrors
+        exp_alerts: []
+
+  - name: a failed scrape of a running process is no new failure or refusal
+    interval: 1m
+    input_series:
+      - series: 'asparges_images_build_errors_total{kind="event", instance="asparges:80", job="asparges"}'
+        values: "1x119 stale _x2 1x80"
+      - series: 'asparges_calendar_reads_total{result="refused", instance="asparges:80", job="asparges"}'
+        values: "1x119 stale _x2 1x80"
+      - series: 'process_start_time_seconds{instance="asparges:80", job="asparges"}'
+        values: "0x119 stale _x2 0x80"
+    alert_rule_test:
+      - eval_time: 125m
+        alertname: AspargesCalendarRefused
+        exp_alerts: []
+      - eval_time: 135m
+        alertname: AspargesCalendarRefused
+        exp_alerts: []
+      - eval_time: 136m
+        alertname: AspargesCalendarRefused
+        exp_alerts: []
+      - eval_time: 137m
+        alertname: AspargesCalendarRefused
+        exp_alerts: []
+      - eval_time: 125m
+        alertname: AspargesImageBuildErrors
+        exp_alerts: []
+      - eval_time: 180m
+        alertname: AspargesImageBuildErrors
+        exp_alerts: []
+      - eval_time: 181m
+        alertname: AspargesImageBuildErrors
+        exp_alerts: []
+      - eval_time: 182m
         alertname: AspargesImageBuildErrors
         exp_alerts: []
 
@@ -327,6 +364,8 @@ tests:
     input_series:
       - series: 'asparges_calendar_reads_total{result="refused", instance="asparges:80", job="asparges"}'
         values: "_x10 1x40"
+      - series: 'process_start_time_seconds{instance="asparges:80", job="asparges"}'
+        values: "_x10 600x40"
     alert_rule_test:
       - eval_time: 12m
         alertname: AspargesCalendarRefused

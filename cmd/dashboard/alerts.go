@@ -30,16 +30,15 @@ func about(summary, description string) map[string]string {
 	return map[string]string{"summary": summary, "description": description}
 }
 
-// rose is a counter that went up within window. Its series start at 0, but a
-// failure before the first scrape makes the first sample 1, which increase()
-// cannot see, so a series newer than the window counts when above 0. Nor can
-// it see the old process's 1 followed by the new one's: a process younger
-// than the window counts when above 0 too.
+// rose is a counter that went up within window. increase() cannot see a
+// failure before a process's first scrape, whether the series is new or
+// follows the old process's 1, so a process younger than the window counts
+// when above 0. The process's age decides, not the series': a failed scrape
+// of a running process ends its series too.
 func rose(counter string, window time.Duration) string {
 	w := fmt.Sprintf("%dm", int(window.Minutes()))
 
 	return `increase(` + counter + `[` + w + `]) > 0 or (` +
-		counter + ` > 0 unless ` + counter + ` offset ` + w + `) or (` +
 		counter + ` > 0 and on(job, instance) time() - process_start_time_seconds{` + job + `} < ` +
 		strconv.Itoa(int(window.Seconds())) + `)`
 }
