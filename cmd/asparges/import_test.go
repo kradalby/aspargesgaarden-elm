@@ -223,6 +223,34 @@ func TestImportSameTitleTwiceInAYear(t *testing.T) {
 	}
 }
 
+// A file added between two runs, first by name, does not take the address
+// the first run gave the other event of its title.
+func TestImportKeepsAddressesWhenAFileIsAdded(t *testing.T) {
+	root, data := t.TempDir(), t.TempDir()
+	require.NoError(t, os.CopyFS(root, os.DirFS(oldSite)))
+	runImport(t, root, data)
+
+	gourmet, err := os.ReadFile(filepath.Join(oldSite, "content", "events", "2024-13-13-gourmet.md"))
+	require.NoError(t, err)
+
+	again := strings.Replace(string(gourmet), `"2024-10-01"`, `"2024-11-15"`, 1)
+	require.NoError(t, os.WriteFile(filepath.Join(root, "content", "events", "2024-11-15-gourmet.md"), []byte(again), 0o600))
+
+	for range 2 {
+		var got []string
+		for _, e := range summarize(t, runImport(t, root, data)) {
+			if strings.HasPrefix(e.Path, "/arrangementer/2024/") {
+				got = append(got, e.Path+" "+e.Start+" "+e.Status)
+			}
+		}
+
+		require.ElementsMatch(t, []string{
+			"/arrangementer/2024/gourmetaften 2024-10-01 published",
+			"/arrangementer/2024/gourmetaften-15-november 2024-11-15 published",
+		}, got)
+	}
+}
+
 func TestParseOldEventNeedsFrontmatter(t *testing.T) {
 	_, _, err := parseOldEvent([]byte("Bare tekst"))
 	require.ErrorIs(t, err, errNoFrontmatter)
