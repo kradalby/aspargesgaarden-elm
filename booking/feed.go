@@ -93,6 +93,13 @@ var (
 		Name: "asparges_calendar_taken_dates_ahead",
 		Help: "Taken days from today on in the booking calendar in use.",
 	})
+	// The gauge above falls as days pass too; this counts only what a read
+	// took away, so an alert can tell the last booking gone from the last
+	// booking over.
+	metricTakenLost = prometheus.NewCounter(prometheus.CounterOpts{
+		Name: "asparges_calendar_taken_dates_lost_total",
+		Help: "Fewer taken days from today on than in the read before, summed over reads.",
+	})
 	// The gauges exist only where a calendar is configured, so an alert on
 	// them never fires for a site without one.
 	registerGauges sync.Once
@@ -168,7 +175,7 @@ func Open(cfg Config) *Feed {
 	}
 
 	registerGauges.Do(func() {
-		prometheus.MustRegister(metricLastRead, metricShown, metricEvents, metricTakenAhead)
+		prometheus.MustRegister(metricLastRead, metricShown, metricEvents, metricTakenAhead, metricTakenLost)
 
 		// At 0 from the start: a result first seen at 1 is no increase.
 		for _, r := range []string{resultOK, resultFetch, resultRefused} {
@@ -286,14 +293,20 @@ func (f *Feed) publish() {
 		metricShown.Set(1)
 	}
 
-	today, ahead := site.Today(f.cfg.Now()), 0
-	for d := range f.days {
+	metricTakenAhead.Set(float64(ahead(f.days, site.Today(f.cfg.Now()))))
+}
+
+// ahead counts the days from today on.
+func ahead(days Days, today site.Date) int {
+	n := 0
+
+	for d := range days {
 		if !d.Before(today) {
-			ahead++
+			n++
 		}
 	}
 
-	metricTakenAhead.Set(float64(ahead))
+	return n
 }
 
 // Run reads the feed at start and every Every until ctx ends, and settles
@@ -370,7 +383,11 @@ func (f *Feed) refresh(ctx context.Context) (string, error) {
 		f.cfg.Log.ErrorContext(ctx, "calendar: keeping a copy", "err", err)
 	}
 
+	// Both on this read's day, so a day passing between reads is no loss.
+	today := site.Today(now)
+
 	f.mu.Lock()
+	metricTakenLost.Add(float64(max(0, ahead(f.days, today)-ahead(days, today))))
 	f.days, f.read = days, now
 	f.mu.Unlock()
 
