@@ -468,6 +468,9 @@ func TestAdminHeaders(t *testing.T) {
 		require.Equal(t, "nosniff", h.Get("X-Content-Type-Options"), path)
 	}
 
+	// Only the ops pages may style themselves inline.
+	require.Equal(t, ui.DebugCSP(), a.do(t, "GET", "/debug/statsviz/", req{}).Header().Get("Content-Security-Policy"))
+
 	rec := a.do(t, "GET", "/admin/api/nope", req{})
 	require.Equal(t, http.StatusNotFound, rec.Code)
 	require.Equal(t, []problem{{Code: "not_found"}}, errorsOf(t, rec))

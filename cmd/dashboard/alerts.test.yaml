@@ -36,6 +36,8 @@ tests:
     input_series:
       - series: 'asparges_images_build_errors_total{kind="event", instance="asparges:80", job="asparges"}'
         values: "_x10 1x70"
+      - series: 'process_start_time_seconds{instance="asparges:80", job="asparges"}'
+        values: "_x10 600x70"
     alert_rule_test:
       - eval_time: 12m
         alertname: AspargesImageBuildErrors
@@ -68,6 +70,41 @@ tests:
               job: asparges
             exp_annotations: *build-errors
       - eval_time: 245m
+        alertname: AspargesImageBuildErrors
+        exp_alerts: []
+
+  - name: a failed scrape of a running process is no new failure or refusal
+    interval: 1m
+    input_series:
+      - series: 'asparges_images_build_errors_total{kind="event", instance="asparges:80", job="asparges"}'
+        values: "1x119 stale _x2 1x80"
+      - series: 'asparges_calendar_reads_total{result="refused", instance="asparges:80", job="asparges"}'
+        values: "1x119 stale _x2 1x80"
+      - series: 'process_start_time_seconds{instance="asparges:80", job="asparges"}'
+        values: "0x119 stale _x2 0x80"
+    alert_rule_test:
+      - eval_time: 125m
+        alertname: AspargesCalendarRefused
+        exp_alerts: []
+      - eval_time: 135m
+        alertname: AspargesCalendarRefused
+        exp_alerts: []
+      - eval_time: 136m
+        alertname: AspargesCalendarRefused
+        exp_alerts: []
+      - eval_time: 137m
+        alertname: AspargesCalendarRefused
+        exp_alerts: []
+      - eval_time: 125m
+        alertname: AspargesImageBuildErrors
+        exp_alerts: []
+      - eval_time: 180m
+        alertname: AspargesImageBuildErrors
+        exp_alerts: []
+      - eval_time: 181m
+        alertname: AspargesImageBuildErrors
+        exp_alerts: []
+      - eval_time: 182m
         alertname: AspargesImageBuildErrors
         exp_alerts: []
 
@@ -158,18 +195,18 @@ tests:
           - exp_labels:
               severity: warning
               job: asparges
-            exp_annotations:
-              summary: "asparges is up but asparges_images_queue_length is absent"
-              description: "The asparges metric names changed; its image alerts are blind until fixed."
+            exp_annotations: &images-missing
+              summary: "asparges is up but an image metric its alerts need is absent"
+              description: "One of the asparges_images_ metrics is gone (a rename?); the image alerts that use it are blind until fixed."
       - eval_time: 20m
         alertname: AspargesCalendarMetricsMissing
         exp_alerts:
           - exp_labels:
               severity: critical
               job: asparges
-            exp_annotations:
-              summary: "asparges is up but asparges_calendar_shown is absent"
-              description: "The calendar metrics are gone (a rename, or the calendar no longer configured); the calendar alerts are blind until fixed."
+            exp_annotations: &calendar-missing
+              summary: "asparges is up but a calendar metric its alerts need is absent"
+              description: "One of the asparges_calendar_ metrics is gone (a rename, or the calendar no longer configured); the calendar alerts that use it are blind until fixed."
 
   - name: the calendar is read every minute, shown, with steady taken days
     interval: 1m
@@ -188,6 +225,12 @@ tests:
         values: "0x180"
       - series: 'asparges_calendar_taken_dates_ahead{instance="asparges:80", job="asparges"}'
         values: "40x180"
+      - series: 'asparges_calendar_taken_dates_lost_total{instance="asparges:80", job="asparges"}'
+        values: "0x180"
+      - series: 'asparges_images_variants_built_total{kind="event", format="avif", instance="asparges:80", job="asparges"}'
+        values: "0x180"
+      - series: 'asparges_images_build_errors_total{kind="event", instance="asparges:80", job="asparges"}'
+        values: "0x180"
     alert_rule_test:
       - eval_time: 170m
         alertname: AspargesCalendarHidden
@@ -223,9 +266,20 @@ tests:
         values: "0x60 _x2 0x61"
       - series: 'asparges_calendar_taken_dates_ahead{instance="asparges:80", job="asparges"}'
         values: "40x60 _x2 0 40x60"
+      - series: 'asparges_calendar_taken_dates_lost_total{instance="asparges:80", job="asparges"}'
+        values: "0x60 _x2 0x61"
     alert_rule_test:
       - eval_time: 64m
         alertname: AspargesCalendarHidden
+        exp_alerts: []
+      - eval_time: 64m
+        alertname: AspargesCalendarStale
+        exp_alerts: []
+      - eval_time: 64m
+        alertname: AspargesCalendarRefused
+        exp_alerts: []
+      - eval_time: 64m
+        alertname: AspargesCalendarMetricsMissing
         exp_alerts: []
       - eval_time: 64m
         alertname: AspargesCalendarDatesDropped
@@ -311,6 +365,8 @@ tests:
     input_series:
       - series: 'asparges_calendar_reads_total{result="refused", instance="asparges:80", job="asparges"}'
         values: "_x10 1x40"
+      - series: 'process_start_time_seconds{instance="asparges:80", job="asparges"}'
+        values: "_x10 600x40"
     alert_rule_test:
       - eval_time: 12m
         alertname: AspargesCalendarRefused
@@ -424,7 +480,7 @@ tests:
               job: asparges
             exp_annotations:
               summary: "The booking calendar lost half its taken days within a day"
-              description: "asparges shows 10 taken days from today on, under half of the day's highest. If no one cancelled that many bookings, check the calendar's events and sharing in Google Calendar."
+              description: "asparges shows 10 taken days from today on, and lost more than that within a day. If no one cancelled that many bookings, check the calendar's events and sharing in Google Calendar."
 
   - name: the clock moves a small calendar's days into the past
     interval: 1m
@@ -435,5 +491,224 @@ tests:
         values: "3x60 1x60"
     alert_rule_test:
       - eval_time: 100m
+        alertname: AspargesCalendarDatesDropped
+        exp_alerts: []
+
+  - name: only asparges_images_queue_length is gone
+    interval: 1m
+    input_series:
+      - series: 'up{job="asparges", instance="asparges:80"}'
+        values: "1x30"
+      - series: 'asparges_images_variants_built_total{kind="event", format="avif", instance="asparges:80", job="asparges"}'
+        values: "0x30"
+      - series: 'asparges_images_build_errors_total{kind="event", instance="asparges:80", job="asparges"}'
+        values: "0x30"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: AspargesMetricsMissing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: asparges
+            exp_annotations: *images-missing
+
+  - name: only asparges_images_variants_built_total is gone
+    interval: 1m
+    input_series:
+      - series: 'up{job="asparges", instance="asparges:80"}'
+        values: "1x30"
+      - series: 'asparges_images_queue_length{instance="asparges:80", job="asparges"}'
+        values: "0x30"
+      - series: 'asparges_images_build_errors_total{kind="event", instance="asparges:80", job="asparges"}'
+        values: "0x30"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: AspargesMetricsMissing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: asparges
+            exp_annotations: *images-missing
+
+  - name: only asparges_images_build_errors_total is gone
+    interval: 1m
+    input_series:
+      - series: 'up{job="asparges", instance="asparges:80"}'
+        values: "1x30"
+      - series: 'asparges_images_queue_length{instance="asparges:80", job="asparges"}'
+        values: "0x30"
+      - series: 'asparges_images_variants_built_total{kind="event", format="avif", instance="asparges:80", job="asparges"}'
+        values: "0x30"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: AspargesMetricsMissing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: asparges
+            exp_annotations: *images-missing
+
+  - name: only asparges_calendar_shown is gone
+    interval: 1m
+    input_series:
+      - series: 'up{job="asparges", instance="asparges:80"}'
+        values: "1x30"
+      - series: 'asparges_calendar_last_read_timestamp_seconds{instance="asparges:80", job="asparges"}'
+        values: "60x30"
+      - series: 'asparges_calendar_reads_total{result="refused", instance="asparges:80", job="asparges"}'
+        values: "0x30"
+      - series: 'asparges_calendar_taken_dates_ahead{instance="asparges:80", job="asparges"}'
+        values: "4x30"
+      - series: 'asparges_calendar_taken_dates_lost_total{instance="asparges:80", job="asparges"}'
+        values: "0x30"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: AspargesCalendarMetricsMissing
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: asparges
+            exp_annotations: *calendar-missing
+
+  - name: only asparges_calendar_last_read_timestamp_seconds is gone
+    interval: 1m
+    input_series:
+      - series: 'up{job="asparges", instance="asparges:80"}'
+        values: "1x30"
+      - series: 'asparges_calendar_shown{instance="asparges:80", job="asparges"}'
+        values: "1x30"
+      - series: 'asparges_calendar_reads_total{result="refused", instance="asparges:80", job="asparges"}'
+        values: "0x30"
+      - series: 'asparges_calendar_taken_dates_ahead{instance="asparges:80", job="asparges"}'
+        values: "4x30"
+      - series: 'asparges_calendar_taken_dates_lost_total{instance="asparges:80", job="asparges"}'
+        values: "0x30"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: AspargesCalendarMetricsMissing
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: asparges
+            exp_annotations: *calendar-missing
+
+  - name: only asparges_calendar_reads_total is gone
+    interval: 1m
+    input_series:
+      - series: 'up{job="asparges", instance="asparges:80"}'
+        values: "1x30"
+      - series: 'asparges_calendar_shown{instance="asparges:80", job="asparges"}'
+        values: "1x30"
+      - series: 'asparges_calendar_last_read_timestamp_seconds{instance="asparges:80", job="asparges"}'
+        values: "60x30"
+      - series: 'asparges_calendar_taken_dates_ahead{instance="asparges:80", job="asparges"}'
+        values: "4x30"
+      - series: 'asparges_calendar_taken_dates_lost_total{instance="asparges:80", job="asparges"}'
+        values: "0x30"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: AspargesCalendarMetricsMissing
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: asparges
+            exp_annotations: *calendar-missing
+
+  - name: only asparges_calendar_taken_dates_ahead is gone
+    interval: 1m
+    input_series:
+      - series: 'up{job="asparges", instance="asparges:80"}'
+        values: "1x30"
+      - series: 'asparges_calendar_shown{instance="asparges:80", job="asparges"}'
+        values: "1x30"
+      - series: 'asparges_calendar_last_read_timestamp_seconds{instance="asparges:80", job="asparges"}'
+        values: "60x30"
+      - series: 'asparges_calendar_reads_total{result="refused", instance="asparges:80", job="asparges"}'
+        values: "0x30"
+      - series: 'asparges_calendar_taken_dates_lost_total{instance="asparges:80", job="asparges"}'
+        values: "0x30"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: AspargesCalendarMetricsMissing
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: asparges
+            exp_annotations: *calendar-missing
+
+  - name: only asparges_calendar_taken_dates_lost_total is gone
+    interval: 1m
+    input_series:
+      - series: 'up{job="asparges", instance="asparges:80"}'
+        values: "1x30"
+      - series: 'asparges_calendar_shown{instance="asparges:80", job="asparges"}'
+        values: "1x30"
+      - series: 'asparges_calendar_last_read_timestamp_seconds{instance="asparges:80", job="asparges"}'
+        values: "60x30"
+      - series: 'asparges_calendar_reads_total{result="refused", instance="asparges:80", job="asparges"}'
+        values: "0x30"
+      - series: 'asparges_calendar_taken_dates_ahead{instance="asparges:80", job="asparges"}'
+        values: "4x30"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: AspargesCalendarMetricsMissing
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: asparges
+            exp_annotations: *calendar-missing
+
+  - name: a small calendar loses its last two taken days
+    interval: 1m
+    input_series:
+      - series: 'asparges_calendar_shown{instance="asparges:80", job="asparges"}'
+        values: "1x200"
+      - series: 'asparges_calendar_taken_dates_ahead{instance="asparges:80", job="asparges"}'
+        values: "2x60 0x140"
+      - series: 'asparges_calendar_taken_dates_lost_total{instance="asparges:80", job="asparges"}'
+        values: "0x60 2x140"
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: AspargesCalendarDatesDropped
+        exp_alerts: []
+      - eval_time: 80m
+        alertname: AspargesCalendarDatesDropped
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              instance: asparges:80
+              job: asparges
+            exp_annotations:
+              summary: "The booking calendar lost half its taken days within a day"
+              description: "asparges shows 0 taken days from today on, and lost more than that within a day. If no one cancelled that many bookings, check the calendar's events and sharing in Google Calendar."
+
+  - name: the last booking passes
+    interval: 1m
+    input_series:
+      - series: 'asparges_calendar_shown{instance="asparges:80", job="asparges"}'
+        values: "1x200"
+      - series: 'asparges_calendar_taken_dates_ahead{instance="asparges:80", job="asparges"}'
+        values: "1x60 0x140"
+      - series: 'asparges_calendar_taken_dates_lost_total{instance="asparges:80", job="asparges"}'
+        values: "0x200"
+    alert_rule_test:
+      - eval_time: 100m
+        alertname: AspargesCalendarDatesDropped
+        exp_alerts: []
+
+  - name: one of two taken days is cancelled, which is half and not more
+    interval: 1m
+    input_series:
+      - series: 'asparges_calendar_shown{instance="asparges:80", job="asparges"}'
+        values: "1x200"
+      - series: 'asparges_calendar_taken_dates_ahead{instance="asparges:80", job="asparges"}'
+        values: "2x60 1x140"
+      - series: 'asparges_calendar_taken_dates_lost_total{instance="asparges:80", job="asparges"}'
+        values: "0x60 1x140"
+    alert_rule_test:
+      - eval_time: 100m
+        alertname: AspargesCalendarDatesDropped
+        exp_alerts: []
+      - eval_time: 190m
         alertname: AspargesCalendarDatesDropped
         exp_alerts: []

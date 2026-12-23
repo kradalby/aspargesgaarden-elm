@@ -262,6 +262,11 @@ func (s *Store) build(ctx context.Context, p Photo) (yielded bool, err error) {
 
 		n += len(w.specs)
 		if err := s.buildGroup(ctx, p, orig, w.g, w.specs, s.path); err != nil {
+			// Not in buildGroup: a refused upload leaves no picture missing.
+			if ctx.Err() == nil {
+				metricBuildErrors.WithLabelValues(string(w.g.kind)).Inc()
+			}
+
 			errs = append(errs, fmt.Errorf("%s: %w", w.g.kind, err))
 		}
 	}

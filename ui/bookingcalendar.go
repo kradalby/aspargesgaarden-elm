@@ -7,6 +7,8 @@ import (
 
 	"github.com/chasefleming/elem-go"
 	"github.com/chasefleming/elem-go/attrs"
+
+	"github.com/kradalby/asparges/booking"
 )
 
 // BookingDay is a day as the booking calendar draws it.
@@ -248,9 +250,10 @@ const minRefresh = 30 * time.Second
 
 // calendarRefresh is the meta refresh that reloads a page without script
 // when its calendar stops being current (the app's Left), so a tab left
-// open shows what the server shows then, not old days.
+// open shows what the server shows then, not old days. One read interval
+// early: the server keeps the page, and its Left, that long.
 func calendarRefresh(d BookingData) elem.Node {
-	wait := max(time.Duration(d.Left)*time.Millisecond, minRefresh)
+	wait := max(time.Duration(d.Left)*time.Millisecond-booking.Every, minRefresh)
 	secs := int64((wait + time.Second - 1) / time.Second)
 
 	return elem.NoScript(nil, elem.Meta(attrs.Props{attrs.HTTPequiv: "refresh", attrs.Content: strconv.FormatInt(secs, 10)}))

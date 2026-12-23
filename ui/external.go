@@ -61,6 +61,12 @@ func AdminCSP() string {
 	return csp(nil, true, "'none'")
 }
 
+// DebugCSP is AdminCSP for the ops pages under /debug/, whose chart library
+// writes its own style elements.
+func DebugCSP() string {
+	return strings.Replace(AdminCSP(), "style-src 'self'", "style-src 'self' 'unsafe-inline'", 1)
+}
+
 // csp builds a policy from the outside origins per directive. Frames are
 // only what origins lists unless ownFrames; lock fills base-uri,
 // form-action and frame-ancestors.

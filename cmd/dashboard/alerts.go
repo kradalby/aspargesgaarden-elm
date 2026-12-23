@@ -3,10 +3,23 @@ package main
 import (
 	"io"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/kradalby/kra/promrules"
 )
+
+// missing is a scrape that works but lacks one of metrics. Each is checked
+// by itself: an alert on a metric that is gone is quiet, whatever the others
+// say.
+func missing(metrics ...string) string {
+	absent := make([]string, len(metrics))
+	for i, m := range metrics {
+		absent[i] = `absent(` + m + `)`
+	}
+
+	return `max by (job) (` + strings.Join(absent, ` or `) + `) and on() ` + scrapeUp + ` == 1`
+}
 
 var imageRules = []promrules.Rule{
 	{
@@ -28,11 +41,11 @@ var imageRules = []promrules.Rule{
 	},
 	{
 		Alert:  "AspargesMetricsMissing",
-		Expr:   `absent(` + queueLength + `) and on() ` + scrapeUp + ` == 1`,
+		Expr:   missing(queueLength, variantsBuilt, buildErrors),
 		For:    "15m",
 		Labels: promrules.Severity("warning"),
-		Annotations: promrules.About("asparges is up but asparges_images_queue_length is absent",
-			"The asparges metric names changed; its image alerts are blind until fixed."),
+		Annotations: promrules.About("asparges is up but an image metric its alerts need is absent",
+			"One of the asparges_images_ metrics is gone (a rename?); the image alerts that use it are blind until fixed."),
 	},
 }
 
@@ -63,7 +76,7 @@ var calendarRules = []promrules.Rule{
 	{
 		Alert: "AspargesCalendarRefused",
 		// Refused content, not just Google down.
-		Expr:   promrules.Rose(`asparges_calendar_reads_total{`+job+`,result="refused"}`, 15*time.Minute),
+		Expr:   promrules.Rose(calendarRefused, 15*time.Minute),
 		Labels: promrules.Severity("warning"),
 		Annotations: promrules.About("asparges refused the booking calendar's content",
 			"Google answered, but the calendar holds something the site will not guess at, most likely an event "+
@@ -73,28 +86,30 @@ var calendarRules = []promrules.Rule{
 	},
 	{
 		Alert: "AspargesCalendarDatesDropped",
-		// Half gone within a day is cancellations or a fault. The clock alone
-		// takes at most two days in a day (Oslo's spring midnights are 23 hours
-		// apart), so a small calendar losing two is no alarm. Only while
-		// shown: hidden already pages.
-		Expr: takenAhead + ` < 0.5 * max_over_time(` + takenAhead + `[1d])` +
-			` and max_over_time(` + takenAhead + `[1d]) - ` + takenAhead + ` > 2` +
+		// Half gone within a day is cancellations or a fault. Reads count what
+		// they took away, down to a calendar's last booking, but not across an
+		// outage longer than the kept copy lives. The day's highest sees that,
+		// and there the clock alone takes at most two days (Oslo's spring
+		// midnights are 23 hours apart). Only while shown: hidden already pages.
+		Expr: `(` + takenAhead + ` < ` + takenLost +
+			` or ` + takenAhead + ` < 0.5 * max_over_time(` + takenAhead + `[1d])` +
+			` and max_over_time(` + takenAhead + `[1d]) - ` + takenAhead + ` > 2)` +
 			` and ` + calendarShown + ` == 1`,
 		For:    "15m",
 		Labels: promrules.Severity("warning"),
 		Annotations: promrules.About("The booking calendar lost half its taken days within a day",
-			"asparges shows {{ $value }} taken days from today on, under half of the day's highest. "+
+			"asparges shows {{ $value }} taken days from today on, and lost more than that within a day. "+
 				"If no one cancelled that many bookings, check the calendar's events and sharing in Google Calendar."),
 	},
 	{
 		Alert: "AspargesCalendarMetricsMissing",
-		// Critical: without the gauges, Hidden cannot fire.
-		Expr:   `absent(` + calendarShown + `) and on() ` + scrapeUp + ` == 1`,
+		// Critical: without them a wrong calendar, or none, pages nobody.
+		Expr:   missing(calendarShown, calendarRead, calendarRefused, takenAhead, takenLostTotal),
 		For:    "15m",
 		Labels: promrules.Severity("critical"),
-		Annotations: promrules.About("asparges is up but asparges_calendar_shown is absent",
-			"The calendar metrics are gone (a rename, or the calendar no longer configured); "+
-				"the calendar alerts are blind until fixed."),
+		Annotations: promrules.About("asparges is up but a calendar metric its alerts need is absent",
+			"One of the asparges_calendar_ metrics is gone (a rename, or the calendar no longer configured); "+
+				"the calendar alerts that use it are blind until fixed."),
 	},
 }
 

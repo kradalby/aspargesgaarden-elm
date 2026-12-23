@@ -170,6 +170,36 @@ func TestTakenAheadLeavesThePastOut(t *testing.T) {
 	require.InDelta(t, 1, testutil.ToFloat64(metricTakenAhead), 0)
 }
 
+// A booking gone from the feed is a loss; one that passed, moved or was
+// never read before is not.
+func TestTakenLostCountsOnlyWhatAReadTookAway(t *testing.T) {
+	const past = "DTSTART;VALUE=DATE:20260105\nDTEND;VALUE=DATE:20260110"
+
+	tf := newTestFeed(t)
+	start := testutil.ToFloat64(metricTakenLost)
+	lost := func() float64 { return testutil.ToFloat64(metricTakenLost) - start }
+
+	tf.body = feed(past, "DTSTART;VALUE=DATE:20261111\nDTEND;VALUE=DATE:20261114")
+	tf.read()
+	require.InDelta(t, 0, lost(), 0, "the first read has nothing to lose")
+
+	tf.clock.advance(24 * time.Hour)
+	tf.read()
+	require.InDelta(t, 0, lost(), 0, "a day passed")
+
+	tf.body = feed(past, "DTSTART;VALUE=DATE:20261211\nDTEND;VALUE=DATE:20261213")
+	tf.read()
+	require.InDelta(t, 0, lost(), 0, "the booking moved")
+
+	// Across a restart too: the copy is what the site showed.
+	tf.open()
+
+	tf.body = feed(past)
+	tf.read()
+	require.InDelta(t, 2, lost(), 0, "every booking ahead gone")
+	require.True(t, tf.shown())
+}
+
 // Run hides the calendar at the moment it turns MaxAge old, between reads.
 func TestSettleBetweenReads(t *testing.T) {
 	tf := newTestFeed(t)

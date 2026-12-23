@@ -40,14 +40,16 @@ func TestBookingCalendar(t *testing.T) {
 }
 
 // Without script, the page loads again when the app would stop showing
-// the days: never sooner than minRefresh, a whole second late at most.
+// the days, less the read interval the server may have kept the page:
+// never sooner than minRefresh, a whole second late at most.
 func TestBookingCalendarRefresh(t *testing.T) {
 	for _, tt := range []struct {
 		left int64
 		want string
 	}{
-		{left: 1200000, want: "1200"},
-		{left: 1200001, want: "1201"},
+		{left: 1200000, want: "900"},
+		{left: 1200001, want: "901"},
+		{left: 300000, want: "30"},
 		{left: 2000, want: "30"},
 		{left: -5000, want: "30"},
 	} {

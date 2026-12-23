@@ -32,6 +32,10 @@ func TestAdminCSP(t *testing.T) {
 		"default-src 'self'; script-src 'self'; connect-src 'self'; frame-src 'self'; img-src 'self'; "+
 			"font-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
 		AdminCSP())
+	require.Equal(t,
+		"default-src 'self'; script-src 'self'; connect-src 'self'; frame-src 'self'; img-src 'self'; "+
+			"font-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+		DebugCSP())
 }
 
 func TestExternalLoadAllowed(t *testing.T) {

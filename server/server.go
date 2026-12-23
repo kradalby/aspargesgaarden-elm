@@ -221,9 +221,15 @@ func (s *Server) LocalHeaders(next http.Handler) http.Handler {
 
 // TailnetHeaders wraps all the tailnet listener sends in the admin's
 // headers: it is the admin's origin, and its files and refusals are too.
+// The ops pages under /debug/ get a policy of their own.
 func (s *Server) TailnetHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.adminHeaders(w.Header())
+
+		if strings.HasPrefix(r.URL.Path, "/debug/") {
+			w.Header().Set("Content-Security-Policy", ui.DebugCSP())
+		}
+
 		next.ServeHTTP(w, r)
 	})
 }

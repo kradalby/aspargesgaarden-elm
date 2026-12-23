@@ -854,8 +854,9 @@ Go runtime's:
 | `asparges_calendar_shown`                           | 1 while `/kontakt` shows the calendar, 0 while it is hidden.    |
 | `asparges_calendar_events`                          | Bookings (events not cancelled) in the calendar in use.         |
 | `asparges_calendar_taken_dates_ahead`               | Taken days from today on in the calendar in use.                |
+| `asparges_calendar_taken_dates_lost_total`          | Taken days ahead that reads took away; a passed day is none.    |
 
-The `asparges_calendar_*` gauges exist only where `calendarURL` is set.
+The `asparges_calendar_*` metrics exist only where `calendarURL` is set.
 
 The alert rules are made by `cmd/dashboard`, from the expressions its
 panels chart, each rule with its promtool test in
@@ -921,9 +922,12 @@ On the owner's word, once the beta has been used for real:
    of their own that redirect to the main domain (`globalRedirect`; the
    `services.vhost` module has no option for it). Neither the binary nor
    the vhost sends `Strict-Transport-Security`; add it to the main
-   domain's vhost here if wanted. Rename the scrape job, VIP
-   backing, probe and the alerts' `job`. The data directory stays where it
-   is. Deploy; the certificates come by DNS-01, before DNS moves.
+   domain's vhost here if wanted. The scrape job, VIP backing
+   and alerts follow `hostname`, the HTTPS probe `baseURL`. The data
+   directory stays where it is. Deploy; the certificates come by DNS-01,
+   before DNS moves. A new job starts new series, so `AspargesCalendarDatesDropped` cannot see
+   a loss across the rename: note `asparges_calendar_taken_dates_ahead` just
+   before the deploy and compare it after the first read.
 3. **[you]** Tailscale: the node keeps its identity in `tsnet/`, so a new
    `hostname` needs no new key. Check the name in `tailscale status` and
    rename the machine in the admin console if it kept the old one.

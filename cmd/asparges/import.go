@@ -113,53 +113,86 @@ func (im importer) run(ctx context.Context) error {
 		return err
 	}
 
-	have := map[string]bool{}
+	have := map[string]site.Date{}
 	for _, e := range existing {
-		have[e.Path()] = true
+		have[e.Path()] = e.Start
+	}
+
+	// The old site told one title's events in a year apart by file name
+	// only. The first keeps the plain address, unless an earlier run gave it
+	// to another of them: that one keeps it.
+	events := make([]importEvent, len(files))
+	plain := map[string]int{}
+
+	for i, f := range files {
+		ev, err := readOldEvent(f)
+		if err != nil {
+			return fmt.Errorf("%s: %w", filepath.Base(f), err)
+		}
+
+		events[i] = ev
+		path := ev.event.Path()
+		first, taken := plain[path]
+
+		if start, ok := have[path]; !taken || ok && ev.event.Start == start && events[first].event.Start != start {
+			plain[path] = i
+		}
 	}
 
 	claimed := map[string]bool{}
-	for _, f := range files {
-		if err := im.event(ctx, f, have, claimed); err != nil {
-			return fmt.Errorf("%s: %w", filepath.Base(f), err)
+	for i, ev := range events {
+		if err := im.event(ctx, ev, plain[ev.event.Path()] == i, have, claimed); err != nil {
+			return fmt.Errorf("%s: %w", filepath.Base(files[i]), err)
 		}
 	}
 
 	return im.gallery(ctx)
 }
 
-// event imports one file. claimed holds the addresses earlier files of this
-// run took, imported or already there; have those in the database.
-func (im importer) event(ctx context.Context, file string, have, claimed map[string]bool) error {
+// importEvent is one file of the old site, read.
+type importEvent struct {
+	old     oldEvent
+	event   site.Event
+	publish bool
+}
+
+func readOldEvent(file string) (importEvent, error) {
 	src, err := os.ReadFile(file)
 	if err != nil {
-		return fmt.Errorf("reading: %w", err)
+		return importEvent{}, fmt.Errorf("reading: %w", err)
 	}
 
 	old, body, err := parseOldEvent(src)
 	if err != nil {
-		return err
+		return importEvent{}, err
 	}
 
 	e, publish, err := old.toEvent(body)
 	if err != nil {
-		return err
+		return importEvent{}, err
 	}
 
-	// The old site told one title's events in a year apart by file name
-	// only; a later one gets its day in its address, as the admin asks her
-	// to add a word. Files are read in name order, so a rerun gives each
-	// the same address.
-	if claimed[e.Path()] {
+	return importEvent{old: old, event: e, publish: publish}, nil
+}
+
+// event imports one file. plain is whether it keeps its title's address.
+// claimed holds the addresses earlier files of this run took, imported or
+// already there; have those in the database.
+func (im importer) event(ctx context.Context, ev importEvent, plain bool, have map[string]site.Date, claimed map[string]bool) error {
+	old, e, publish := ev.old, ev.event, ev.publish
+
+	// Its day goes in the address, as the admin asks her to add a word.
+	if !plain {
 		e.Slug = site.Slugify(e.Slug + " " + site.DayMonth(e.Start))
-		if claimed[e.Path()] {
-			return fmt.Errorf("%w: %s", errSameDay, e.Path())
-		}
+	}
+
+	if claimed[e.Path()] {
+		return fmt.Errorf("%w: %s", errSameDay, e.Path())
 	}
 
 	claimed[e.Path()] = true
 
-	if have[e.Path()] {
+	if _, ok := have[e.Path()]; ok {
 		im.log.InfoContext(ctx, "event already there, kept as is", "path", e.Path())
 		return nil
 	}
@@ -222,7 +255,7 @@ func (im importer) event(ctx context.Context, file string, have, claimed map[str
 		return err
 	}
 
-	have[e.Path()] = true
+	have[e.Path()] = e.Start
 	im.log.InfoContext(ctx, "event imported", "path", e.Path(), "status", e.Status, "title", e.Title)
 
 	return nil
