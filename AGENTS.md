@@ -78,6 +78,6 @@ no inline script (CSP `script-src 'self'`).
 - The browser suites when you touched what they cover (README, "Browser
   suites"): `nix develop -c e2e/admin/run.sh`, `nix develop -c e2e/gallery/run.sh`.
 - Commits: `area: imperative summary`, lowercase, no trailing period; hooks
-  on, never `--no-verify`. No push unless asked.
+  on, never `--no-verify`.
 - Comments say why, never data that ages. Documents state facts and
   commands, not history.
